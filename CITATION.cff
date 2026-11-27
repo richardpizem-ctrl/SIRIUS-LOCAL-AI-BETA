@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as follows."
 title: "SIRIUS LOCAL AI"
-version: "6.0.1"
-date-released: 2026-11-09
+version: "6.2.0"
+date-released: 2026-11-27
 
 authors:
   - family-names: "Pizem"
@@ -13,127 +13,30 @@ repository-code: "https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA"
 
 keywords:
   - "local AI"
-  - "offline assistant"
-  - "modular AI runtime"
-  - "intelligent runtime 6.0.1"
-  - "runtime core 5.x unified"
-  - "dual-language KG architecture"
-  - "isolated knowledge graphs"
-  - "autosave_kg.json"
-  - "autosave_kg_en.json"
-  - "dynamic language context switching"
-  - "native lossless entity merge"
-  - "kg merge"
-  - "taxonomical reasoning"
-  - "ontological inference"
-  - "KG_VERIFY"
-  - "mammalian category deduction"
-  - "reverse location querying"
-  - "anti-flora classification guard"
-  - "trailing punctuation sanitization"
-  - "greedy punctuation stripping"
-  - "confirmation state latching"
-  - "Token Guard"
-  - "input sanitization"
-  - "envoy quarantine sliding window"
-  - "quarantine ceiling rotation"
-  - "COLNIK Guard"
-  - "shell command security"
-  - "0.0s command blocking"
-  - "Human-in-the-Loop safe trash"
-  - "quarantined file deletion"
-  - "character encoding CP1250 CP852 fallback"
-  - "semantic multi-word parsing"
-  - "compound noun phrases"
-  - "InputParser5"
-  - "EnvoyExecutionLayer5"
-  - "EnvoyNormalizer5"
-  - "EnvoyQuarantine5"
-  - "autonomous disambiguation triage"
-  - "anti-prefix guard"
-  - "contextual domain filtering"
-  - "multi-alias KG persistence"
-  - "SafeRollback crash resilience"
-  - "Professor Validator middleware"
-  - "4-panel UI suite"
-  - "terminal decoupling"
-  - "duplicates triage navigation terminal"
-  - "plugin system 5.x"
-  - "workflow engine 6.0.1"
-  - "reasoning engine 5.x"
-  - "explainability engine 6.0.1"
-  - "KG_EXPLAIN"
-  - "KG_EXPLAIN_DEEP"
-  - "multi-hop inference"
-  - "inheritance reasoning"
-  - "transitive reasoning"
-  - "proof tree foundation"
-  - "evidence trees"
-  - "confidence scoring"
-  - "rule chaining"
-  - "semantic triage 6.0.1"
-  - "AITE 6.0.1"
-  - "unified knowledge graph 6.0.1"
-  - "KG comfort commands"
-  - "secure local processing"
-  - "Windows automation"
-  - "mobile automation"
-  - "context-aware automation"
-  - "family safety 5.x"
-  - "identity engine 3.1"
-  - "SECURITY FAMILY 5.x"
-  - "schoolwork engine 5.8"
-  - "time-limits engine v3"
-  - "self-repair layer 5.8"
-  - "health-check engine 5.8"
-  - "PC automation runtime 6.0.1"
-  - "Mobile Runtime 5.x"
-  - "ENVOY Execution Layer 5"
-  - "ENVOY Permission Layer 5"
-  - "safe external retrieval"
-  - "household assistant modules"
-  - "semantic routing"
-  - "deterministic execution"
-  - "UI automation engine 5.1"
-  - "UIParser 5.x"
-  - "UIWorkflow 5.x"
-  - "UIActions 5.x"
-  - "WinCapabilities 5.x"
-  - "semantic UI automation"
-  - "runtime 5.x stabilized"
-  - "explainable AI"
   - "symbolic reasoning"
-  - "XAI"
-  - "COLNIK-6.x Standard & IPC Mode"
-  - "AUTONOMY 6.x Control & Triage Mode"
-  - "sirius_orchestrator.py"
-  - "PanelAPI"
-  - "TimeCore"
-  - "Guard supervision"
+  - "explainable AI"
+  - "knowledge graph"
+  - "Slovak and English"
+  - "user-confirmed learning"
+  - "normalized relation deduplication"
+  - "Professor"
+  - "TECHNIC"
+  - "offline-first"
+  - "optional user-approved web retrieval"
+  - "Windows Source Preview"
+  - "Python"
 
 abstract: >
-  SIRIUS LOCAL AI is a fully modular, offline-first AI runtime designed for secure,
-  deterministic execution of commands, workflows, plugins, reasoning tasks, and
-  semantic automation. Version 6.0.1 introduces a major architectural leap with a
-  native dual-language Knowledge Graph architecture (autosave_kg.json for SK and
-  autosave_kg_en.json for EN) that completely segregates linguistic knowledge stores
-  and eliminates cross-lingual contamination. It integrates a native lossless entity
-  merge engine (kg merge) inside RuntimeCore, enables context-aware taxonomical
-  inference (KG_VERIFY) recognizing biological sub-taxa with persistent edge auto-commits,
-  and delivers robust reverse location querying with anti-flora classification guards.
-
-  Version 6.0.1 further hardens system safety and stability through greedy trailing
-  punctuation stripping (.rstrip("?")), confirmation state latching across interactive
-  turns, a hard Token Guard against malicious character sequences, an automated 100-file
-  sliding-window quarantine rotator, TerminalAssistant with 0.0s blocking of forbidden
-  commands, a Human-in-the-Loop Safe Trash pipeline that prevents direct file destruction
-  (tested in dist_V6_CHECK), granular SafeRollback module-level backups and restorations,
-  and strict cognitive verification through Professor Validator middleware. Execution is driven
-  centrally by sirius_orchestrator.py through an integrated single-process IPC Daemon running
-  natively on port 8080.
-
-  The system operates entirely on the user's device without cloud dependencies or
-  external data transmission (with optional user-approved ENVOY web lookups). All operations
-  adhere to strict security boundaries, customs validation through COLNIK-6.x, autonomous
-  supervision via AUTONOMY-6.x, TimeCore latency profiling, Guard monitoring, and auditable
-  symbolic explainability.
+  SIRIUS LOCAL AI BETA v6.2.0 is a Windows Source Preview of an offline-first
+  symbolic runtime with separate Slovak and English knowledge graphs.
+  Its desktop panel supports local knowledge queries and user-confirmed
+  learning. The release adds normalized duplicate-relation protection,
+  local explanations of gravitational and electromagnetic fields in both
+  languages, an initial non-destructive Professor topic filter, and fixes
+  for English comparison, graph copying and Python environment selection.
+  Optional ENVOY web retrieval requires user approval and network access.
+  Professor explanations, TECHNIC conclusions and diagnostic relation
+  proposals are distinct outputs; proposals do not establish approved facts.
+  The source distribution requires Python and dependencies. Desktop launch,
+  local SK/EN answers and restart were verified on the developer's Windows
+  PC; installation on a clean PC remains unverified.
