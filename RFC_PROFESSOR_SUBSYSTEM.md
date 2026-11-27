@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-This RFC records the original proposal. See [Professor in BETA v6.1.0](PROTOCOL_PROFESSOR_V1.md) for the shipped idle workflow and the verified Slovak fixture.
+This is the historical Professor RFC and earlier v6.1.0 implementation report. The v6.2.0 Source Preview uses orchestrator idle batches and `professor/technic_explanation.py`; it must not be described solely by the old fish-only `IdleSynthesis` path. Topic filtering is non-destructive and incomplete. The dew formation rule produces a proposal, not an approved relation. See the current [Professor protocol](PROTOCOL_PROFESSOR_V1.md) for the implemented scope and the [roadmap](ROADMAP.md) for promotion/filtering work still open.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # RFC: SIRIUS Satellite Subsystem — Professor
 
@@ -104,3 +110,4 @@ The Windows desktop build was verified to start and load both live graphs. An au
 | Interrupted staging or write | Keep the graph readable after restart and verify any recovery procedure separately. |
 | Conflicting or malformed ingestion input | Reject or quarantine unsuitable proposals before they reach the active graph. |
 | Saturation and ingestion freeze | Define the saturation threshold and verify the transition to frozen ingestion. |
+

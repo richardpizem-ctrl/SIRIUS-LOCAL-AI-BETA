@@ -1,5 +1,18 @@
 # Changelog
 
+## v6.2.0 Windows Source Preview — 2026-11-27
+
+- Central normalization prevents repeat storage of the same relation after normalizing Unicode, letter case, whitespace and terminal punctuation. Different predicates are retained; this is not general semantic equivalence detection.
+- SK/EN learning proposes new facts for confirmation. Exact known facts are refused; additional facts can show related existing knowledge before confirmation. A declined proposal is not stored.
+- Gravitational and electromagnetic field entries include local explanations and examples in both languages, while retaining their category relationships.
+- Professor filters incomplete topic names before scheduling, without deleting graph nodes. Structured facts or multiple incoming relationships can protect a topic from filtering.
+- English comparison and graph deep-copy handling were corrected.
+- The Windows launcher selects a Python environment with the required libraries, addressing the observed `No module named webview` startup failure.
+
+Validation: 50 integration scenarios and 17 HTTP/IPC checks on the extracted package before the launcher-only correction, then dependency selection and live graphical SK/EN/restart verification on the developer PC. Clean-PC installation remains open. Professor fragment-filter refinement is deferred to v6.3.0. The dew formation rule remains a proposal.
+
+[Release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0) · [Full test scope](TESTING_GUIDE.md)
+
 ## v6.1.0 Windows Preview — 2026-11-14
 
 - Added DELTA-MEDIC v1.3.1 to the desktop menu with nine offline sample records.
@@ -158,3 +171,4 @@ v5.0.0 — Unified Offline Reasoning Runtime
 
 v4.5.0 PRO — System Intelligence Expansion
 (Previous version)
+

@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-Use the desktop panel and its SK/EN selection in the Preview. For supported examples start with [the Windows test guide](TESTING_GUIDE.md). The developer commands below are earlier examples.
+Use the SK/EN panel for the verified learning workflow. For example, `Meď je elektrický vodič.` / `Copper is an electrical conductor.` is either recognized as known or proposed for confirmation. After approval, repeating the same normalized relation must not add another edge. Inspect the saved graph's `relations` array to verify it. `Direct local KG hit` is a log message, not a command to enter in the panel. Developer commands below remain version-specific reference material.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🧩 KG COMFORT COMMANDS — Developer‑Friendly Knowledge Graph Operations  
 **Status:** ✔ Active (Enhanced)  
@@ -222,3 +228,4 @@ AUTONOMY 6.x and `PanelAPI` supervise high-impact operations:
 ## 🏁 Summary  
 KG Comfort Commands provide a **safe, deterministic, developer‑friendly interface** for managing the Knowledge Graph in SIRIUS Local AI (v6.0.1).  
 They streamline entity creation, dual-language routing, native lossless merging, taxonomical deduction, reverse location queries, multi-alias mapping, relation management, search queries, debugging, and data export/import — while upholding strict explainability, central orchestrator execution, zero proposal recurrence, SafeRollback resilience, Professor Validator verification, and customs-grade COLNIK validation.
+

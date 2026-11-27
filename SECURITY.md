@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The Preview EXE is unsigned and may be blocked by Windows. See [installation](INSTALLATION.md) for the startup notice and [the ENVOY permission layer](ENVOY_PERMISSION_LAYER.md) for optional lookup approval. The older architecture below is not a security certification for the packaged Preview.
+v6.2.0 is a Python Source Preview, not a newly signed or unsigned EXE distribution. Its bridge is loopback-only on port 18787. The package excludes old operational history, vault data, logs and quarantine. A protected HTTP action without a token was refused in the automated handler checks; that test is not a full security audit. Historical absolute security guarantees below are design/reference statements, not certification of this release. Review logs before posting personal paths or data.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🛡 Security Architecture – SIRIUS LOCAL AI (v6.0.1 UNIFIED)
 ### Fully Offline • Deterministic • Dual-Language Isolated • Domain-Shielded • Single-Process Orchestrated • COLNÍK Guard Hardened • HitL Safe Trash • SafeRollback Protected • Professor Validator Verified • AUTONOMY‑Supervised
@@ -279,3 +285,4 @@ This document reflects the comprehensive security model of Runtime 6.0.1:
 - Hierarchical Proof Trees (`KG_EXPLAIN` & `KG_EXPLAIN_DEEP`)  
 - **COLNIK‑6.x Enterprise Customs Decision Gate (Standard, High-Performance IPC Mode & COLNÍK Guard)**  
 - **AUTONOMY 6.x (Control, Guard, Safe Trash & Triage Mode in `COLNIK-6.x/triage`)**
+

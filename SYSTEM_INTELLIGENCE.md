@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-This page preserves an earlier design of system awareness. The [test guide](TESTING_GUIDE.md) identifies behaviors verified in the Windows Preview.
+This page is a versioned module/design reference. Current public distribution is [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0), which requires Python and uses the desktop loopback bridge on port 18787. Use the current [installation](INSTALLATION.md) and [testing scope](TESTING_GUIDE.md) for verified behavior. Historical commands, transcripts, module-version labels and design guarantees below are not evidence that every scenario passed in v6.2.0.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🧠 SYSTEM INTELLIGENCE LAYER 6.0.1 — Predictive, Resource-Supervised, Deep Explainable & Single-Process Orchestrated OS Awareness  
 **Status:** ✔ Active (Enhanced)  
@@ -221,3 +227,4 @@ System Intelligence Layer 6.0.1 is the real-time OS awareness, command auditing,
 It monitors system resources, profiles execution latency via TimeCore `cycle_delta()`, intercepts destructive shell routines in 0.0s via COLNÍK Guard, routes file removals into Human-in-the-Loop Safe Trash, enforces 100-file quarantine ceilings, decouples terminal inputs to protect host shells, drops malformed inputs via Token Guard, detects anomalies, predicts risks, evaluates caller identity, generates hierarchical proof trees, and routes decisions through central orchestrator supervision, PanelAPI confirmation, COLNIK-6.x customs gates, and AUTONOMY-6.x governance.
 
 It transforms SIRIUS into a **system-intelligent, predictive, explainable, single-process orchestrated, dual-language isolated, natively merged, and autonomy-supervised workstation** capable of operating Windows 11 safely, deterministically, and with 100% offline sovereignty.
+

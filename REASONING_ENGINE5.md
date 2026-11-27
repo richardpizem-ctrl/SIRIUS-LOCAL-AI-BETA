@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The Preview retains Runtime 5.x. Runtime query reasoning and [Professor idle synthesis](PROTOCOL_PROFESSOR_V1.md) have separate entry points and verification.
+v6.2.0 retains Runtime 5.x and structured local graph queries. A normal stored-text answer, a TECHNIC conclusion and a Professor proposal are different outputs. English comparison and graph deep-copy handling were corrected and tested. A field explanation read from an attribute is not a new inferred edge. Consult the testing guide before treating historical reasoning examples below as current release coverage.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🧠 REASONING ENGINE 6.0.1 — Deterministic Multi‑Hop Inference Core  
 **Status:** ✔ Active (Enhanced)  
@@ -190,3 +196,4 @@ ReasoningEngine6 is the deterministic inference core of SIRIUS Local AI (v6.0.1)
 It performs multi-hop reasoning, evaluates symbolic rules, executes taxonomical deductions, navigates reverse habitat inquiries, traverses merged entity aliases, and generates transparent WHY explanations and proof trees throughout the autonomy cycle under central orchestrator supervision.  
 Všetky odvodené fakty sú prísne overované cez **Professor Middleware Layer**, čím je garantované, že do UI Panelu V2 sa dostanú výhradne konzistentné a pravdivé informácie.  
 The engine is production-stable and fully integrated with KG ENGINE, `sirius_orchestrator.py`, Professor Validator, AUTONOMY 6.x, COLNIK-6.x, Token Guard, COLNÍK Guard, PanelAPI, EXECUTE, and the 4-Panel UI Suite.
+

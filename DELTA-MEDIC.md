@@ -1,3 +1,13 @@
+## BETA v6.2.0 release context — 2026-11-27
+
+DELTA-MEDIC is available from the desktop menu as a separate offline demo catalogue. Its sample-data score interface does not provide clinical decisions or treatment recommendations. v6.2.0 release verification covered the general desktop launch and SK/EN knowledge responses, not a new end-to-end clinical or catalogue-editing test. The older v1.3.1 catalogue evidence below remains historical.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # DELTA-MEDIC in the BETA v6.1.0 Windows Preview
 
 Open the demo from the [Windows installation](INSTALLATION.md). It uses sample records and its own local catalogue. The score displayed by the demo does not provide clinical decisions or treatment recommendations.
@@ -32,3 +42,4 @@ Use DELTA-MEDIC for terminology, study notes, or fictional records. The demo dis
 ## Windows verification
 
 The installed Windows Preview opened DELTA-MEDIC from the BETA menu and displayed all five Slovak and four English sample records.
+

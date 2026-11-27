@@ -1,3 +1,27 @@
+# BETA v6.2.0 module map
+
+Paths below identify modules inside the named Source Preview release asset. Repository snapshots can use older layouts.
+
+| Path | Role |
+| --- | --- |
+| `SPUSTIT-SIRIUS.cmd` and `launch_sirius.py` | Windows launch and selection of an installed Python with required libraries. |
+| `start_updated_beta.py` | Package-local working directory and operational data root. |
+| `sirius_orchestrator.py` | UI processing, bridge on port 18787, idle scheduling and safe shutdown. |
+| `runtime5/runtime_core_5.py` | SK/EN queries, pending learning confirmation, local comparison and ENVOY routing. |
+| `runtime5/kg_core.py` | Entities, normalized relation identity, write lock and graph copy support. |
+| `professor/technic_explanation.py` | Topic eligibility, explanation support and the specific dew formation proposal. |
+| `runtime5/deterministic_synthesis.py` | Deterministic explanation presentation. |
+| `autosave_kg.json`, `autosave_kg_en.json` | Separate writable graph files. |
+| `knowledge_packs/` | Local knowledge support, including the chemistry table. |
+| `UI_PANEL/` | Desktop interface and demo pages. |
+| `COLNIK-6.x/` | File-action/proposal modules and ENVOY support. |
+
+[Architecture](ARCHITECTURE.md) · [Installation](INSTALLATION.md) · [Testing](TESTING_GUIDE.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # BETA v6.1.0 module map
 
 - **Entry point:** [sirius_orchestrator.py](sirius_orchestrator.py) and the [desktop panel](UI_PANEL/).
@@ -376,3 +400,4 @@ Human-in-the-Loop Safe Trash pipeline (GET /trash, tested in dist_V6_CHECK)
 Single-process orchestration via sirius_orchestrator.py on port 8080 with TerminalAssistant & TimeCore
 
 Complete 4-Panel UI terminal decoupling (currentModule = "none")
+

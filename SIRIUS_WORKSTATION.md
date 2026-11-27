@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The Preview includes local SK and EN queries, Professor idle synthesis and DELTA-MEDIC demo. See [the v6.1.0 architecture](ARCHITECTURE.md) for the current path.
+The current Source Preview verifies desktop launch, SK/EN local answers, normalized duplicate learning and restart within the documented scope. It does not establish all historical OS-automation, self-repair, security or predictive-system claims below. Refer to the architecture and test guide; development beyond the v6.2.0 release includes v6.3.0 topic-filter refinement.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # ⭐ 11. NEW IN VERSION 6.0.1 — Dual-Language KG, Native Merge, Ontological Reasoning & Comprehensive Security Protocol (UNIFIED)
 
@@ -289,3 +295,4 @@ a system that can parse, think, predict, disambiguate, shield, isolate, merge, v
 **safely, deterministically, intelligently, single-process orchestrated, autonomy‑supervised, and fully offline**.
 
 There is nothing like it in the world today.
+

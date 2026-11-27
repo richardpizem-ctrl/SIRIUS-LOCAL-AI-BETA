@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-Try the local graph first. The Preview offers an optional ENVOY lookup when the user approves it. A subsequent ENVOY alias guard passed source-level tests and awaits verification in a running new EXE. See [the test scope](TESTING_GUIDE.md).
+Local hits can answer without ENVOY. External retrieval requires approval; tests covered controlled SK/EN responses and separate real Wikipedia retrieval followed by local reuse. No exact matching article should be treated as verified merely because unrelated search suggestions were returned. This release does not constitute a complete permissions/security audit. The named Source Preview requires Python; earlier references to a pending new EXE are historical.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🌐 ENVOY PERMISSION LAYER 5 — Safe External Retrieval & Identity‑Aware Access Control  
 **Status:** ✔ Active (Enhanced)  
@@ -214,3 +220,4 @@ Only verified, normalized facts are committed to the designated language Knowled
 ## 🏁 Summary  
 ENVOY Permission Layer 5 serves as the defensive boundary and permission backbone for all external retrieval operations in SIRIUS Local AI (v6.0.1).  
 It ensures that ENVOY retrieves only safe, identity-validated, explainable, autonomy-approved, and COLNIK-verified facts under orchestrator supervision and PanelAPI confirmation loops — maintaining compound semantic integrity, binding payloads to isolated dual-language graph partitions, rotating quarantine storage via sliding windows, protecting domain boundaries, enforcing SafeRollback state recovery, verifying cognitive outputs via Professor Validator, and preserving strict offline-first runtime isolation (with optional user-approved ENVOY web lookups).
+

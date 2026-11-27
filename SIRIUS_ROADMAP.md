@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-See [the release roadmap](ROADMAP.md) for the current line between shipped Preview features and future integration. This file preserves the longer-term plan.
+v6.2.0 is released as Windows Source Preview. Further Professor topic-fragment filtering is assigned to v6.3.0. Formation-proposal promotion, clean-PC installation and BETA–GAMA integration remain open; they are not implied by the published local-answer tests. The timeline below is historical planning, not a commitment that all items are implemented. See [ROADMAP.md](ROADMAP.md) for current status.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🚀 SIRIUS ROADMAP — Full Development Plan (2024–2027)  
 **Status:** ✔ Active (Enhanced)  
@@ -199,3 +205,4 @@ The SIRIUS Roadmap defines the methodical architectural journey from:
 - predictive, self-optimizing system intelligence  
 
 This roadmap transforms SIRIUS into a **fully offline, sovereign, autonomous, explainable, identity-aware, and system-intelligent workstation** setting the standard for deterministic local computing.
+

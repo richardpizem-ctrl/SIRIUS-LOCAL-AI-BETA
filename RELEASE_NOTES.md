@@ -1,3 +1,42 @@
+# BETA v6.2.0 — Windows Source Preview
+
+Published **27 November 2026**. [Release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0) · [Download ZIP](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/download/v6.2.0/SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip).
+
+## Changes
+
+- Central normalization prevents repeat storage of the same relation after normalizing Unicode, letter case, whitespace and terminal punctuation. Different predicates are retained; this is not general semantic equivalence detection.
+- SK/EN learning proposes new facts for confirmation. Exact known facts are refused; additional facts can show related existing knowledge before confirmation. A declined proposal is not stored.
+- Gravitational and electromagnetic field entries include local explanations and examples in both languages, while retaining their category relationships.
+- Professor filters incomplete topic names before scheduling, without deleting graph nodes. Structured facts or multiple incoming relationships can protect a topic from filtering.
+- English comparison and graph deep-copy handling were corrected.
+- The Windows launcher selects a Python environment with the required libraries, addressing the observed `No module named webview` startup failure.
+
+## Distribution
+
+Source package for Windows, requiring Python 3.10+, dependencies and WebView2. Start with `SPUSTIT-SIRIUS.cmd`; see [installation](INSTALLATION.md). The corrected ZIP includes `launch_sirius.py` and its launcher fix.
+
+SHA-256: `8529ba52f24a85f5cd1f2be70ddc8a7d1091893c35bfc9e49ba37b85b882704c`.
+
+## Verification
+
+The release preparation recorded **50 integration scenarios and 17 HTTP/IPC checks on an extracted package**. Scenarios included SK/EN queries, confirmation and rejection, repeated learning, save/reload, comparison, and controlled ENVOY responses. Separate live Wikipedia checks covered a confirmed SK and EN lookup followed by local retrieval.
+
+After the launcher correction, the extracted application opened on the developer's Windows PC. The live panel answered **Čo je gravitačné pole?** in SK and **What is electromagnetic field?** in EN from the local graph, with HTTP 200 and `Skipping Envoy`. A subsequent start loaded **1944 SK / 1705 EN entities** and answered the SK question locally again. This confirms graphical launch, the normal loopback bridge on **127.0.0.1:18787**, and restart on that PC. It does not establish fresh installation on another PC or a new learning-persistence test in that manual restart sequence.
+
+The 50/17 suite preceded the final launcher-only change; dependency selection was checked separately and the corrected launch was then tested manually. The release ZIP was checked for integrity, its file manifest, and absence of `__pycache__`, `.pyc`, `.pyo`, old backups, operational logs and quarantine records. Runtime use can create new operational files.
+
+## Known limitations
+
+- Professor still accepts some descriptive fragments. Additional filtering work is planned for **v6.3.0**; complete cleaning or a measured speedup is not claimed.
+- The SK `formation_relation_proposed` example for dew remains a diagnostic proposal. It is not an automatically approved graph relation, nor proof of a general process extractor.
+- Duplicate protection does not determine whether differently worded facts mean the same thing.
+- Local knowledge coverage varies. Missing topics can require a user-approved ENVOY lookup; not every question is answerable offline.
+- Installation on a clean PC remains unverified. The Source Preview is a BETA, not a bundled-runtime installer or a comprehensive security certification.
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # BETA v6.1.0 Windows Preview release notes
 
 Published on **14 November 2026**. [GitHub release and ZIP](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.1.0).
@@ -233,3 +272,4 @@ SIRIUS Runtime 6.0.1 is launched via the unified single-process orchestrator:
 python src/sirius_orchestrator.py --port 8080
 Access the interactive 4-Panel UI Suite via browser:
 [http://127.0.0.1:8080](http://127.0.0.1:8080)
+

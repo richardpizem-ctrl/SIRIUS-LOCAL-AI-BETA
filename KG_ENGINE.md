@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The Preview uses two independently writable graphs in `SIRIUS_DATA`. Professor can store explanations with supporting relationships. See [the Professor execution protocol](PROTOCOL_PROFESSOR_V1.md).
+The v6.2.0 graph core normalizes Unicode, case, whitespace and terminal punctuation for relation identity. It preserves different predicates and does not infer general semantic equivalence. A reentrant write lock protects relation insertion; deep copies receive a fresh lock. Active SK/EN graphs are root `autosave_kg.json` and `autosave_kg_en.json` in this Source Preview, not the older EXE's `SIRIUS_DATA` layout. Exact known facts are rejected; additional facts require SK/EN confirmation. Disk verification must inspect `relations`, not count repeated strings in text or provenance. Decline, repeat, concurrent-write and failed-save rollback scenarios were covered in the isolated learning tests.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🧠 KG ENGINE 6.x — Knowledge Graph Core  
 **Status:** ✔ Active (Enhanced)  
@@ -228,3 +234,4 @@ Results are dispatched to:
 KG ENGINE 6.x is the symbolic core of SIRIUS Local AI (v6.0.1).  
 It manages isolated dual-language knowledge bases, native lossless entity merges, taxonomical deductions, reverse habitat queries, aliases, relations, explainability, and multi-hop reasoning with deterministic precision.  
 The engine is fully integrated with Runtime 5.x, `sirius_orchestrator.py` on port 8080, ReasoningEngine5, AUTONOMY 6.x, COLNIK-6.x, Token Guard, SafeRollback, Professor Validator, and PanelAPI, forming the foundation of SIRIUS’s transparent, offline-first knowledge architecture.
+

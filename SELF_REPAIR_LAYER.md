@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The material below describes the earlier recovery design. For the Preview, see [the verified scenarios](TESTING_GUIDE.md).
+This page is a versioned module/design reference. Current public distribution is [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0), which requires Python and uses the desktop loopback bridge on port 18787. Use the current [installation](INSTALLATION.md) and [testing scope](TESTING_GUIDE.md) for verified behavior. Historical commands, transcripts, module-version labels and design guarantees below are not evidence that every scenario passed in v6.2.0.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🔧 SELF‑REPAIR LAYER 5.8 — Autonomous Integrity, Recovery & Runtime Stabilization  
 **Status:** ✔ Active (Enhanced)  
@@ -205,3 +211,4 @@ Self‑Repair Layer is the autonomous stabilization and recovery core of SIRIUS 
 It detects file corruption, restores broken configurations, stabilizes dual-language graph partitions, heals native entity merge links, prunes sliding-window quarantine queues, resets decoupled terminal states, and recovers workflows — ensuring that every repair is safe, explainable, orchestrator-supervised, autonomy‑aware, and COLNIK‑validated[cite: 1].
 
 It establishes SIRIUS as a **self‑healing, deterministic, offline-first intelligent runtime** engineered for continuous reliability, strict security isolation, and data integrity on local hardware[cite: 1].
+

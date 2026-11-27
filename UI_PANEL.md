@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The v6.1.0 desktop menu includes DELTA-MEDIC (demo) alongside the file and terminal panels. Use SK/EN to switch the local knowledge graph and **EXIT** to quit. See [installation](INSTALLATION.md).
+The corrected Source Preview launcher opens the desktop panel. It uses the loopback bridge on **127.0.0.1:18787**. SK/EN selects the active language graph; learning confirmation uses ÁNO/NIE or YES/NO. Normal answers can read stored explanations; TECHNIC diagnostics expose a different view. Exit through EXIT and wait for saving. Live local answers in both languages and restart were verified on the developer PC. DELTA-MEDIC remains a separate demo; no new v6.2.0 clinical or catalogue-editing validation is claimed.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🎛 UI PANEL 6.x — 4-Panel Futuristic Neon Web Suite (Port 8080)
 **Status:** ✔ Active & Stabilized  
@@ -202,3 +208,4 @@ Positioned between the Runtime Core and the UI Panel, the **Professor** validati
 ## 🏁 Summary  
 UI PANEL 6.x within the **SIRIUS Local AI v6.0.1 UNIFIED** architecture, designed by Richard Pizem, delivers a unified, secure, neon-styled web suite operating at `http://127.0.0.1:8080`.  
 It guarantees complete decoupling of user input from the host shell, blocks destructive commands in 0.0s via COLNÍK Guard, routes file deletions through the Safe Trash quarantine, enforces a 100-file sliding window limit, and **strictly regulates the veracity, consistency, and completeness of every displayed fact through the Professor validation layer** — **deterministically, safely, explainably, and 100% offline**.
+

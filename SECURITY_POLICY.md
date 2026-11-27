@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The sections below are earlier engineering design notes, rather than a release-specific audit. See [the security architecture](SECURITY.md) and [the Windows test scope](TESTING_GUIDE.md).
+The policy material below is historical engineering reference. The v6.2.0 acceptance work is documented in the testing guide and does not establish a full security audit, universal OS-action blocking, or validated family/child safety. Current distribution is source with local dependencies, and its ordinary panel bridge uses port 18787. Report reproducible issues without including secrets or personal data.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🔐 11.6 NEW SECURITY LAYER — Runtime 6.0.1 UNIFIED
 
@@ -269,3 +275,4 @@ This security policy now fully governs:
 - Hierarchical Proof Trees (`KG_EXPLAIN` & `KG_EXPLAIN_DEEP`)  
 - **COLNIK‑6.x Enterprise Customs Validation Layer (Standard, High-Performance IPC Mode & COLNÍK Guard)**  
 - **AUTONOMY‑6.x Control, Guard, Safe Trash & Triage Mode (`COLNIK-6.x/triage`)**
+

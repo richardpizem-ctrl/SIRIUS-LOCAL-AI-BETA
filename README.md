@@ -1,64 +1,93 @@
-SIRIUS LOCAL AI BETA v6.1.0
+# SIRIUS LOCAL AI BETA v6.2.0
+
 ![SIRIUS LOCAL AI Logo](./SIRIUS%20LOCAL%20FUTURISTICKY%20OBR.png)
-Windows Preview · Offline-first symbolic AI · Slovak and English
-SIRIUS LOCAL AI runs a symbolic reasoning engine and two separate knowledge graphs on your computer. Ask questions in Slovak or English from the desktop panel. When the local graph lacks an answer, you can approve an optional web lookup through ENVOY.
-Download the Windows Preview
-Quick start on Windows
-Download `SIRIUS-LOCAL-AI-BETA-v6.1.0-Windows-Preview.zip` from the release page.
-Extract the entire ZIP. Keep the `_internal` folder beside `SiriusOrchestrator.exe`.
-Double-click `SiriusOrchestrator.exe`. Select SK or EN, or open DELTA-MEDIC (demo) from the menu.
-The Windows build includes its Python runtime.
-> **Windows startup notice.** This preview executable is unsigned. Windows may warn or block startup depending on your security settings. If it blocks SIRIUS, open a GitHub issue with your Windows version, the ZIP filename, and the exact error message.
->
-> **Upozornenie pre Windows.** Pred spustením rozbaľte celý ZIP. Spustiteľný súbor je nepodpísaný a Windows môže podľa nastavení zabezpečenia zobraziť upozornenie alebo zablokovať štart. V prípade blokovania založte GitHub issue a uveďte verziu Windowsu, názov ZIP-u a presnú chybovú hlášku.
-What’s new in v6.1.0
-Professor
-Professor scans the Slovak and English knowledge graphs in batches during idle time. It pauses when you use the panel and resumes after the next idle period. Its first rule builds an explanation about fish from explicit relationships covering classification, habitat, and examples of still waters. The saved explanation includes the supporting relationships and available source references.
-Tests on copies of both graphs covered pause and resume, duplicate prevention, rejection when evidence was missing, and retry after a failed write.
-DELTA-MEDIC v1.3.1
-The DELTA-MEDIC (demo) panel runs offline and comes with five Slovak and four English sample records. You can search, edit, import, and export the records as JSON. English titles include a Slovak translation in parentheses.
-The score display is an interface demonstration for sample data. The panel is for evaluation and does not provide clinical decisions or treatment recommendations.
-Architecture
-Windows Preview v6.1.0
+
+**Windows Source Preview · Offline-first symbolic AI · Slovak and English**
+
+SIRIUS runs a local symbolic runtime with separate Slovak and English knowledge graphs. The desktop panel can read local explanations, process supported graph queries and ask for confirmation before learning new facts. Optional web retrieval through ENVOY requires user approval.
+
+## Download and start
+
+1. Download [SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/download/v6.2.0/SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip) from the [v6.2.0 release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0). Choose the named release asset, not GitHub's automatically generated **Source code** archives.
+2. Extract the entire ZIP into a new writable folder. Open the inner application folder containing `SPUSTIT-SIRIUS.cmd` and `PRECITAJ-MA.txt`.
+3. Close other SIRIUS copies, then double-click **SPUSTIT-SIRIUS.cmd**.
+4. Select **SK** or **EN** in the panel. Exit through **EXIT** and allow saving to finish.
+
+This is a **Windows Source Preview**. Python and dependencies are **not bundled**, and there is no new standalone EXE in this release. Python **3.10+**, the packages in `requirements.txt`, and Microsoft Edge WebView2 Runtime are required. The developer PC was verified with Python 3.10; other Python versions and a fresh PC installation have not been established by that test.
+
+The launcher checks for an existing local environment with the required imports. It does not install packages automatically. If none is available, open a terminal in the application folder and prepare an environment:
+
+```cmd
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+If the `py` launcher is unavailable, use a confirmed Python 3.10+ executable instead of `py -3`. Run `SPUSTIT-SIRIUS.cmd` again after installation. Package installation may require Internet access; local graph answers do not.
+
+**Slovensky:** Stiahnite priložený ZIP vydania v6.2.0, celý ho rozbaľte a prečítajte `PRECITAJ-MA.txt`. Spustite `SPUSTIT-SIRIUS.cmd`. Balík vyžaduje Python a knižnice; nie je to samostatný EXE. Pred spustením ukončite inú kópiu SIRIUSU.
+
+SHA-256 of the uploaded asset:
+
+```text
+8529ba52f24a85f5cd1f2be70ddc8a7d1091893c35bfc9e49ba37b85b882704c
+```
+
+## What changed
+
+- Central normalization prevents repeat storage of the same relation after normalizing Unicode, letter case, whitespace and terminal punctuation. Different predicates are retained; this is not general semantic equivalence detection.
+- SK/EN learning proposes new facts for confirmation. Exact known facts are refused; additional facts can show related existing knowledge before confirmation. A declined proposal is not stored.
+- Gravitational and electromagnetic field entries include local explanations and examples in both languages, while retaining their category relationships.
+- Professor filters incomplete topic names before scheduling, without deleting graph nodes. Structured facts or multiple incoming relationships can protect a topic from filtering.
+- English comparison and graph deep-copy handling were corrected.
+- The Windows launcher selects a Python environment with the required libraries, addressing the observed `No module named webview` startup failure.
+
+## How the application fits together
+
 ```mermaid
 flowchart TD
-    Panel["Desktop panel"] -->|"Local IPC · port 8080"| Orchestrator["SiriusOrchestrator.exe"]
-    Panel --> Delta["DELTA-MEDIC v1.3.1 · Offline demo"]
+    Launcher["SPUSTIT-SIRIUS.cmd + launch_sirius.py"] --> Starter["start_updated_beta.py"]
+    Starter --> Orchestrator["sirius_orchestrator.py"]
+    Panel["Desktop panel: SK / EN"] <-->|"127.0.0.1:18787"| Orchestrator
     Orchestrator --> Runtime["Runtime 5.x"]
-    Orchestrator -->|"During idle time"| Professor["Professor · Idle synthesis"]
-    Runtime -->|"Reads and writes"| Graphs["Separate SK and EN knowledge graphs"]
-    Professor -->|"Reads facts and saves supported explanations"| Graphs
-    Runtime -->|"User-approved lookup"| Envoy["ENVOY"]
-    Orchestrator -->|"File triage and proposals"| Colnik["COLNÍK 6.x"]
+    Runtime <--> Graphs["Separate local SK and EN graphs"]
+    Orchestrator --> Professor["Professor idle batches / TECHNIC support"]
+    Professor <--> Graphs
+    Runtime -->|"After user approval"| Envoy["ENVOY web retrieval"]
+    Orchestrator --> Colnik["COLNÍK file proposal workflows"]
+    Panel --> Demo["DELTA-MEDIC demo"]
 ```
-Runtime uses `runtime5/runtime_core_5.py`. The orchestrator runs idle synthesis through `professor/idle_synthesis.py`. DELTA-MEDIC uses its own sample records.
-<details>
-<summary>Original architecture overview</summary>
-![SIRIUS Architecture Diagram](./diagram%20%286%29.png)
-</details>
-Component	Role
-`sirius_orchestrator.py`	Launches the desktop window and its loopback IPC bridge on port 8080.
-`runtime5/`	Parses requests, queries the active knowledge graph, and handles optional ENVOY lookups.
-`autosave_kg.json` and `autosave_kg_en.json`	Store the separate Slovak and English knowledge graphs. The Windows EXE uses writable copies in `SIRIUS_DATA`.
-`professor/`	Handles fact extraction and idle-time synthesis from graph relationships.
-`UI_PANEL/`	Contains the desktop panel, including the standalone DELTA-MEDIC demo.
-`COLNIK-6.x/`	Provides guards and workflows for actions such as file triage and move proposals.
-Windows Preview verification
-Desktop launch and loading of both existing knowledge graphs were confirmed after deployment.
-Slovak and English local responses were verified in the test build. The English test also verified that a user-approved ENVOY lookup saved a result that the next query could retrieve locally.
-DELTA-MEDIC displayed all nine sample records in the installed desktop build.
-A live Professor write still depends on the graph containing the required relationships. Automatic writes were verified on test copies.
-Known issue. In the desktop test, IdentityEngine could not find `config/security_identity.json` and used its default settings.
-Build from source on Windows
-The preview build was produced with Python 3.10 and PyInstaller 6.20. With the project’s runtime and build dependencies installed, run these commands from the extracted build source root that contains `sirius_orchestrator.py` and `BUILD_EXE/SiriusOrchestrator.spec`.
-```cmd
-python -X utf8 -m unittest discover -s BUILD_EXE -v
-python -X utf8 -m PyInstaller --noconfirm --workpath "BUILD_EXE\build_professor_delta" --distpath "BUILD_EXE\dist_professor_delta" "BUILD_EXE\SiriusOrchestrator.spec"
-```
-The output is in `BUILD_EXE\dist_professor_delta\SiriusOrchestrator`.
-Development roadmap
-BETA remains available at v6.1.0 while active development focuses on SIRIUS LOCAL AI GAMA. A future milestone is to connect BETA and GAMA through ENVOY.
-License and author
-MIT License
-Richard Pizem · Lead architect and solo maintainer  
-Banská Bystrica, Slovakia
+
+Ordinary answers and TECHNIC diagnostics serve different purposes. Reading a stored text attribute is not the same as deriving a new relationship. Professor can save supported explanations; a proposal log alone does not establish a graph write.
+
+The Source Preview keeps the active graphs in the application folder as `autosave_kg.json` and `autosave_kg_en.json`. The starter selects the package-local `private-data` folder for operational IPC and file-workflow data. Back up your working graphs before replacing a distribution. Use [installation](INSTALLATION.md) for details.
+
+## Verification and limits
+
+The release preparation recorded **50 integration scenarios and 17 HTTP/IPC checks on an extracted package**. Scenarios included SK/EN queries, confirmation and rejection, repeated learning, save/reload, comparison, and controlled ENVOY responses. Separate live Wikipedia checks covered a confirmed SK and EN lookup followed by local retrieval.
+
+After the launcher correction, the extracted application opened on the developer's Windows PC. The live panel answered **Čo je gravitačné pole?** in SK and **What is electromagnetic field?** in EN from the local graph, with HTTP 200 and `Skipping Envoy`. A subsequent start loaded **1944 SK / 1705 EN entities** and answered the SK question locally again. This confirms graphical launch, the normal loopback bridge on **127.0.0.1:18787**, and restart on that PC. It does not establish fresh installation on another PC or a new learning-persistence test in that manual restart sequence.
+
+The 50/17 suite preceded the final launcher-only change; dependency selection was checked separately and the corrected launch was then tested manually. The release ZIP was checked for integrity, its file manifest, and absence of `__pycache__`, `.pyc`, `.pyo`, old backups, operational logs and quarantine records. Runtime use can create new operational files.
+
+- Professor still accepts some descriptive fragments. Additional filtering work is planned for **v6.3.0**; complete cleaning or a measured speedup is not claimed.
+- The SK `formation_relation_proposed` example for dew remains a diagnostic proposal. It is not an automatically approved graph relation, nor proof of a general process extractor.
+- Duplicate protection does not determine whether differently worded facts mean the same thing.
+- Local knowledge coverage varies. Missing topics can require a user-approved ENVOY lookup; not every question is answerable offline.
+- Installation on a clean PC remains unverified. The Source Preview is a BETA, not a bundled-runtime installer or a comprehensive security certification.
+
+## Documentation
+
+- [Documentation index](DOCS.md)
+- [Installation and troubleshooting](INSTALLATION.md)
+- [Release notes](RELEASE_NOTES.md) and [changelog](CHANGELOG.md)
+- [Testing scope](TESTING_GUIDE.md)
+- [Architecture](ARCHITECTURE.md), [graph engine](KG_ENGINE.md) and [Professor](PROTOCOL_PROFESSOR_V1.md)
+- [Roadmap](ROADMAP.md)
+
+The named release asset is the tested distribution. Repository source snapshots and GitHub-generated tag archives are separate artifacts; the release tag alone does not establish that their contents match the uploaded ZIP. Older module documents retain historical designs under explicitly marked reference sections.
+
+## License and author
+
+[MIT License](LICENSE) for this repository's code. Third-party libraries and imported knowledge retain their own terms; this release does not relicense those materials.
+
+Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovakia

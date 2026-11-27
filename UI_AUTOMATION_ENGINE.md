@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-For the Preview, follow the [panel guide](UI_PANEL.md) and its guarded file workflows. The design below is a reference for earlier automation behavior.
+This page is a versioned module/design reference. Current public distribution is [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0), which requires Python and uses the desktop loopback bridge on port 18787. Use the current [installation](INSTALLATION.md) and [testing scope](TESTING_GUIDE.md) for verified behavior. Historical commands, transcripts, module-version labels and design guarantees below are not evidence that every scenario passed in v6.2.0.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🎛 UI AUTOMATION ENGINE 6.0.1 — Deterministic, Explainable, Orchestrator-Supervised, Terminal-Decoupled, COLNÍK Guard Hardened & Safe Trash Governed OS Automation  
 **Status:** ✔ Active (Enhanced)  
@@ -241,3 +247,4 @@ UI Automation Engine 6.0.1 is the deterministic, explainable, single-process orc
 It executes safe, validated, reversible UI actions across Windows 11 and the 4-Panel UI Suite using compound semantic parsing, Token Guard sanitization, confirmation state latching, identity enforcement, host hardware telemetry, TimeCore latency profiling, Human-in-the-Loop Safe Trash disposal, central orchestrator control, and enterprise customs-grade COLNIK validation.  
 
 It enables SIRIUS to operate Windows 11 **intelligently, safely, predictively, without terminal command leakage or destructive routines, and 100% offline**.
+

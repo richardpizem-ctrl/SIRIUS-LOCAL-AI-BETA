@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-Release v6.1.0 is already published as a Windows Preview. Use [the release notes](RELEASE_NOTES.md) for shipped contents and [the roadmap](ROADMAP.md) for remaining work.
+[v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0) was published on 27 November 2026. It ships Python sources and a dependency-aware launcher, not a new EXE. Named ZIP integrity and local desktop SK/EN/restart checks passed; installation on a clean Windows PC remains open. For v6.3.0, refine Professor descriptive-fragment filtering. Formation-proposal approval and BETA–GAMA integration remain separate open work. No release date is promised. See [ROADMAP.md](ROADMAP.md).
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🟦 RELEASE NOTES – SIRIUS LOCAL AI v6.0.1 UNIFIED
 ### Dual-Language KG Architecture, Native Lossless Entity Merge, Ontological Habitat Reasoning & Comprehensive Security Protocol
@@ -186,3 +192,4 @@ SIRIUS Runtime 6.0.1 is launched via the unified single-process orchestrator:
 Access the interactive 4-Panel UI Suite via browser:
 
     http://127.0.0.1:8080
+

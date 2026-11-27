@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-In the v6.1.0 panel, a local answer can work offline. An optional web lookup through ENVOY requires approval. The proposed GAMA-to-BETA query is a future integration milestone. See [the roadmap](ROADMAP.md).
+Try a known local question first, such as the field examples in the testing guide. Approve ENVOY only for a lookup you intend to make. Successful retrieval can populate the corresponding language graph so a later query is local. SK/EN live Wikipedia lookup, save and local reuse were tested separately during release preparation. A missing or unrelated article is not evidence of a verified fact. BETA–GAMA networking remains planned integration work.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🌐 SIRIUS ENVOY 5 — Tutorial & Concept Guide (Runtime 5.x Unified)
 ### Safe External Retrieval, Dual-Language KG Dispatch & Autonomous Triage Layer for SIRIUS LOCAL AI (Dual-Language KG Architecture, Lossless Entity Merge, Ontological Habitat Reasoning, SafeRollback Crash Resilience, Professor Validator Middleware & COLNÍK Guard Security Protocol)
@@ -273,3 +279,4 @@ ENVOY operates in direct synchronization with the web dashboard on port 8080:
 Version: **6.0.1** (Dual-Language KG Architecture, Native Lossless Entity Merge, Ontological Habitat Reasoning, SafeRollback, Professor Validator & Comprehensive Security Protocol)
 
 This tutorial specifies the design, operational pipeline, and safety boundaries of SIRIUS ENVOY 5 within the unified Runtime 5.x framework.
+

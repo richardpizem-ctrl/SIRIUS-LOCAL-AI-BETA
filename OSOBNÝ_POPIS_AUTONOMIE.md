@@ -1,6 +1,12 @@
-## Kontext vydania BETA v6.1.0
+## BETA v6.2.0 release context — 2026-11-27
 
-Pôvodný osobný opis autonómie zachytáva víziu projektu. Aktuálny stav vydania 6.1.0 je v [poznámkach k vydaniu](RELEASE_NOTES.md). Automatické vysvetlenia spracúva [Professor](PROTOCOL_PROFESSOR_V1.md).
+Aktuálne vydanie je v6.2.0 Windows Source Preview. Overené sú lokálne odpovede SK/EN, potvrdené učenie, kontrola rovnakých normalizovaných väzieb a spustenie rozbalenej aplikácie. Ďalšie rozpoznávanie útržkov tém Professora patrí do v6.3.0. Návrh vzniku rosy zostáva návrhom; prepojenie BETA–GAMA je otvorený plán. Osobný opis nižšie zachováva pôvodnú víziu, nie dôkaz vykonania všetkých funkcií.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 AUTONÓMIA – 6 PILIEROV SIRIUS 6.x
 1️⃣ Autonómia poznania PC
@@ -404,3 +410,4 @@ A presne preto by som zatiaľ nič ďalšie veľké neprepájal. Najprv dotiahnu
 AUTONOMY → COLNÍK → DECISION → EXECUTION → RESPONSE
 
 Potom sa audit môže veľmi rýchlo posunúť z približne 65 % end-to-end výrazne vyššie. 🫡
+

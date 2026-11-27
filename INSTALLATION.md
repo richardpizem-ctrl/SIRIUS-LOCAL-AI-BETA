@@ -1,3 +1,47 @@
+# Install BETA v6.2.0 Windows Source Preview
+
+1. Download [SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/download/v6.2.0/SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip) from the [v6.2.0 release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0). Choose the named release asset, not GitHub's automatically generated **Source code** archives.
+2. Extract the entire ZIP into a new writable folder. Open the inner application folder containing `SPUSTIT-SIRIUS.cmd` and `PRECITAJ-MA.txt`.
+3. Close other SIRIUS copies, then double-click **SPUSTIT-SIRIUS.cmd**.
+4. Select **SK** or **EN** in the panel. Exit through **EXIT** and allow saving to finish.
+
+This is a **Windows Source Preview**. Python and dependencies are **not bundled**, and there is no new standalone EXE in this release. Python **3.10+**, the packages in `requirements.txt`, and Microsoft Edge WebView2 Runtime are required. The developer PC was verified with Python 3.10; other Python versions and a fresh PC installation have not been established by that test.
+
+The launcher checks for an existing local environment with the required imports. It does not install packages automatically. If none is available, open a terminal in the application folder and prepare an environment:
+
+```cmd
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+If the `py` launcher is unavailable, use a confirmed Python 3.10+ executable instead of `py -3`. Run `SPUSTIT-SIRIUS.cmd` again after installation. Package installation may require Internet access; local graph answers do not.
+
+## First checks
+
+Ask **Čo je gravitačné pole?** in SK, then **What is electromagnetic field?** in EN. Both should return the supplied local explanations. Close through EXIT, restart the same extracted application, and repeat the SK question. Do not run two copies on the same port.
+
+## Data locations and upgrades
+
+`start_updated_beta.py` changes to the application folder and sets `SIRIUS_DATA_DIR` to its `private-data` folder. The two active knowledge graphs remain `autosave_kg.json` and `autosave_kg_en.json` in the application root. The initial release snapshot contains 1944 SK / 1705 EN entities; counts can change after learning.
+
+Extract updates to a new folder and back up your graphs before migration. Replacing a ZIP does not update an already extracted application. Do not overwrite an active working graph with a release seed graph.
+
+## Troubleshooting
+
+- **`No module named webview`:** this means the chosen Python lacks `pywebview`. The corrected launcher searches for a prepared environment. Otherwise install `requirements.txt` using the same `.venv\Scripts\python.exe` shown above; installing into another Python will not fix that environment.
+- **Port 18787 in use:** exit the other SIRIUS copy, then retry. Do not change Windows security settings to work around an unexplained error.
+- **Window does not open:** keep the console error and include the exact ZIP name, Windows/Python versions and reproduction steps in an issue. Review logs before sharing personal paths or content.
+
+Python's normal import-cache writes are disabled by `-B` in the launcher. This does not mean the application creates no operational data.
+
+SHA-256: `8529ba52f24a85f5cd1f2be70ddc8a7d1091893c35bfc9e49ba37b85b882704c`.
+
+Fresh dependency installation on a clean PC has not yet been verified. The older v6.1.0 EXE package is a separate historical distribution.
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # Install SIRIUS LOCAL AI BETA v6.1.0 on Windows
 
 1. Download [SIRIUS-LOCAL-AI-BETA-v6.1.0-Windows-Preview.zip](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/download/v6.1.0/SIRIUS-LOCAL-AI-BETA-v6.1.0-Windows-Preview.zip) from the [v6.1.0 release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.1.0).
@@ -95,3 +139,4 @@ Once launched, verify system operation:
 - Code of Conduct  
 - Contributing  
 - Security Protocol  
+

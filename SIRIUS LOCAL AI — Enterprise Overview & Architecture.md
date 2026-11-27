@@ -1,14 +1,13 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-See [the Preview architecture](ARCHITECTURE.md) for the released Windows build. The earlier enterprise overview below preserves the design context.
+This page is a versioned module/design reference. Current public distribution is [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0), which requires Python and uses the desktop loopback bridge on port 18787. Use the current [installation](INSTALLATION.md) and [testing scope](TESTING_GUIDE.md) for verified behavior. Historical commands, transcripts, module-version labels and design guarantees below are not evidence that every scenario passed in v6.2.0.
 
-[SIRIUS LOCAL AI 6.0.1 — INITIALIZATION & CORE ORCHESTRATOR BRIDGE]
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
 
-Richard, architektonický základ verzie 5.9.5 je pevne zafixovaný. Prechádzame priamo na verziu 6.0.1, kde implementujeme kľúčové vylepšenia pre single-process orchestrátor, rozšírenú podporu pre Windows Defender Application Control (WDAC) pri kompilácii cez PyInstaller a prísnejšiu deterministickú validáciu cez COLNÍK Guard.
+## Historical reference — earlier releases and designs
 
-Nižšie je pripravený aktualizovaný a konzistentný kód pre jadro orchestrátora verzie 6.0.1 (`sirius_orchestrator.py`), pripravený na overenie v lokálnej štruktúre C:\SIRIUS_ARCHIVE\:
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
-================================================================================
 # SIRIUS LOCAL AI 6.0.1 - sirius_orchestrator.py (Core Daemon)
 ================================================================================
 
@@ -139,3 +138,4 @@ if __name__ == '__main__':
         run_server()
     except KeyboardInterrupt:
         print("\n[SIRIUS 6.0.1] Orchestrátor bezpečne ukončený.")
+

@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The shipped SK and EN graphs initialize separate writable copies in the Preview. GAMA Android knowledge packs belong to the mobile repository. See [the current architecture](ARCHITECTURE.md).
+The release asset includes the separate SK/EN graphs and local knowledge packs. The release snapshot contains 1944 SK / 1705 EN entities, but learning can change counts. Physics-field texts are stored local explanations with supporting source references; their presence is not evidence of newly inferred graph relations. Keep imported knowledge provenance and its applicable third-party terms. Graphs live in the Source Preview root; operational data uses `private-data`.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # SIRIUS‑LOCAL‑AI  
 **A fully modular, offline‑only AI runtime with unified orchestration (`sirius_orchestrator.py` on Port 8080 with embedded TerminalAssistant + TimeCore), dual-language isolated KG architecture (`autosave_kg.json` for SK & `autosave_kg_en.json` for EN), native lossless entity merge (`kg merge`), taxonomical & marsupial inference (`KG_VERIFY`), non-destructive reverse location reasoning, entry-level Token Guard, 100-file sliding-window quarantine rotation, SafeRollback crash resilience (`safe_rollback.py`), Professor Validator middleware (`professor_validator.py`), COLNÍK Guard shell access control (0.0s hard blocks), Human-in-the-Loop Safe Trash (tested in `dist_V6_CHECK`), multi-word semantic parsing (`InputParser5`), autonomous disambiguation triage & anti-prefix protection (`EnvoyExecutionLayer5`), contextual domain shielding (`EnvoyNormalizer5`), 4-Panel UI Suite (`Duplicates`, `Triage`, `Navigation`, `Terminal`), interactive PanelAPI [ÁNO/NIE] / [YES/NO] loops, TimeCore & Guard supervision, unified reasoning, deep explainability, self‑repair, COLNIK‑6.x (Standard & High-Performance IPC Mode), and AUTONOMY 6.x (Control, Guard & Triage Mode).**
@@ -399,3 +405,4 @@ The project is licensed under the **MIT License**.
 **Richard Pizem**  
 Lead architect & solo maintainer  
 SIRIUS‑LOCAL‑AI
+

@@ -1,3 +1,25 @@
+# SIRIUS LOCAL AI BETA v6.2.0 documentation
+
+Current distribution: [Windows Source Preview v6.2.0](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0). Download the named release ZIP; it requires Python and dependencies. GitHub's generated source archives are separate artifacts.
+
+| Task | Guide |
+| --- | --- |
+| Download and start | [README](README.md), [installation](INSTALLATION.md) |
+| Changes and limits | [Release notes](RELEASE_NOTES.md), [changelog](CHANGELOG.md) |
+| Repeat checks and understand their scope | [Testing guide](TESTING_GUIDE.md) |
+| Runtime and package paths | [Architecture](ARCHITECTURE.md), [module map](MODULE_MAP.md) |
+| Graph learning and duplicate protection | [KG engine](KG_ENGINE.md), [commands reference](KG_COMFORT_COMMANDS.md) |
+| Explanations versus proposed relationships | [Professor](PROTOCOL_PROFESSOR_V1.md), [historical RFC](RFC_PROFESSOR_SUBSYSTEM.md) |
+| Optional web access | [ENVOY tutorial](ENVOY_TUTORIAL.md), [permission layer](ENVOY_PERMISSION_LAYER.md) |
+| Panel and demo | [UI panel](UI_PANEL.md), [DELTA-MEDIC](DELTA-MEDIC.md) |
+| Next work | [Roadmap](ROADMAP.md), [release plan](RELEASE_PLAN.md) |
+
+Other module pages retain earlier design references under historical headings. Their old version labels, port 8080 examples, guarantees and transcripts are not a v6.2.0 acceptance report. Current Source Preview communication uses port **18787**; refer to this index and the testing guide for release-specific facts.
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # SIRIUS LOCAL AI BETA v6.1.0 documentation
 
 This index covers the published [Windows Preview v6.1.0](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.1.0). The executable bundles Runtime 5.x with the desktop panel, separate Slovak and English local graphs, and the COLNÍK 6.x action workflow.
@@ -284,3 +306,4 @@ The project is licensed under the **MIT License**.
 **Richard Pizem**  
 Lead architect & solo maintainer  
 SIRIUS‑LOCAL‑AI
+

@@ -1,3 +1,26 @@
+# BETA roadmap after v6.2.0
+
+The current release is [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0), published 27 November 2026. v6.1.0 remains an earlier EXE distribution.
+
+| Work | Status |
+| --- | --- |
+| SK/EN confirmed learning and normalized duplicate rejection | Delivered and tested in v6.2.0. General semantic equivalence is not implemented by that check. |
+| Physical-field explanations in SK/EN | Delivered; local responses verified in the extracted desktop application. |
+| English comparison and graph copying | Corrected; covered by integration checks. |
+| Launcher dependency selection | Corrected after live `webview` failure; subsequent desktop launch verified. |
+| Professor topic filtering | Initial non-destructive filter delivered; some fragments remain. |
+| v6.3.0 topic-filter refinement | Planned: improve descriptive-fragment recognition without excluding valid short concepts or deleting existing graph nodes. |
+| Formation proposals | Open: define and test approval/promotion of `formation_relation_proposed`, evidence retention and duplicate handling. The dew example remains a proposal. |
+| Clean Windows installation | Open: verify dependency installation and first launch on a fresh PC. |
+| BETA–GAMA through ENVOY | Planned integration; explicit user approval, readable result, denial and unavailable-device handling must be tested. |
+| Wider automation/security claims | Require separate scenario evidence; not implied by the v6.2.0 local-answer test. |
+
+See [testing](TESTING_GUIDE.md) for established coverage. No release date is promised for v6.3.0.
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # BETA roadmap from v6.1.0
 
 The [v6.1.0 Windows Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.1.0) is the public BETA baseline. Active mobile development continues in [GAMA](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-GAMA).
@@ -438,3 +461,4 @@ Goal: Introduce autonomous stability, cognitive quality gating via the **Profess
 # 📌 Roadmap Status (Updated)
 **Current version:** 6.0.1 UNIFIED (Stable)  
 **Next major direction:** Autonomous Runtime Evolution & Advanced Hybrid Isolation (6.x → 7.x)
+

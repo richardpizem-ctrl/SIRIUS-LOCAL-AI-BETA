@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-For the current desktop Preview, see [the release notes](RELEASE_NOTES.md) and [architecture](ARCHITECTURE.md). The wider workstation vision below includes plans outside this release.
+v6.2.0 is an offline-first symbolic Windows Source Preview with separate SK/EN graphs, local explanations and user-confirmed learning. Optional ENVOY retrieval needs network access and approval. The corrected launcher requires a local Python environment; port 18787 connects the desktop panel to the orchestrator. The broader workstation capabilities below are historical design scope, not a list of newly validated v6.2.0 features.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🌌 SIRIUS LOCAL AI — Unified Autonomous Workstation Overview  
 **Status:** ✔ Active (Enhanced)  
@@ -219,4 +225,5 @@ identity-aware with academic priority
 100% offline and sovereign
 
 A complete, auditable, and self-contained alternative to probabilistic cloud AI systems.
+
 

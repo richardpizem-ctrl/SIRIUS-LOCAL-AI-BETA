@@ -1,3 +1,45 @@
+# Test BETA v6.2.0 Windows Source Preview
+
+Use a disposable extracted copy for learning tests. Keep the original downloaded ZIP unchanged. Source-level tests and live UI tests establish different things.
+
+## Recorded verification — 27 November 2026
+
+The release preparation recorded **50 integration scenarios and 17 HTTP/IPC checks on an extracted package**. Scenarios included SK/EN queries, confirmation and rejection, repeated learning, save/reload, comparison, and controlled ENVOY responses. Separate live Wikipedia checks covered a confirmed SK and EN lookup followed by local retrieval.
+
+After the launcher correction, the extracted application opened on the developer's Windows PC. The live panel answered **Čo je gravitačné pole?** in SK and **What is electromagnetic field?** in EN from the local graph, with HTTP 200 and `Skipping Envoy`. A subsequent start loaded **1944 SK / 1705 EN entities** and answered the SK question locally again. This confirms graphical launch, the normal loopback bridge on **127.0.0.1:18787**, and restart on that PC. It does not establish fresh installation on another PC or a new learning-persistence test in that manual restart sequence.
+
+The 50/17 suite preceded the final launcher-only change; dependency selection was checked separately and the corrected launch was then tested manually. The release ZIP was checked for integrity, its file manifest, and absence of `__pycache__`, `.pyc`, `.pyo`, old backups, operational logs and quarantine records. Runtime use can create new operational files.
+
+| Layer | Recorded coverage | Boundary |
+| --- | --- | --- |
+| Extracted-package integration | 50 scenarios: local queries, 10 learning entities per language, rejection, confirmation, exact repeats, reload, comparison and controlled ENVOY responses | Does not simulate every user input or certify semantic deduplication. |
+| HTTP/IPC | 17 checks using real handler and orchestrator processing on an isolated port, including rejection of a protected action without a token | Not a full file-operation or security audit. |
+| Live ENVOY | One approved Wikipedia lookup in each language, save and later local retrieval | Network content can change; not all articles or failure cases are covered. |
+| Corrected launcher | Required imports found in the developer's Python 3.10 installation | Fresh environment installation remains unverified. |
+| Manual desktop | Window launch; SK gravitational field and EN electromagnetic field; restart and SK answer | This PC; no new user fact was added in this manual restart sequence. |
+| Package hygiene | ZIP integrity, manifest, cache/backup/log/quarantine exclusion | The running application can create fresh state and logs. |
+
+## Repeat the desktop check
+
+1. Exit any running SIRIUS and extract the release asset into a fresh folder.
+2. Run `SPUSTIT-SIRIUS.cmd` after preparing dependencies if needed.
+3. In SK ask **Čo je gravitačné pole?**; expect the explanation including the falling ball.
+4. In EN ask **What is electromagnetic field?**; expect electric/magnetic components and the light/radio examples.
+5. Confirm the log reports local KG lookup and `Skipping Envoy` for these supplied entries.
+6. Exit normally, restart the same copy and repeat the SK question.
+
+## Duplicate learning checks in a disposable copy
+
+Try **Meď je elektrický vodič.** in SK or **Copper is an electrical conductor.** in EN. If already present, expect a known-fact response. If proposed, decline first, then submit again and approve. Repeat the sentence and verify only one matching normalized relation exists in the appropriate graph's `relations` array, including after reload. Raw text-occurrence counts are not relation counts.
+
+## Remaining acceptance work
+
+Test dependency installation and first launch on a clean Windows PC. Exercise wider file-action, security and recovery scenarios independently before claiming them. Further Professor fragment recognition belongs to v6.3.0; `no_eligible_explanation` alone is not an error, and a proposal log alone is not a persisted graph relation.
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # Test BETA v6.1.0 Windows Preview
 
 | Scenario | Test | Evidence or expected result |
@@ -266,3 +308,4 @@ Status: PASS         Status: WARN         Status: REJECT
 **Version:** 6.0.1 UNIFIED  
 **Architect:** Richard Pizem  
 This document defines the complete end-to-end data flow, single-process orchestration on port 8080, shell access control via COLNIK Guard, spellcheck pre-processing, quarantine ceiling management, and cognitive quality validation through the **Professor Middleware Layer** (PASS / WARN / REJECT).
+

@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-Use [the current documentation index](DOCS.md), identify the exact build or branch in reports, and distinguish source tests, packaged EXE tests and checks on the public ZIP. See [the testing guide](TESTING_GUIDE.md).
+Use the named v6.2.0 Source Preview asset when reproducing release behavior. Record whether a report concerns that ZIP, a repository checkout or an older EXE. Add SK/EN examples for language changes and verify relations after save/reload for learning changes. Keep fixtures disposable and remove personal data from logs. Historical tests are not automatically current release tests; see [TESTING_GUIDE.md](TESTING_GUIDE.md).
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🤝 Contributing Guidelines – SIRIUS LOCAL AI (v6.0.1 UNIFIED)
 
@@ -364,3 +370,4 @@ All contributions are accepted only in accordance with the project’s MIT Licen
 # 📌 Document Status
 
 Current version: **6.0.1** (Dual-Language KG Architecture, Native Lossless Entity Merge, Ontological Habitat Reasoning, SafeRollback, Professor Validator & Comprehensive Security Protocol)
+

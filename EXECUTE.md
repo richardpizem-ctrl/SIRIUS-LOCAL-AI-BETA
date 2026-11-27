@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The execution layer belongs to the guarded file-action path. Professor graph explanations follow the separate [idle synthesis path](PROTOCOL_PROFESSOR_V1.md).
+This page is a versioned module/design reference. Current public distribution is [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0), which requires Python and uses the desktop loopback bridge on port 18787. Use the current [installation](INSTALLATION.md) and [testing scope](TESTING_GUIDE.md) for verified behavior. Historical commands, transcripts, module-version labels and design guarantees below are not evidence that every scenario passed in v6.2.0.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🔧 EXECUTE 6.x — Action Execution Engine  
 **Status:** ✔ Production-Enhanced  
@@ -185,3 +191,4 @@ Temporary buffers and transient tokens are cleared. EXECUTE updates the active r
 EXECUTE 6.x is the deterministic execution engine of SIRIUS Local AI (v6.0.1), navrhnutý Richardom Pizemom.  
 It carries out authorized actions safely, writes knowledge to isolated dual-language graph stores, performs native lossless entity mergers, auto-commits inferred taxonomies, routes file disposals into the Human-in-the-Loop Safe Trash quarantine, defends the host environment via Token Guard, COLNÍK Guard, SafeRollback, and **Professor Middleware Layer**, protects against terminal command capture, and returns structured execution telemetry to AUTONOMY under central orchestrator supervision.  
 Its deterministic logic guarantees safe, predictable, quality-validated, and fully auditable operations across the entire SIRIUS 5.x architecture.
+

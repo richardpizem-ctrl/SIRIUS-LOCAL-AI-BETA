@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-See [the current roadmap](ROADMAP.md) for v6.1.0 status and the BETA–GAMA milestone. The vision below includes proposals beyond the Preview.
+The public BETA release is v6.2.0 Windows Source Preview. Delivered work includes normalized duplicate protection, SK/EN confirmed learning, physical-field explanations and an initial Professor topic filter. Further filtering belongs to v6.3.0. The broader workstation and BETA–GAMA vision below remains a plan; no world-unique or independently benchmarked corporate-equivalence claim is established by these release tests.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🌟 Future Vision (v6.0.1 and Beyond)
 
@@ -299,3 +305,4 @@ This combined architecture delivers a self-healing, logically isolated AI operat
 
 **Version:** **6.0.1** (Dual-Language KG Architecture, Native Lossless Entity Merge, Ontological Habitat Reasoning, SafeRollback, Professor Validator & Comprehensive Security Protocol)  
 Updated to reflect the **6.0.1 milestone release** and the roadmap progression toward standalone binary packaging, self-repair intelligence, and next-generation hybrid isolation.
+

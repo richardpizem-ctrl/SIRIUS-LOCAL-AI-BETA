@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The password-vault design below is an earlier module reference. The Windows Preview verification in [the test guide](TESTING_GUIDE.md) does not cover a vault workflow.
+The release package excludes private vault data. v6.2.0 local-query, learning and panel tests do not constitute a vault security or encryption audit. Historical cryptographic and permission descriptions below must be assessed against their actual implementation before relying on them. Never include passwords, keys or real vault contents in issue reports.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🔐 PASSWORD VAULT 6.0.1 — Secure Local Credential Module
 ### Fully Offline • AES‑256‑GCM • Identity‑Aware • Deterministic • Dual-Language KG Ready • Token Guard Protected • SafeRollback Protected • Professor Validator Verified • COLNÍK Guard Hardened • Single-Process Orchestrator • AUTONOMY‑Supervised
@@ -173,3 +179,4 @@ UI State Release (currentModule = "none") & Log Telemetry via TimeCore cycle_del
 Version: 6.0.1 (Dual-Language KG Architecture, Native Lossless Entity Merge, Ontological Habitat Reasoning, SafeRollback, Professor Validator & Comprehensive Security Protocol)
 
 This document specifies the operational credential vault of SIRIUS LOCAL AI, fully unifying AES-256-GCM security, Token Guard input hygiene, COLNÍK Guard shell protection, Human-in-the-Loop Safe Trash (tested in dist_V6_CHECK), SafeRollback crash resilience, Professor Validator verification, and single-process orchestration on port 8080.
+

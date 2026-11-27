@@ -1,3 +1,28 @@
+# BETA v6.2.0 Source Preview architecture
+
+| Component in the release ZIP | Current role |
+| --- | --- |
+| `SPUSTIT-SIRIUS.cmd` / `launch_sirius.py` | Find a local Python environment with required imports; do not install packages automatically. |
+| `start_updated_beta.py` | Select package working directory and local `private-data` operational root. |
+| `sirius_orchestrator.py` | Coordinate desktop UI, runtime, idle batches and loopback HTTP bridge on `127.0.0.1:18787`. |
+| `runtime5/runtime_core_5.py` | Route SK/EN requests, local queries, confirmed learning, comparison and optional ENVOY retrieval. |
+| `runtime5/kg_core.py` | Store entities and normalized relations; protect relation writes with a reentrant lock and support deep copying with a fresh lock. |
+| Root `autosave_kg.json` / `autosave_kg_en.json` | Separate writable knowledge graphs, initially 1944 SK / 1705 EN entities. |
+| `professor/technic_explanation.py` | Support explanations, topic eligibility filtering and the specific formation proposal. |
+| `runtime5/deterministic_synthesis.py` | Support deterministic presentation of available explanations. |
+| `UI_PANEL/` | Desktop panel and DELTA-MEDIC demo interface. |
+| `COLNIK-6.x/` | Guarded file proposal workflows; separate from ordinary knowledge learning. |
+
+Paths in this table refer to the uploaded Source Preview, which is separate from the repository's historical layouts. The v6.2.0 route uses orchestrator `_professor_idle_batch`; do not assume the older `IdleSynthesis` packaging path defines this release.
+
+Plain answers may read stored attributes directly. TECHNIC exposes structured facts and supported conclusions. Neither a long text answer nor a metric alone proves newly inferred relations. Diagnostic proposals require a defined promotion path before becoming graph facts.
+
+[Installation](INSTALLATION.md) · [Module map](MODULE_MAP.md) · [Professor](PROTOCOL_PROFESSOR_V1.md) · [Test scope](TESTING_GUIDE.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # BETA v6.1.0 Windows Preview architecture
 
 | Component | Role in the Preview |
@@ -242,3 +267,4 @@ Intent & Pattern Classification:
                             Pass to Professor Validator Gate
                                          ↓
                             PanelAPI Render to Web Interface
+

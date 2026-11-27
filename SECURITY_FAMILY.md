@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The desktop verification recorded a case where IdentityEngine could not find `config/security_identity.json` and used defaults. See [the release notes](RELEASE_NOTES.md) for the known issue.
+The Source Preview includes `config/security_identity.json` and `config/security_family.json`. The missing-identity-file observation in v6.1.0 is historical; absence of that message in the new startup is not evidence that every identity mode has been audited. The v6.2.0 release tests primarily cover local knowledge, learning and panel communication. Use the security and testing guides for scope; do not infer production safety from module names.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🔐 SECURITY FAMILY 6.0.1 — Identity Engine 3.1 & Unified Permission Framework  
 **Status:** ✔ Active (Enhanced)  
@@ -253,3 +259,4 @@ Security Family 6.0.1 is the unified identity and permission enforcement framewo
 It validates every query, workflow, dual-language Knowledge Graph mutation, native entity merge, reasoning step, shell command, and system operation through identity tiers, entry-level Token Guard sanitization, COLNÍK Guard 0.0s shell protection, Human-in-the-Loop Safe Trash (tested in `dist_V6_CHECK`), SafeRollback crash protection, Professor Middleware cognitive gating, deep symbolic explainability, central orchestrator execution, confirmation state latching, COLNIK‑6.x customs validation, and AUTONOMY‑6.x governance.
 
 It ensures that SIRIUS operates on local workstations **safely, deterministically, identity‑aware, linguistically segregated, shielded from destructive actions, and with verifiable explainability**.
+

@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The Preview distinguishes file-action proposals and user confirmation from Professor's idle explanation workflow. See [the architecture](ARCHITECTURE.md).
+Distinguish file-action proposals, user-confirmed graph learning, and Professor diagnostic proposals. In v6.2.0 a new knowledge fact can be approved with ÁNO/YES, while the specific `formation_relation_proposed` for dew has no completed approval/promotion workflow. The default launcher does not enable `--autonomy`. Historical proposal types below are not a blanket release acceptance claim.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🤖 AUTONOMY PROPOSALS 6.x — Supervised Autonomous Decision Generation  
 **Status:** ✔ Production-Enhanced  
@@ -245,3 +251,4 @@ AUTONOMY Proposal Engine 6.x is the supervised autonomous decision generator of 
 It generates safe, explainable, identity-aware, and system-aware proposals for dual-language knowledge enrichment, entity mergers, workflows, UI automation, and system diagnostics — fully orchestrated via `sirius_orchestrator.py`, audited by COLNIK‑6.x, safeguarded by Token Guard, HitL Safe Trash, SafeRollback, and Professor Validator, and confirmed via interactive PanelAPI loops.  
 
 It powers a **predictive, deterministic, supervised autonomous system** that acts responsibly, respects user confirmation, and explains its reasoning end-to-end.
+

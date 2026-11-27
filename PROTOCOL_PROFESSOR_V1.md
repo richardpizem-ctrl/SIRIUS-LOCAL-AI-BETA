@@ -1,3 +1,30 @@
+# Professor in BETA v6.2.0
+
+Professor works with separate SK/EN graphs during orchestrated idle batches. The Source Preview uses `_professor_idle_batch` in `sirius_orchestrator.py` with `professor/technic_explanation.py` and runtime TECHNIC/synthesis helpers. Earlier `IdleSynthesis` and fish-rule tests are historical evidence for earlier builds.
+
+## Topic eligibility
+
+The v6.2.0 filter checks linguistic and structural fragments before scheduling a topic. It does not remove the original graph nodes. A short name alone is not grounds for rejection: valid concepts such as `atóm` or `program` must remain eligible when supported.
+
+Structured factual attributes and multiple distinct incoming relationships can protect a topic. This intentional protection can retain some incomplete names. Explanation/source metadata alone does not make a topic protected. Not every eligible topic will yield an explanation; `no_eligible_explanation` reports that outcome and does not establish a runtime fault.
+
+## Explanations, facts and proposals
+
+- A normal panel answer can read an existing text attribute. A complete explanation is not proof that its individual claims were extracted as graph edges.
+- TECHNIC separates available direct facts, supported conclusions and related context.
+- Saving a Professor explanation and adding a new relation are distinct operations. Inspect the saved graph and evidence when claiming either.
+- The current SK dew example can propose `rosa — vzniká procesom → kondenzácia vodnej pary` from the `formation` attribute. `formation_relation_proposed` is diagnostic; approval and graph promotion remain open work. It is a specific rule, not a demonstrated general extractor.
+
+## Verification and next work
+
+Topic filtering has isolated tests for valid/fragment names and protection precedence. Live idle logs recorded scanning and supported explanation writes; a completed batch may legitimately save zero explanations. No complete-fragment-cleaning or measured speedup claim is made. Continue refinement in v6.3.0.
+
+[Testing scope](TESTING_GUIDE.md) · [Graph engine](KG_ENGINE.md) · [Roadmap](ROADMAP.md) · [Historical RFC](RFC_PROFESSOR_SUBSYSTEM.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
+
 # Professor in BETA v6.1.0
 
 The Windows Preview runs Professor during panel inactivity and pauses synthesis while the user is active. The initial rule, `fish_habitat_v1`, needs explicit classification, habitat and habitat-example relationships in the active graph. A text summary alone cannot satisfy the rule.
@@ -59,3 +86,4 @@ The broader membership rule tested in a separate working source is a development
    - **WARN:** Usable data with low confidence markers; dispatched with visual uncertainty indicators.
    - **REJECT:** Incomplete, corrupted, or contradictory data (`INCOMPLETE_FACTS`, `LOW_CONFIDENCE`, `CONTRADICTION`). The response is blocked, returning a structured rejection JSON object.
 2. **Autonomous Offline Execution:** SIRIUS operates as an autonomous cognitive orchestrator running locally via IPC bridge on port 8080, combining zero-code learning, direct declarative sentence parsing, and deterministic runtime stability.
+

@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-This transcript belongs to the 5.6.x development series. The [v6.1.0 test guide](TESTING_GUIDE.md) covers the current Preview.
+This page is a versioned module/design reference. Current public distribution is [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0), which requires Python and uses the desktop loopback bridge on port 18787. Use the current [installation](INSTALLATION.md) and [testing scope](TESTING_GUIDE.md) for verified behavior. Historical commands, transcripts, module-version labels and design guarantees below are not evidence that every scenario passed in v6.2.0.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 C:\Users\richa\SIRIUS-LOCAL-AI-5.6.0-CLEAN>python runtime5_cli.py
 [RUNTIME5 2026-07-29 05:39:07] [INFO] [RuntimeCore] Initializing Runtime 5.x
@@ -122,3 +128,4 @@ Exiting Runtime5 CLI.
 [RUNTIME5 2026-07-29 05:41:41] [INFO] [SystemHooks5] AUTOSAVE completed → autosave_kg.json (8 entities, 11 relations)
 [RUNTIME5 2026-07-29 05:41:41] [INFO] [RuntimeCore] Shutdown complete.
 Note: This component is still under active development, and minor inconsistencies or limitations may occur. Future updates will improve stability, coverage, and overall functionality.
+

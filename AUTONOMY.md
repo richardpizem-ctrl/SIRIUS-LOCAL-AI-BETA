@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-Autonomy is documented as a proposal path. File actions in the Preview follow the panel and COLNÍK workflow. For Professor's idle knowledge synthesis, see [the Professor protocol](PROTOCOL_PROFESSOR_V1.md).
+File proposals and optional autonomy are separate from Professor's idle graph explanations. The default Source Preview launcher does not pass `--autonomy`. The release checks for knowledge learning and local responses do not demonstrate every autonomous file workflow. v6.3.0 work currently includes Professor topic filtering; BETA–GAMA remains planned.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # ⚡ AUTONOMY 6.x — Autonomous Decision Engine  
 Status: ✔ Production-Enhanced  
@@ -154,3 +160,4 @@ AUTONOMY updates internal state registers, clears temporary IPC buffers, release
 AUTONOMY 6.x is the central decision, arbitration, and governance engine of SIRIUS Local AI (v6.0.1).  
 It directs autonomous cycles (Control & Triage Mode), routes transactions across isolated dual-language knowledge graphs, governs lossless entity merges, deduces ontological taxonomies, eliminates repetitive interactive loops via auto-committing memory, and strictly protects system integrity through Token Guard, COLNÍK Guard, SafeRollback, Professor Validator, and the Human-in-the-Loop Safe Trash architecture.  
 Its deterministic logic guarantees robust, audit-ready, and predictable autonomous execution across the entire SIRIUS 5.x runtime.
+

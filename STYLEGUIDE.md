@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The contributor style guidance below is shared across releases. For what to run against this build, see [the Windows test guide](TESTING_GUIDE.md).
+When documenting v6.2.0, identify source-package versus EXE behavior, use port 18787 for the current panel, and distinguish text attributes, evidence-backed conclusions and proposed graph edges. Keep historical examples versioned. New claims require scoped test evidence; a proposal or a metric alone is insufficient. Use the current testing guide for release checks.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 📐 STYLEGUIDE – SIRIUS LOCAL AI (v6.0.1 UNIFIED)
 ### Mandatory Coding, Architecture, Security, Dual-Language KG & Quality Guidelines
@@ -330,3 +336,4 @@ Supervision and Customs tests must include:
 
 Version: 4.0.0 -> 4.2.0 -> 4.3.0 -> 4.4.0 PRO -> 4.5.0 PRO -> 5.0.0 UNIFIED -> 5.3.0 UNIFIED -> 5.5.0 UNIFIED -> 5.6.2 UNIFIED -> 5.7.0 UNIFIED -> 5.8 UNIFIED -> 5.9.0 UNIFIED -> 5.9.5 UNIFIED -> 6.0.1 UNIFIED  
 This styleguide establishes the complete, mandatory engineering rules for deterministic, dual-language segregated, natively merged, taxonomically deduced, input-sanitized, shell-protected, terminal-decoupled, domain-shielded, and COLNIK‑validated architecture in Runtime 6.0.1 UNIFIED.
+

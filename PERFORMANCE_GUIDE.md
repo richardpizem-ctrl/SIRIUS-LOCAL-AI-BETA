@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-Use [the test guide](TESTING_GUIDE.md) to identify the Preview build and scenario before recording measurements. The earlier resource targets below are reference values, not benchmarks for this ZIP.
+No new benchmark or complete topic-cleaning speedup was established for v6.2.0. The filter changes scheduling eligibility and intentionally protects some topics. Scanning can save zero explanations. Counts of entities, checks and saved explanations measure different things and must not be presented as timing or reasoning-quality benchmarks. Use the test guide for measured acceptance coverage.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # ⚡ PERFORMANCE GUIDE – SIRIUS LOCAL AI (v6.0.1 UNIFIED)
 
@@ -202,3 +208,4 @@ Rules:
 
 **Version:** **6.0.1** UNIFIED  
 Performance rules and architectural guarantees are fully aligned with the **Dual-Language KG Architecture, Native Lossless Entity Merge, Ontological Habitat Reasoning, SafeRollback, Professor Validator & Comprehensive Security Protocol 6.0.1**, ensuring maximum responsiveness, zero unverified I/O, and determinism on local hardware.
+

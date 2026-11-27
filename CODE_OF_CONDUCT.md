@@ -1,6 +1,12 @@
-## BETA v6.1.0 context
+## BETA v6.2.0 release context — 2026-11-27
 
-The community guidelines below apply to contributions and discussions across versions, including BETA v6.1.0.
+These community guidelines continue to apply to v6.2.0 contributions and discussions. Report reproducible defects respectfully and anonymize personal information in logs. The historical module labels below do not change the current Windows Source Preview installation requirements or test scope.
+
+[Current documentation](DOCS.md) · [Release notes](RELEASE_NOTES.md)
+
+## Historical reference — earlier releases and designs
+
+The material below retains its original version and evidence scope. Where it differs from v6.2.0 installation, paths or verification, use the current sections and linked guides above.
 
 # 🧭 CODE OF CONDUCT – SIRIUS LOCAL AI (v6.0.1 UNIFIED)
 
@@ -290,3 +296,4 @@ and help maintain a respectful, safe, and productive environment for all users �
 ---
 
 **Document Status:** v6.0.1 (Dual-Language KG Architecture, Native Entity Merge, Taxonomical Habitat Reasoning, SafeRollback, Professor Validator & Comprehensive Security Protocol)
+
