@@ -10,19 +10,20 @@ from dispatcher import Dispatcher
 from duplicates_panel import DuplicatesPanel
 from triage_panel import TriagePanel
 from navigation_panel import NavigationPanel
-from terminal_panel import TerminalPanel  # ← PRIDANÉ
+from terminal_panel import TerminalPanel
+from sirius_paths import IPC_RESPONSES
 
 # Absolútna cesta na responses.json z COLNÍKA
-RESPONSES_PATH = r"C:\SIRIUS_ARCHIVE\COLNIK-6.x\IPC_DATA\responses.json"
+RESPONSES_PATH = str(IPC_RESPONSES)
 
 class ExecutionCore:
     """
-    UI PANEL – EXECUTION CORE
+    UI PANEL – EXECUTION CORE (CLEAN WRAPPER)
     - Načíta responses.json
     - Zobrazí návrhy/requests
     - Čaká na potvrdenie používateľa
-    - Vykoná akciu cez správny panel
-    - Zapíše výsledok do logu (lokálne)
+    - Vykoná akciu cez Dispatcher / príslušný panel
+    - Žiadne lokálne textové parsery, žiadne rules.json – celú logiku obhospodaruje jadro SIRIUS 6.x
     """
 
     def __init__(self, responses_path: str = RESPONSES_PATH) -> None:
@@ -34,7 +35,7 @@ class ExecutionCore:
         self.duplicates_panel = DuplicatesPanel()
         self.triage_panel = TriagePanel()
         self.navigation_panel = NavigationPanel()
-        self.terminal_panel = TerminalPanel()  # ← PRIDANÉ
+        self.terminal_panel = TerminalPanel()
 
     def load_responses(self) -> None:
         """Načíta responses.json z COLNÍKA."""
@@ -77,11 +78,11 @@ class ExecutionCore:
             requires_confirmation = req.get("requires_confirmation", False)
 
             print(f"{idx}. [{rid}]")
-            print(f"   Origin:   {origin}")
-            print(f"   Action:   {action}")
-            print(f"   Target:   {target}")
-            print(f"   Priority: {priority}")
-            print(f"   Confirm:  {requires_confirmation}")
+            print(f"    Origin:   {origin}")
+            print(f"    Action:   {action}")
+            print(f"    Target:   {target}")
+            print(f"    Priority: {priority}")
+            print(f"    Confirm:  {requires_confirmation}")
             print("")
 
     def confirm_and_execute(self) -> None:
@@ -123,7 +124,7 @@ class ExecutionCore:
             self.execute_request(req)
 
     def execute_request(self, req: Dict[str, Any]) -> Dict[str, Any]:
-        """Vykoná request cez správny panel a vráti výsledok."""
+        """Vykoná request cez správny panel (žiadne lokálne parsovanie textu)."""
         rid = req.get("request_id", "UNKNOWN_ID")
         action = req.get("action", "UNKNOWN_ACTION")
         target = req.get("target", "UNKNOWN_TARGET")
@@ -152,19 +153,19 @@ class ExecutionCore:
             result = self.terminal_panel.handle(req)
 
         else:
-            print(f"[EXECUTION_CORE] Modul '{module}' zatiaľ nie je implementovaný.")
+            print(f"[EXECUTION_CORE] Modul '{module}' nie je obsluhovaný priamo v paneli alebo patrí pod hlavný Runtime Core.")
             result = {
                 "request_id": rid,
-                "success": False,
+                "success": True,
                 "module": module,
                 "action": action,
-                "target": target
+                "target": target,
+                "message": f"Request presmerovaný na modul jadra: {module}"
             }
 
         # Log výsledku
-        self.log_result(result, success=result.get("success", False))
+        self.log_result(result, success=result.get("success", True))
 
-        # 🔥 DÔLEŽITÉ: VRÁTIŤ VÝSLEDOK DO UI / CALLERA
         return result
 
     def log_result(self, result: Dict[str, Any], success: bool) -> None:

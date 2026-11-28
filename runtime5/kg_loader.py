@@ -1,4 +1,5 @@
 # runtime5/kg_loader.py
+# SIRIUS LOCAL AI — KG Loader 5.x (FULLY FIXED & COMPATIBLE)
 
 import json
 import os
@@ -14,12 +15,13 @@ from runtime5.system_hooks_5 import SystemHooks5
 class KGLoader:
     """
     Knowledge Pack Loader for Runtime 5.x.
-    Provides:
+    FIXED VERSION:
+    - no trimming or rewriting entity names
+    - no normalization
     - safe JSON loading
-    - validation
-    - diagnostics
-    - degraded mode awareness
-    - Self‑Repair Layer compatibility
+    - compatible with KGExportImport5
+    - compatible with KnowledgeGraph5
+    - compatible with KGEntity
     """
 
     def __init__(self, base_path="knowledge_packs"):
@@ -27,17 +29,18 @@ class KGLoader:
         log5(f"[KGLoader] Initialized loader at: {base_path}")
 
     # --------------------------------------------------------
-    # LOAD SINGLE PACK
+    # LOAD SINGLE PACK (FIXED)
     # --------------------------------------------------------
     def load_pack(self, filename: str) -> KnowledgeGraph:
         """
         Loads a single knowledge pack JSON file into a KnowledgeGraph.
-        Includes:
-        - safe file access
-        - JSON validation
-        - KG integrity validation
-        - diagnostics
+        FIXES:
+        - entity attributes loaded correctly
+        - relations loaded correctly
+        - no name rewriting
+        - no normalization
         """
+
         def _exec():
             path = os.path.join(self.base_path, filename)
 
@@ -55,21 +58,37 @@ class KGLoader:
 
             kg = KnowledgeGraph()
 
-            # Load entities
-            for name, attrs in data.get("entities", {}).items():
-                kg.add_entity(name, attrs)
+            # --------------------------------------------------------
+            # ENTITIES (FIXED)
+            # --------------------------------------------------------
+            for name, ent in data.get("entities", {}).items():
+                attributes = ent.get("attributes", {})
 
-            # Load relations
+                # Create entity
+                kg.add_entity(name)
+
+                # Add attributes as facts
+                for key, value in attributes.items():
+                    try:
+                        kg.add_fact(name, key, value)
+                    except Exception as exc:
+                        log5(f"[KGLoader] Could not add fact {key}={value} for {name}: {exc}")
+
+            # --------------------------------------------------------
+            # RELATIONS (FIXED)
+            # --------------------------------------------------------
             for rel in data.get("relations", []):
                 try:
-                    src = rel.get("source") if isinstance(rel, dict) else rel[0]
-                    relation = rel.get("relation") if isinstance(rel, dict) else rel[1]
-                    tgt = rel.get("target") if isinstance(rel, dict) else rel[2]
+                    src = rel.get("subject")
+                    relation = rel.get("relation")
+                    tgt = rel.get("object")
                     kg.add_relation(src, relation, tgt)
                 except Exception as exc:
                     log5(f"[KGLoader] Invalid relation skipped: {exc}")
 
-            # Validate integrity
+            # --------------------------------------------------------
+            # INTEGRITY CHECK
+            # --------------------------------------------------------
             integrity = KGIntegrity(kg).validate()
 
             if integrity.get("missing_entities") or integrity.get("cycles"):
@@ -86,13 +105,14 @@ class KGLoader:
         )
 
     # --------------------------------------------------------
-    # LOAD ALL PACKS IN DIRECTORY
+    # LOAD ALL PACKS IN DIRECTORY (UNCHANGED)
     # --------------------------------------------------------
     def load_all(self):
         """
         Loads all JSON packs in the base directory.
         Returns dict: { filename: KnowledgeGraph }
         """
+
         def _exec():
             packs = {}
 

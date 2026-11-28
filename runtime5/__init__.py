@@ -1,7 +1,7 @@
 # runtime5/__init__.py
 
-# Core runtime
-from .runtime5 import Runtime5
+# Core runtime – používame iba RuntimeCore 5.x
+from .runtime_core_5 import RuntimeCore
 
 # Knowledge Graph subsystem
 from .kg_core import KnowledgeGraph
@@ -16,8 +16,8 @@ from .reasoning_engine_5 import ReasoningEngine5
 from .re_chain_executor_5 import REChainExecutor5
 from .workflow_engine_5 import WorkflowEngine5
 
-# Workflow steps + registry
-from .workflow_steps_5.workflow_step_registry_5 import WorkflowStepRegistry5
+# Workflow registry
+from .workflow_step_registry_5 import WorkflowStepRegistry5
 
 # System layer
 from .system_agent_5 import SystemAgent5
@@ -31,7 +31,7 @@ from .logging_5 import log5
 
 __all__ = [
     # Core
-    "Runtime5",
+    "RuntimeCore",
 
     # KG subsystem
     "KnowledgeGraph",

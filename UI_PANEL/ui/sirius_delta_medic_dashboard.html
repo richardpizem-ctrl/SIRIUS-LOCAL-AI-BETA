@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="sk" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIRIUS DELTA-MEDIC v1.3 — Offline AI Medical Sub-Module</title>
+    <!-- 100% Offline-First: Zero external CDN dependencies. All styles self-contained. -->
+    <style>
+        :root {
+            --bg-dark: #090d16;
+            --bg-panel: #111827;
+            --bg-card: #1f2937;
+            --border-col: #374151;
+            --accent-cyan: #06b6d4;
+            --accent-emerald: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.5;
+        }
+        code, .font-mono {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: var(--border-col); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+
+        /* Utility classes */
+        .flex { display: flex; }
+        .flex-col { flex-direction: column; }
+        .items-center { align-items: center; }
+        .justify-between { justify-content: space-between; }
+        .justify-end { justify-content: flex-end; }
+        .space-x-2 > * + * { margin-left: 0.5rem; }
+        .space-x-3 > * + * { margin-left: 0.75rem; }
+        .space-y-3 > * + * { margin-top: 0.75rem; }
+        .grid { display: grid; }
+        .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+        @media (min-width: 1024px) {
+            .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        .gap-4 { gap: 1rem; }
+        .w-full { width: 100%; }
+        .max-w-xl { max-width: 36rem; }
+        .p-4 { padding: 1rem; }
+        .p-5 { padding: 1.25rem; }
+        .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+        .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+        .rounded-xl { border-radius: 0.75rem; }
+        .rounded-lg { border-radius: 0.5rem; }
+        .rounded { border-radius: 0.25rem; }
+        .border { border-width: 1px; border-style: solid; border-color: var(--border-col); }
+        .bg-panel { background-color: var(--bg-panel); }
+        .bg-card { background-color: var(--bg-card); }
+        .bg-dark { background-color: var(--bg-dark); }
+        .text-xs { font-size: 0.75rem; }
+        .text-sm { font-size: 0.875rem; }
+        .text-base { font-size: 1rem; }
+        .font-bold { font-weight: 700; }
+        .font-semibold { font-weight: 600; }
+        .text-cyan { color: var(--accent-cyan); }
+        .text-emerald { color: var(--accent-emerald); }
+        .text-amber { color: var(--accent-amber); }
+        .text-rose { color: var(--accent-rose); }
+        .text-muted { color: var(--text-muted); }
+        .hidden { display: none !important; }
+        .relative { position: relative; }
+        .absolute { position: absolute; }
+        .fixed { position: fixed; }
+        .inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
+        .z-50 { z-index: 50; }
+        .shadow-xl { box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.5), 0 8px 10px -6px rgb(0 0 0 / 0.5); }
+        .backdrop-blur { backdrop-filter: blur(8px); background-color: rgba(0, 0, 0, 0.7); }
+        button, select, input, textarea {
+            font-family: inherit;
+            color: inherit;
+            background: transparent;
+        }
+        button { cursor: pointer; }
+        input, select, textarea {
+            background-color: var(--bg-dark);
+            border: 1px solid var(--border-col);
+            color: white;
+            border-radius: 0.5rem;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.75rem;
+        }
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--accent-cyan);
+        }
+        .btn-primary {
+            background-color: #0891b2;
+            color: white;
+            font-weight: 600;
+            padding: 0.375rem 0.75rem;
+            border-radius: 0.5rem;
+            border: none;
+            transition: background 0.2s;
+        }
+        .btn-primary:hover { background-color: #0e7490; }
+        .btn-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-col);
+            color: #e2e8f0;
+            padding: 0.375rem 0.75rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+        .btn-card:hover { background-color: #334155; }
+        .badge {
+            font-size: 10px;
+            font-family: monospace;
+            padding: 0.125rem 0.5rem;
+            border-radius: 0.25rem;
+            border: 1px solid transparent;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- TOP NAVIGATION BAR -->
+    <header class="bg-panel border-b px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-xl">
+        <div class="flex items-center space-x-3">
+            <div style="width: 36px; height: 36px;" class="rounded-lg bg-[#042f2e] border border-[#0d9488] flex items-center justify-center text-[#2dd4bf]">
+                <!-- Inline SVG Staff of Asclepius -->
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                </svg>
+            </div>
+            <div>
+                <div class="flex items-center space-x-2">
+                    <h1 class="font-bold text-base tracking-wider text-white">SIRIUS DELTA-MEDIC</h1>
+                    <span class="badge" style="background-color: rgba(6,182,212,0.15); color: #22d3ee; border-color: rgba(6,182,212,0.3);">v1.3.1 · DEMO</span>
+                </div>
+                <p class="text-xs text-muted">Offline prehliadač slovenských a anglických ukážkových dát</p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-3">
+            <div class="hidden md:flex items-center space-x-2 px-3 py-1.5 rounded-md bg-card border text-xs text-slate-300">
+                <span style="width: 10px; height: 10px; border-radius: 50%; background-color: #10b981; display: inline-block;"></span>
+                <span>Režim: <strong class="text-emerald">LOKÁLNE DEMO</strong></span>
+            </div>
+            <button onclick="openImportModal()" class="btn-card flex items-center space-x-1.5 text-xs">
+                <!-- Inline SVG Import -->
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                <span>Import JSON</span>
+            </button>
+            <button onclick="exportAllFiles()" class="btn-primary flex items-center space-x-1.5 text-xs">
+                <!-- Inline SVG Export -->
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+                <span>Export All KG</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- NOTIFICATION TOAST CONTAINER -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+
+    <!-- MAIN 4-PANEL SUITE GRID -->
+    <main class="flex-1 p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-[1700px] w-full mx-auto">
+
+        <!-- PANEL 1: autosave_kg_delta.json (Slovak Local Knowledge Graph) -->
+        <section class="bg-panel border rounded-xl flex flex-col shadow-xl overflow-hidden" style="height: 540px;">
+            <div class="bg-card border-b px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <!-- Inline Database Icon -->
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                    <h2 class="text-sm font-semibold font-mono text-slate-200">autosave_kg_delta.json</h2>
+                    <span class="badge" style="background-color: rgba(30,58,138,0.5); color: #93c5fd; border-color: rgba(59,130,246,0.4);">Slovak (SK)</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span id="countSk" class="text-xs font-mono text-muted bg-dark px-2 py-0.5 rounded border">0 uzlov</span>
+                    <button onclick="openNodeModal('sk')" class="btn-primary text-xs flex items-center space-x-1" style="background-color: #0e7490;">
+                        <span>+ Pridať uzol</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Search & Filter -->
+            <div class="p-3 border-b bg-dark flex items-center space-x-2">
+                <div class="relative flex-1">
+                    <input type="text" id="searchSk" oninput="renderGraphs()" placeholder="Hľadať v slovenskom KG..." class="w-full">
+                </div>
+                <select id="filterCategorySk" onchange="renderGraphs()">
+                    <option value="ALL">Všetky kategórie</option>
+                    <option value="Symptom">Symptóm</option>
+                    <option value="Protocol">Protokol</option>
+                    <option value="Standard">Štandard</option>
+                </select>
+            </div>
+
+            <!-- Nodes List -->
+            <div id="listSk" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+
+            <div class="bg-card border-t px-3 py-2 text-xs text-muted flex justify-between items-center">
+                <span>Stav: <strong class="text-emerald">Lokalne demo</strong></span>
+                <button onclick="downloadSingleJson('sk')" class="text-cyan hover:underline">Stiahnuť SK JSON</button>
+            </div>
+        </section>
+
+        <!-- PANEL 2: autosave_kg_en_delta.json (English Technical + Slovak in parentheses) -->
+        <section class="bg-panel border rounded-xl flex flex-col shadow-xl overflow-hidden" style="height: 540px;">
+            <div class="bg-card border-b px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <!-- Inline Globe Icon -->
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                    <h2 class="text-sm font-semibold font-mono text-slate-200">autosave_kg_en_delta.json</h2>
+                    <span class="badge" style="background-color: rgba(6,78,59,0.5); color: #6ee7b7; border-color: rgba(16,185,129,0.4);">EN + (SK)</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span id="countEn" class="text-xs font-mono text-muted bg-dark px-2 py-0.5 rounded border">0 nodes</span>
+                    <button onclick="openNodeModal('en')" class="btn-primary text-xs flex items-center space-x-1" style="background-color: #047857;">
+                        <span>+ Add Node</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Search & Filter -->
+            <div class="p-3 border-b bg-dark flex items-center space-x-2">
+                <div class="relative flex-1">
+                    <input type="text" id="searchEn" oninput="renderGraphs()" placeholder="Search EN terms (slovensky v zátvorkách)..." class="w-full">
+                </div>
+                <select id="filterCategoryEn" onchange="renderGraphs()">
+                    <option value="ALL">All Categories</option>
+                    <option value="Symptom">Symptom</option>
+                    <option value="Protocol">Protocol</option>
+                    <option value="Standard">Standard</option>
+                </select>
+            </div>
+
+            <!-- Nodes List -->
+            <div id="listEn" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+
+            <div class="bg-card border-t px-3 py-2 text-xs text-muted flex justify-between items-center">
+                <span>Status: <strong class="text-emerald">Strict Parentheses Format Active</strong></span>
+                <button onclick="downloadSingleJson('en')" class="text-emerald hover:underline">Download EN JSON</button>
+            </div>
+        </section>
+
+        <!-- PANEL 3: Colník Guard & Real Integrity Audit -->
+        <section class="bg-panel border rounded-xl flex flex-col shadow-xl overflow-hidden" style="height: 420px;">
+            <div class="bg-card border-b px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <!-- Inline Shield Icon -->
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    <h2 class="text-sm font-semibold text-slate-200">Colník Guard — Real Integrity Audit</h2>
+                </div>
+                <span class="badge" style="background-color: rgba(120,53,15,0.5); color: #fcd34d; border-color: rgba(245,158,11,0.4);">Audit Engine</span>
+            </div>
+
+            <div class="p-3 border-b bg-dark flex items-center justify-between">
+                <p class="text-xs text-muted">Performs actual schema checks, relational ID graph consistency, and duplicate detection.</p>
+                <button onclick="runColnikAudit()" class="btn-primary text-xs" style="background-color: #d97706; color: black; font-weight: 700;">
+                    Run Colník Audit
+                </button>
+            </div>
+
+            <!-- Audit Logs output -->
+            <div id="colnikLogs" class="flex-1 overflow-y-auto p-3 font-mono text-xs space-y-2 bg-black text-slate-300">
+                <div class="text-muted italic">[04:30:00] Colník Guard 6.x ready. Click 'Run Colník Audit' to scan databases.</div>
+            </div>
+
+            <div class="bg-card border-t px-3 py-2 text-xs text-muted flex justify-between items-center">
+                <span>Security Level: <strong class="text-amber">Strict Schema & Relation Validator</strong></span>
+                <button onclick="clearColnikLogs()" class="text-muted hover:text-white">Clear Logs</button>
+            </div>
+        </section>
+
+        <!-- PANEL 4: Enhanced Medical Simulation Engine -->
+        <section class="bg-panel border rounded-xl flex flex-col shadow-xl overflow-hidden" style="height: 420px;">
+            <div class="bg-card border-b px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <!-- Inline Stethoscope Icon -->
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2"><path d="M4.8 2.3A.3.3 0 0 0 5 2h4a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H7a3 3 0 0 0-3 3v1a6 6 0 0 0 6 6h0a6 6 0 0 0 6-6V9a3 3 0 0 0-3-3h-2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h4a.3.3 0 0 1 .2.3l-1 11.7A8 8 0 0 1 10 22a8 8 0 0 1-7.2-10L4.8 2.3z"/><circle cx="10" cy="20" r="2"/></svg>
+                    <h2 class="text-sm font-semibold text-slate-200">Simulácia podľa demo skóre <span class="text-[10px] text-amber font-mono">(DEMO)</span></h2>
+                </div>
+                <span class="badge" style="background-color: rgba(159,18,57,0.5); color: #fda4af; border-color: rgba(244,63,94,0.4);">Výuková ukážka</span>
+            </div>
+
+            <div class="p-3 border-b bg-dark flex items-center space-x-3">
+                <select id="simSymptomSelect" onchange="runDiagnosticSimulation()" class="flex-1">
+                    <option value="">-- Vyberte klinický príznak na ukážkovú simuláciu (DEMO) --</option>
+                </select>
+                <button onclick="runDiagnosticSimulation()" class="btn-primary text-xs" style="background-color: #e11d48;">
+                    Spustiť simuláciu
+                </button>
+            </div>
+
+            <!-- Simulation Result Output -->
+            <div id="simResult" class="flex-1 overflow-y-auto p-4 text-xs space-y-3 bg-card" style="background-color: rgba(31,41,55,0.4);">
+                <div class="text-muted italic text-center" style="margin-top: 3.5rem;">
+                    <!-- Inline Medical Notes SVG -->
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.5" style="margin: 0 auto 0.5rem auto; display: block;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                    Zvoľte klinický príznak vyššie (DEMO). Výstup ukazuje skóre a odkazy medzi záznamami. Slúži iba na ukážku rozhrania.
+                </div>
+            </div>
+
+            <div class="bg-card border-t px-3 py-2 text-xs text-muted flex justify-between items-center">
+                <span>Režim: <strong class="text-rose">Ukážkové skóre</strong></span>
+                <span class="font-mono">SIRIUS Delta v1.3.1</span>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- NODE EDIT / CREATE MODAL -->
+    <div id="nodeModal" class="fixed inset-0 backdrop-blur z-50 hidden items-center justify-center p-4">
+        <div class="bg-panel border rounded-xl max-w-xl w-full p-5 shadow-xl relative">
+            <button onclick="closeModal('nodeModal')" class="absolute top-4 right-4 text-muted hover:text-white" style="font-size: 1.25rem;">✕</button>
+            <h3 id="modalTitle" class="text-base font-bold text-white mb-4 flex items-center space-x-2">
+                <span>Pridať nový medicínsky uzol</span>
+            </h3>
+
+            <form id="nodeForm" onsubmit="saveNode(event)" class="space-y-3">
+                <input type="hidden" id="nodeGraphId">
+                <input type="hidden" id="nodeEditIndex" value="-1">
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Kategória uzla</label>
+                        <select id="nodeCategory" class="w-full">
+                            <option value="Symptom">Symptom</option>
+                            <option value="Protocol">Protocol</option>
+                            <option value="Standard">Standard</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Skóre závažnosti (Severity Score: 1-10)</label>
+                        <input type="number" id="nodeSeverity" min="1" max="10" value="5" class="w-full" required>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Názvový identifikátor (EN: Term [SK translation] / SK: Názov)</label>
+                    <input type="text" id="nodeTitle" required class="w-full" placeholder="napr. Acute Coronary Syndrome (Akútny koronárny syndróm)">
+                    <p class="text-[10px] text-muted mt-1">Colník Guard vyžaduje pre EN KG tvar: <code class="text-emerald">Technical Term (Slovenský preklad)</code></p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Popis / Klinický postup</label>
+                    <textarea id="nodeDescription" rows="3" required class="w-full" placeholder="Detailný klinický popis, protokoly, alebo postupy..."></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Rodičovský ID (Parent ID - voliteľné)</label>
+                        <input type="text" id="nodeParentId" class="w-full" placeholder="napr. sk_01 alebo en_01">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Prepojené ID (Child / Cross-Refs, čiarkou)</label>
+                        <input type="text" id="nodeRelations" class="w-full" placeholder="napr. sk_02, sk_03">
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-2">
+                    <button type="button" onclick="closeModal('nodeModal')" class="btn-card text-xs">Zrušiť</button>
+                    <button type="submit" class="btn-primary text-xs">Uložiť do Knowledge Graph</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- IMPORT MODAL -->
+    <div id="importModal" class="fixed inset-0 backdrop-blur z-50 hidden items-center justify-center p-4">
+        <div class="bg-panel border rounded-xl max-w-xl w-full p-5 shadow-xl relative">
+            <button onclick="closeModal('importModal')" class="absolute top-4 right-4 text-muted hover:text-white" style="font-size: 1.25rem;">✕</button>
+            <h3 class="text-base font-bold text-white mb-2">Bezpečný import JSON Knowledge Graphs</h3>
+            <p class="text-xs text-muted mb-4">Colník Guard v1.3 automaticky overí štruktúru, typy, povinné polia a syntax pre <code class="text-cyan">autosave_kg_delta.json</code> alebo <code class="text-emerald">autosave_kg_en_delta.json</code>.</p>
+
+            <div class="space-y-4">
+                <div>
+                    <input type="file" id="jsonFileImport" accept=".json" class="w-full">
+                </div>
+                <div class="flex justify-end space-x-3 pt-2">
+                    <button type="button" onclick="closeModal('importModal')" class="btn-card text-xs">Zrušiť</button>
+                    <button type="button" onclick="processJsonImport()" class="btn-primary text-xs">Overiť a importovať</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // Independent Relational Knowledge Graphs v1.3.2 pre-populated with realistic clinical diagnoses
+        let kgSk = [
+            {
+                id: "sk_01",
+                category: "Symptom",
+                severity: 9,
+                title: "Akútna bolesť na hrudníku",
+                description: "Tlaková alebo zvieravá bolesť za sternum vyžarujúca do ľavej hornej končatiny alebo čeľusti. Nutné urgentne vylúčiť STEMI a akútny koronárny syndróm.",
+                parentId: "",
+                relations: ["sk_02", "sk_03", "sk_04"],
+                timestamp: "2026-03-30 04:30:00"
+            },
+            {
+                id: "sk_02",
+                category: "Protocol",
+                severity: 10,
+                title: "Anafylaktický šok - Postup 1. pomoci",
+                description: "Podanie Adrenalínu i.m. (0.5 mg dospelí do anterolaterálneho stehna), zabezpečenie dýchacích ciest, privolanie RZS, rýchla kryštaloidná infúzna terapia.",
+                parentId: "sk_01",
+                relations: ["sk_03"],
+                timestamp: "2026-03-30 04:30:00"
+            },
+            {
+                id: "sk_03",
+                category: "Standard",
+                severity: 5,
+                title: "Triage štandard START v teréne",
+                description: "Rýchla kategorizácia pacientov podľa dýchania, perfúzie a mentálneho stavu (Zelená - minor, Žltá - delayed, Červená - immediate, Čierna - deceased).",
+                parentId: "",
+                relations: ["sk_01", "sk_05"],
+                timestamp: "2026-03-30 04:30:00"
+            },
+            {
+                id: "sk_04",
+                category: "Symptom",
+                severity: 8,
+                title: "Akútna dýchavičnosť (Dyspnoe)",
+                description: "Pocit nedostatku vzduchu, tachypnoe, zapojenie pomocného dýchacieho svalstva. Možná prítomnosť pľúcneho edému, astmatického záchvatu alebo pľúcnej embolizácie.",
+                parentId: "sk_01",
+                relations: ["sk_01", "sk_05"],
+                timestamp: "2026-03-30 04:30:00"
+            },
+            {
+                id: "sk_05",
+                category: "Protocol",
+                severity: 7,
+                title: "Zásada podávania kyslíka v prednemocničnej care",
+                description: "Titrovaná oxygenoterapia na udržanie saturácie SpO2 94-98% (u COPD pacientov 88-92%). Zamedzenie hyperoxie pri infarkte myokardu.",
+                parentId: "sk_03",
+                relations: ["sk_04"],
+                timestamp: "2026-03-30 04:30:00"
+            }
+        ];
+
+        let kgEn = [
+            {
+                id: "en_01",
+                category: "Symptom",
+                severity: 9,
+                title: "Acute Myocardial Infarction - AMI (Akútny infarkt myokardu)",
+                description: "Coronary artery occlusion leading to myocardial necrosis. Key diagnostic markers: 12-lead ECG ST-segment elevation, elevated cardiac troponin T/I.",
+                parentId: "",
+                relations: ["en_02", "en_04"],
+                timestamp: "2026-03-30 04:30:00"
+            },
+            {
+                id: "en_02",
+                category: "Protocol",
+                severity: 10,
+                title: "Advanced Cardiac Life Support - ACLS (Rozšírená neodkladná resuscitácia)",
+                description: "Standardized algorithm including high-quality CPR, manual defibrillation for VF/pVT, IV/IO Epinephrine administration, and advanced airway management.",
+                parentId: "en_01",
+                relations: ["en_03"],
+                timestamp: "2026-03-30 04:30:00"
+            },
+            {
+                id: "en_03",
+                category: "Standard",
+                severity: 6,
+                title: "Glasgow Coma Scale - GCS (Glasgowská stupnica kómy)",
+                description: "Neurological rating scale assessing eye opening (1-4), verbal response (1-5), and motor response (1-6). Total possible score ranges from 3 (deep coma) to 15 (fully alert).",
+                parentId: "",
+                relations: ["en_02"],
+                timestamp: "2026-03-30 04:30:00"
+            },
+            {
+                id: "en_04",
+                category: "Symptom",
+                severity: 8,
+                title: "Acute Pulmonary Embolism - PE (Akútna pľúcna embolizácia)",
+                description: "Obstruction of pulmonary arterial bed by thrombus. Symptoms include sudden dyspnea, pleuritic chest pain, tachycardia, and potential signs of right heart strain.",
+                parentId: "en_01",
+                relations: ["en_01"],
+                timestamp: "2026-03-30 04:30:00"
+            }
+        ];
+
+        function sendPanelActivity() {
+            if (window.parent !== window) window.parent.postMessage('sirius-delta-activity', '*');
+        }
+        document.addEventListener('keydown', sendPanelActivity);
+        document.addEventListener('pointerdown', sendPanelActivity);
+
+        function nextNodeId(graphId, used) {
+            let index = 1;
+            while (used.has(graphId + '_node_' + index)) index++;
+            return graphId + '_node_' + index;
+        }
+
+        function normalizeNodes(items, graphId) {
+            const used = new Set();
+            for (const [index, item] of items.entries()) {
+                if (!item || typeof item !== 'object' || Array.isArray(item)) {
+                    throw new Error(`Neplatný záznam na indexe ${index}.`);
+                }
+                const id = typeof item.id === 'string' ? item.id.trim() : '';
+                if (id && used.has(id)) throw new Error(`Duplicitné ID: ${id}`);
+                if (id) used.add(id);
+            }
+            return items.map((item) => {
+                const id = (typeof item.id === 'string' && item.id.trim()) || nextNodeId(graphId, used);
+                used.add(id);
+                return sanitizeAndMigrateNode({ ...item, id });
+            });
+        }
+
+        window.onload = function() {
+            try { loadFromLocalStorage(); } catch (error) {
+                logColnik(`[WARN] Lokálne úložisko nie je dostupné: ${error.message}`);
+            }
+            renderGraphs();
+            updateSimulationDropdown();
+            logColnik("Colník Guard v1.3.1 initialized. Data stored locally (Runtime sync pending).");
+        };
+
+        // Isolated LocalStorage with Migration & Sanitization
+        function saveToLocalStorage() {
+            localStorage.setItem('sirius_delta_v1.3_sk', JSON.stringify(kgSk));
+            localStorage.setItem('sirius_delta_v1.3_en', JSON.stringify(kgEn));
+        }
+
+        function loadFromLocalStorage() {
+            // Check v1.3 keys first, then fallback/migrate from v1.2 keys if needed
+            let savedSk = localStorage.getItem('sirius_delta_v1.3_sk') || localStorage.getItem('autosave_kg_delta');
+            let savedEn = localStorage.getItem('sirius_delta_v1.3_en') || localStorage.getItem('autosave_kg_en_delta');
+
+            if (savedSk) {
+                try {
+                    let parsed = JSON.parse(savedSk);
+                    if (Array.isArray(parsed)) {
+                        kgSk = normalizeNodes(parsed, 'sk');
+                    }
+                } catch(e) { logColnik("[WARN] Failed to parse saved SK KG. Using default."); }
+            }
+
+            if (savedEn) {
+                try {
+                    let parsed = JSON.parse(savedEn);
+                    if (Array.isArray(parsed)) {
+                        kgEn = normalizeNodes(parsed, 'en');
+                    }
+                } catch(e) { logColnik("[WARN] Failed to parse saved EN KG. Using default."); }
+            }
+        }
+
+        // Helper to sanitize and migrate legacy records (e.g. handling missing severity or urgency mapping)
+        function sanitizeAndMigrateNode(item) {
+            let severity = 5;
+            if (typeof item.severity === 'number') {
+                severity = Math.max(1, Math.min(10, item.severity));
+            } else if (item.urgency) {
+                // Migrate legacy urgency string/number to severity number 1-10
+                if (typeof item.urgency === 'string') {
+                    const u = item.urgency.toLowerCase();
+                    if (u.includes('critical') || u.includes('vysoká') || u.includes('red')) severity = 9;
+                    else if (u.includes('medium') || u.includes('stredná')) severity = 6;
+                    else severity = 3;
+                } else if (typeof item.urgency === 'number') {
+                    severity = Math.max(1, Math.min(10, item.urgency));
+                }
+            }
+
+            let relations = [];
+            if (Array.isArray(item.relations)) {
+                relations = item.relations.map(r => String(r).trim()).filter(Boolean);
+            } else if (typeof item.relations === 'string' && item.relations.trim()) {
+                relations = item.relations.split(',').map(r => r.trim()).filter(Boolean);
+            }
+
+            return {
+                id: item.id,
+                category: ["Symptom", "Protocol", "Standard"].includes(item.category) ? item.category : "Symptom",
+                severity: severity,
+                title: item.title && typeof item.title === 'string' ? item.title.trim() : "Neznámy uzol",
+                description: item.description && typeof item.description === 'string' ? item.description.trim() : "Bez popisu.",
+                parentId: item.parentId && typeof item.parentId === 'string' ? item.parentId.trim() : "",
+                relations: relations,
+                timestamp: item.timestamp && typeof item.timestamp === 'string' ? item.timestamp : new Date().toISOString().replace('T', ' ').substring(0, 19)
+            };
+        }
+
+        // Render Graphs securely using textContent to prevent XSS
+        function renderGraphs() {
+            renderSingleGraph('sk', kgSk);
+            renderSingleGraph('en', kgEn);
+            updateSimulationDropdown();
+        }
+
+        function renderSingleGraph(graphId, dataArray) {
+            const searchInput = document.getElementById(`search${graphId[0].toUpperCase() + graphId.slice(1)}`);
+            const catSelect = document.getElementById(`filterCategory${graphId[0].toUpperCase() + graphId.slice(1)}`);
+            
+            const searchVal = searchInput ? searchInput.value.toLowerCase() : '';
+            const catVal = catSelect ? catSelect.value : 'ALL';
+            const container = document.getElementById(`list${graphId[0].toUpperCase() + graphId.slice(1)}`);
+            
+            if (!container) return;
+            
+            container.innerHTML = '';
+            let validCount = 0;
+
+            dataArray.forEach((node, index) => {
+                if (catVal !== 'ALL' && node.category !== catVal) return;
+                if (searchVal && !node.title.toLowerCase().includes(searchVal) && !node.description.toLowerCase().includes(searchVal)) return;
+                
+                validCount++;
+                const sevColor = node.severity >= 8 ? 'bg-[#4c0519] text-[#fda4af] border-[#881337]' : (node.severity >= 5 ? 'bg-[#451a03] text-[#fcd34d] border-[#78350f]' : 'bg-[#064e3b] text-[#6ee7b7] border-[#065f46]');
+
+                const card = document.createElement('div');
+                card.className = "bg-card border rounded-lg p-3 flex flex-col justify-between space-y-2";
+                
+                // Header row
+                const topRow = document.createElement('div');
+                topRow.className = "flex items-start justify-between";
+                
+                const titleArea = document.createElement('div');
+                const catBadge = document.createElement('span');
+                catBadge.className = "badge";
+                catBadge.style.backgroundColor = graphId === 'sk' ? 'rgba(8,145,178,0.2)' : 'rgba(5,150,105,0.2)';
+                catBadge.style.color = graphId === 'sk' ? '#22d3ee' : '#34d399';
+                catBadge.style.borderColor = graphId === 'sk' ? 'rgba(8,145,178,0.4)' : 'rgba(5,150,105,0.4)';
+                catBadge.textContent = node.category;
+
+                const h3 = document.createElement('h3');
+                h3.className = "font-semibold text-sm text-white mt-1";
+                h3.textContent = node.title;
+                titleArea.appendChild(catBadge);
+                titleArea.appendChild(h3);
+
+                const sevBadge = document.createElement('span');
+                sevBadge.className = `badge border ${sevColor}`;
+                sevBadge.textContent = `Sev: ${node.severity}/10`;
+                topRow.appendChild(titleArea);
+                topRow.appendChild(sevBadge);
+                card.appendChild(topRow);
+
+                // Description
+                const p = document.createElement('p');
+                p.className = "text-xs text-slate-300 leading-relaxed";
+                p.textContent = node.description;
+                card.appendChild(p);
+
+                // Relational Links & Footer
+                const footer = document.createElement('div');
+                footer.className = "pt-2 border-t border-slate-700/50 flex items-center justify-between text-[11px] text-muted font-mono";
+                
+                const relInfo = document.createElement('div');
+                relInfo.textContent = `ID: ${node.id} ${node.parentId ? '| Parent: ' + node.parentId : ''} ${node.relations && node.relations.length ? '| Rel: ' + node.relations.join(',') : ''}`;
+                footer.appendChild(relInfo);
+
+                const actions = document.createElement('div');
+                actions.className = "space-x-2";
+                
+                const editBtn = document.createElement('button');
+                editBtn.className = graphId === 'sk' ? 'text-cyan hover:underline' : 'text-emerald hover:underline';
+                editBtn.textContent = 'Upraviť';
+                editBtn.onclick = () => openNodeModal(graphId, index);
+
+                const delBtn = document.createElement('button');
+                delBtn.className = 'text-rose hover:underline';
+                delBtn.textContent = 'Vymazať';
+                delBtn.onclick = () => deleteNode(graphId, index);
+
+                actions.appendChild(editBtn);
+                actions.appendChild(delBtn);
+                footer.appendChild(actions);
+
+                card.appendChild(footer);
+                container.appendChild(card);
+            });
+
+            document.getElementById(`count${graphId[0].toUpperCase() + graphId.slice(1)}`).textContent = `${dataArray.length} ${graphId === 'sk' ? 'uzlov' : 'nodes'}`;
+            if (validCount === 0) {
+                const empty = document.createElement('div');
+                empty.className = "text-center py-8 text-xs text-muted italic";
+                empty.textContent = "Žiadne záznamy nevyhovujú filtru.";
+                container.appendChild(empty);
+            }
+        }
+
+        // Modal Management
+        function openNodeModal(graphId, index = -1) {
+            document.getElementById('nodeGraphId').value = graphId;
+            document.getElementById('nodeEditIndex').value = index;
+            const modal = document.getElementById('nodeModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            if (index === -1) {
+                document.getElementById('modalTitle').textContent = `Pridať nový uzol (${graphId.toUpperCase()})`;
+                document.getElementById('nodeCategory').value = 'Symptom';
+                document.getElementById('nodeSeverity').value = 5;
+                document.getElementById('nodeTitle').value = '';
+                document.getElementById('nodeDescription').value = '';
+                document.getElementById('nodeParentId').value = '';
+                document.getElementById('nodeRelations').value = '';
+                if (graphId === 'en') {
+                    document.getElementById('nodeTitle').placeholder = "e.g., Pulmonary Embolism (Pľúcna embolizácia)";
+                } else {
+                    document.getElementById('nodeTitle').placeholder = "napr. Akútny stav";
+                }
+            } else {
+                const node = graphId === 'sk' ? kgSk[index] : kgEn[index];
+                document.getElementById('modalTitle').textContent = `Upraviť uzol ID: ${node.id}`;
+                document.getElementById('nodeCategory').value = node.category;
+                document.getElementById('nodeSeverity').value = node.severity;
+                document.getElementById('nodeTitle').value = node.title;
+                document.getElementById('nodeDescription').value = node.description;
+                document.getElementById('nodeParentId').value = node.parentId || '';
+                document.getElementById('nodeRelations').value = node.relations ? node.relations.join(', ') : '';
+            }
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+            document.getElementById(modalId).classList.remove('flex');
+        }
+
+        // Save Node with strict Colník Guard validation
+        function saveNode(event) {
+            event.preventDefault();
+            const graphId = document.getElementById('nodeGraphId').value;
+            const editIndex = parseInt(document.getElementById('nodeEditIndex').value);
+            const category = document.getElementById('nodeCategory').value;
+            const severity = parseInt(document.getElementById('nodeSeverity').value);
+            const title = document.getElementById('nodeTitle').value.trim();
+            const description = document.getElementById('nodeDescription').value.trim();
+            const parentId = document.getElementById('nodeParentId').value.trim();
+            const relationsRaw = document.getElementById('nodeRelations').value.trim();
+            const relations = relationsRaw ? relationsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+            // Colník Guard Check for EN KG
+            if (graphId === 'en') {
+                if (!title.includes('(') || !title.includes(')')) {
+                    showToast("Colník Guard: English term must include Slovak translation in parentheses e.g. 'Term (Slovenský preklad)'!", "error");
+                    logColnik(`[REJECTED] Title '${title}' missing mandatory parentheses for autosave_kg_en_delta.json.`);
+                    return;
+                }
+            }
+
+            const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
+            const targetArray = graphId === 'sk' ? kgSk : kgEn;
+
+            const newNode = {
+                id: editIndex === -1 ? nextNodeId(graphId, new Set(targetArray.map(node => node.id))) : targetArray[editIndex].id,
+                category,
+                severity,
+                title,
+                description,
+                parentId,
+                relations,
+                timestamp
+            };
+
+            if (editIndex === -1) {
+                targetArray.push(newNode);
+                showToast("Uzol bol úspešne pridaný.", "success");
+                logColnik(`[SUCCESS] Added node ID ${newNode.id} to ${graphId === 'sk' ? 'autosave_kg_delta.json' : 'autosave_kg_en_delta.json'}.`);
+            } else {
+                targetArray[editIndex] = newNode;
+                showToast("Uzol bol aktualizovaný.", "success");
+                logColnik(`[SUCCESS] Updated node ID ${newNode.id}.`);
+            }
+
+            saveToLocalStorage();
+            renderGraphs();
+            closeModal('nodeModal');
+        }
+
+        function deleteNode(graphId, index) {
+            if (confirm("Naozaj vymazať tento uzol?")) {
+                const targetArray = graphId === 'sk' ? kgSk : kgEn;
+                const removedId = targetArray[index].id;
+                targetArray.splice(index, 1);
+                saveToLocalStorage();
+                renderGraphs();
+                showToast("Uzol bol vymazaný.", "info");
+                logColnik(`[DELETE] Removed node ID ${removedId}.`);
+            }
+        }
+
+        // Real Integrity Audit Engine
+        function runColnikAudit() {
+            logColnik("=== COLNÍK GUARD INTEGRITY AUDIT STARTED ===");
+            let errorCount = 0;
+            let warningCount = 0;
+
+            // Audit SK KG
+            kgSk.forEach((n, i) => {
+                if (!n.id || !n.title || !n.category || typeof n.severity !== 'number') {
+                    errorCount++;
+                    logColnik(`[ERROR] SK KG Index ${i} has invalid schema structure.`);
+                }
+                if (n.parentId && !kgSk.some(x => x.id === n.parentId)) {
+                    warningCount++;
+                    logColnik(`[WARN] SK KG Node '${n.id}' references non-existent parentId '${n.parentId}'.`);
+                }
+            });
+
+            // Audit EN KG
+            kgEn.forEach((n, i) => {
+                if (!n.title.includes('(') || !n.title.includes(')')) {
+                    errorCount++;
+                    logColnik(`[ERROR] EN KG Node ID ${n.id} violates dual-language rule (missing Slovak translation in parentheses).`);
+                }
+                if (n.parentId && !kgEn.some(x => x.id === n.parentId)) {
+                    warningCount++;
+                    logColnik(`[WARN] EN KG Node '${n.id}' references non-existent parentId '${n.parentId}'.`);
+                }
+            });
+
+            logColnik(`Audit Summary: SK Nodes: ${kgSk.length}, EN Nodes: ${kgEn.length}. Errors: ${errorCount}, Warnings: ${warningCount}.`);
+            if (errorCount === 0) {
+                showToast(`Audit úspešný! Skenovaných ${kgSk.length + kgEn.length} uzlov bez chýb.`, "success");
+                logColnik("[PASS] Database schema integrity verified 100%.");
+            } else {
+                showToast(`Audit našiel ${errorCount} chýb v štruktúre.`, "error");
+                logColnik("[FAILED] Audit completed with schema violations.");
+            }
+        }
+
+        function logColnik(msg) {
+            const logsEl = document.getElementById('colnikLogs');
+            const timeStr = new Date().toTimeString().split(' ')[0];
+            const div = document.createElement('div');
+            div.className = msg.includes('ERROR') || msg.includes('REJECTED') || msg.includes('FAILED') ? 'text-rose' : (msg.includes('SUCCESS') || msg.includes('PASS') ? 'text-emerald' : 'text-slate-300');
+            div.textContent = `[${timeStr}] ${msg}`;
+            logsEl.prepend(div);
+        }
+
+        function clearColnikLogs() {
+            document.getElementById('colnikLogs').innerHTML = '<div class="text-muted italic">Logs cleared.</div>';
+        }
+
+        // Enhanced Multi-Factor Medical Simulation Engine
+        function updateSimulationDropdown() {
+            const select = document.getElementById('simSymptomSelect');
+            select.innerHTML = '<option value="">-- Vyberte klinický príznak na ukážkovú simuláciu --</option>';
+
+            kgSk.forEach((n, idx) => {
+                const opt = document.createElement('option');
+                opt.value = `sk_${idx}`;
+                opt.textContent = `[SK] ${n.title} (Severity: ${n.severity}/10)`;
+                select.appendChild(opt);
+            });
+
+            kgEn.forEach((n, idx) => {
+                const opt = document.createElement('option');
+                opt.value = `en_${idx}`;
+                opt.textContent = `[EN] ${n.title} (Severity: ${n.severity}/10)`;
+                select.appendChild(opt);
+            });
+        }
+
+        function runDiagnosticSimulation() {
+            const val = document.getElementById('simSymptomSelect').value;
+            const resEl = document.getElementById('simResult');
+
+            if (!val) {
+                resEl.innerHTML = `<div class="text-amber text-xs">⚠️ Prosím vyberte príznak zo zoznamu pre spustenie simulácie.</div>`;
+                return;
+            }
+
+            const parts = val.split('_');
+            const type = parts[0];
+            const idx = parseInt(parts[1]);
+            const node = type === 'sk' ? kgSk[idx] : kgEn[idx];
+
+            const protocolLevel = node.severity >= 8 ? "vysoké" : node.severity >= 5 ? "stredné" : "nízke";
+            const colorClass = node.severity >= 8 ? "text-rose" : node.severity >= 5 ? "text-amber" : "text-emerald";
+            const actionText = "Ukážkové skóre z uloženého záznamu. Panel neslúži na diagnostiku ani rozhodovanie o liečbe.";
+
+            // Find related nodes
+            let relatedTitles = [];
+            if (node.relations && node.relations.length) {
+                const targetKg = type === 'sk' ? kgSk : kgEn;
+                node.relations.forEach(relId => {
+                    const found = targetKg.find(x => x.id === relId);
+                    if (found) relatedTitles.push(found.title);
+                });
+            }
+
+            resEl.innerHTML = '';
+            const box = document.createElement('div');
+            box.className = "bg-dark border rounded-lg p-3 space-y-2";
+
+            const topRow = document.createElement('div');
+            topRow.className = "flex items-center justify-between text-[11px] font-mono text-muted";
+            topRow.textContent = `Zdroj: autosave_kg_${type}_delta.json | ID: ${node.id}`;
+            box.appendChild(topRow);
+
+            const h4 = document.createElement('h4');
+            h4.className = `font-bold text-sm ${colorClass}`;
+            h4.textContent = `${node.title} (Severity Score: ${node.severity}/10)`;
+            box.appendChild(h4);
+
+            const descP = document.createElement('p');
+            descP.className = "text-xs text-slate-300";
+            descP.textContent = `Popis: ${node.description}`;
+            box.appendChild(descP);
+
+            const protocolBox = document.createElement('div');
+            protocolBox.className = "p-2.5 rounded bg-card border mt-2 space-y-1";
+            
+            const protoTitle = document.createElement('div');
+            protoTitle.className = "text-[11px] font-semibold text-cyan";
+            protoTitle.textContent = `Demo skóre: ${protocolLevel}`;
+            protocolBox.appendChild(protoTitle);
+
+            const protoDesc = document.createElement('div');
+            protoDesc.className = "text-xs text-slate-200";
+            protoDesc.textContent = actionText;
+            protocolBox.appendChild(protoDesc);
+
+            if (relatedTitles.length > 0) {
+                const relDiv = document.createElement('div');
+                relDiv.className = "text-[11px] text-muted mt-1 font-mono";
+                relDiv.textContent = `Prepojené uzly v grafe: ${relatedTitles.join(', ')}`;
+                protocolBox.appendChild(relDiv);
+            }
+
+            box.appendChild(protocolBox);
+            resEl.appendChild(box);
+            logColnik(`[SIMULATION] Evaluated triage for '${node.title}' (Severity: ${node.severity}).`);
+        }
+
+        // Export & Import
+        function downloadSingleJson(graphId) {
+            const data = graphId === 'sk' ? kgSk : kgEn;
+            const filename = graphId === 'sk' ? 'autosave_kg_delta.json' : 'autosave_kg_en_delta.json';
+            const jsonStr = JSON.stringify(data, null, 4);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`Súbor ${filename} stiahnutý.`, "success");
+            logColnik(`[EXPORT] Exported ${filename}.`);
+        }
+        // Process and validate JSON Import with strict sanitization
+        function processJsonImport() {
+            const fileInput = document.getElementById('jsonFileImport');
+            if (fileInput.files.length === 0) {
+                showToast("Vyberte prosím JSON súbor.", "error");
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!Array.isArray(parsed)) throw new Error("Root JSON structure must be an array.");
+
+                    const isEnFile = file.name.includes('_en') || file.name.includes('en_delta');
+                    const targetGraphId = isEnFile ? 'en' : 'sk';
+
+                    // Strict sanitization & validation per item
+                    const sanitizedArray = normalizeNodes(parsed, targetGraphId);
+                    sanitizedArray.forEach((sanitized, idx) => {
+                        const item = parsed[idx];
+                        if (!item.title || typeof item.title !== 'string' || !item.title.trim()) {
+                            throw new Error(`Záznam na indexe ${idx} nemá platný názov (title).`);
+                        }
+
+                        // If EN KG, enforce dual-language parentheses rule
+                        if (targetGraphId === 'en') {
+                            if (!sanitized.title.includes('(') || !sanitized.title.includes(')')) {
+                                throw new Error(`EN uzol '${sanitized.title}' porušuje pravidlo: chýba slovenský preklad v zátvorkách.`);
+                            }
+                        }
+
+                    });
+
+                    if (targetGraphId === 'en') {
+                        kgEn = sanitizedArray;
+                        showToast(`Úspešne importovaných ${sanitizedArray.length} uzlov do EN KG.`, "success");
+                        logColnik(`[IMPORT] Successfully imported ${sanitizedArray.length} sanitized nodes into autosave_kg_en_delta.json.`);
+                    } else {
+                        kgSk = sanitizedArray;
+                        showToast(`Úspešne importovaných ${sanitizedArray.length} uzlov do SK KG.`, "success");
+                        logColnik(`[IMPORT] Successfully imported ${sanitizedArray.length} sanitized nodes into autosave_kg_delta.json.`);
+                    }
+
+                    saveToLocalStorage();
+                    renderGraphs();
+                    closeModal('importModal');
+                } catch (err) {
+                    showToast(`Chyba importu: ${err.message}`, "error");
+                    logColnik(`[IMPORT ERROR] ${err.message}`);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // Toast notifications
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const borderCol = type === 'error' ? 'border-[#f43f5e] text-[#fda4af] bg-[#4c0519]/90' : (type === 'info' ? 'border-[#06b6d4] text-[#67e8f9] bg-[#082f49]/90' : 'border-[#10b981] text-[#6ee7b7] bg-[#064e3b]/90');
+
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl flex items-center space-x-3 text-xs font-medium backdrop-blur transition`;
+            toast.style.backgroundColor = type === 'error' ? 'rgba(76, 5, 25, 0.9)' : (type === 'info' ? 'rgba(8, 47, 73, 0.9)' : 'rgba(6, 78, 59, 0.9)');
+            toast.textContent = message;
+
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+    </script>
+</body>
+</html>

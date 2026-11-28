@@ -1,0 +1,6 @@
+pywebview
+requests
+beautifulsoup4
+psutil
+cryptography
+pyperclip

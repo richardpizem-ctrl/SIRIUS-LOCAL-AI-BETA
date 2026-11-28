@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "rules": [
+    {
+      "effect": "allow",
+      "pattern": "^(OPEN_)?(notepad|calc|mspaint|cmd|explorer|powershell|taskmgr)(\\.exe)?$",
+      "reason": "Allow standard Windows system utilities."
+    },
+    {
+      "effect": "deny",
+      "pattern": "^https?://.*\\.exe$",
+      "reason": "Executable downloads from web are blocked."
+    },
+    {
+      "effect": "deny",
+      "pattern": ".*malware.*",
+      "reason": "Blocked malicious domain."
+    },
+    {
+      "effect": "warn",
+      "pattern": ".*\\.zip$",
+      "reason": "ZIP files may contain unsafe content."
+    },
+    {
+      "effect": "allow",
+      "pattern": ".*",
+      "reason": "Default allow."
+    }
+  ]
+}
