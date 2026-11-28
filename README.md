@@ -85,7 +85,7 @@ Validation: **35 protocol tests and 26 HTTP/UI checks** passed in isolated copie
 
 See [the Slovak setup and consent guide](GAMA-BETA-SUHLAS-SK.md). Pairing files and operational data must remain local and are not committed.
 
-**Deployment scope:** this repository's root `sirius_orchestrator.py` is a historical source tree and is not the tested installed source-preview orchestrator. The bridge modules are supplied here with [a maintainer-installation patch](patches/SIRIUS-BETA-suhlas-most-20261128.patch). Apply it only when `git apply --check` succeeds against the updated working installation with Inspector General. It is not a new release asset and is not a claim that a fresh checkout of this historical tree starts the tested desktop application. The existing v6.2.0 ZIP remains unchanged.
+**Deployment scope:** this repository's root `sirius_orchestrator.py` is a historical source tree and is not the tested installed source-preview orchestrator. The bridge modules are supplied here with [a maintainer-installation patch](patches/SIRIUS-BETA-suhlas-most-20261128.patch). Apply it only when `git apply --check` succeeds against the updated working installation with Inspector General. It is not a new release asset and is not a claim that a fresh checkout of this historical tree starts the tested desktop application. The existing v6.2.0 ZIP remains unchanged. The historical tree also contains a filename ending in a dot, which prevents a full Windows checkout; the bridge CI deliberately checks out only the protocol and its test file and does not validate the whole historical application.
 
 ## Documentation
 
