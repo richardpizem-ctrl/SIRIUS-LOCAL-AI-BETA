@@ -6,7 +6,22 @@
 
 SIRIUS runs a local symbolic runtime with separate Slovak and English knowledge graphs. The desktop panel can read local explanations, process supported graph queries and ask for confirmation before learning new facts. Optional web retrieval through ENVOY requires user approval.
 
-## Download and start
+## Start from the current source tree
+
+The `main` branch now contains the runnable Windows source-preview tree: the unchanged v6.2.0 release ZIP as a baseline, plus the maintainer's verified Inspector General and same-PC GAMA bridge changes from 28 November 2026. This is not a new numbered release.
+
+```powershell
+git clone https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA.git
+Set-Location SIRIUS-LOCAL-AI-BETA
+py -3 -m pip install -r requirements.txt
+.\SPUSTIT-SIRIUS.cmd
+```
+
+Requires Python 3.10+ and Microsoft Edge WebView2 Runtime. The console entry is `SPUSTIT-INSPEKTOR.cmd`. Do not run two desktop copies on port 18787 at once. Pairing for GAMA is opt-in; no pairing secrets are included in the checkout.
+
+See [source migration and verification](SOURCE_MIGRATION_20261128.md). The SHA-256 manifest covers the migrated application files; inherited repository documents and media may be outside that manifest. Historical source code is preserved on [the pre-migration archive branch](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/tree/archive/pre-source-migration-20261128).
+
+## Published v6.2.0 ZIP (unchanged)
 
 1. Download [SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/download/v6.2.0/SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip) from the [v6.2.0 release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0). Choose the named release asset, not GitHub's automatically generated **Source code** archives.
 2. Extract the entire ZIP into a new writable folder. Open the inner application folder containing `SPUSTIT-SIRIUS.cmd` and `PRECITAJ-MA.txt`.
@@ -85,7 +100,7 @@ Validation: **35 protocol tests and 26 HTTP/UI checks** passed in isolated copie
 
 See [the Slovak setup and consent guide](GAMA-BETA-SUHLAS-SK.md). Pairing files and operational data must remain local and are not committed.
 
-**Deployment scope:** this repository's root `sirius_orchestrator.py` is a historical source tree and is not the tested installed source-preview orchestrator. The bridge modules are supplied here with [a maintainer-installation patch](patches/SIRIUS-BETA-suhlas-most-20261128.patch). Apply it only when `git apply --check` succeeds against the updated working installation with Inspector General. It is not a new release asset and is not a claim that a fresh checkout of this historical tree starts the tested desktop application. The existing v6.2.0 ZIP remains unchanged. The historical tree also contains a filename ending in a dot, which prevents a full Windows checkout; the bridge CI checks out the tree on Linux and transfers only the protocol and its test file to the Windows/Linux test jobs as a CI artifact. It does not validate the whole historical application or change Windows Git path protections.
+**Deployment scope:** the bridge is now wired into the current root orchestrator. The historical [installation patch](patches/SIRIUS-BETA-suhlas-most-20261128.patch) remains available for matching older working installations; do not reapply it to the migrated checkout. Local pairing is still required. The bridge tests cover same-PC Windows transport, not Android-to-PC operation. The published v6.2.0 release asset is unchanged.
 
 ## Documentation
 
@@ -103,3 +118,4 @@ The named release asset is the tested distribution. Repository source snapshots 
 [MIT License](LICENSE) for this repository's code. Third-party libraries and imported knowledge retain their own terms; this release does not relicense those materials.
 
 Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovakia
+

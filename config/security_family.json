@@ -1,0 +1,17 @@
+{
+  "identities": {
+    "OWNER": {
+      "description": "Primary device owner",
+      "level": 3
+    },
+    "FAMILY": {
+      "description": "Trusted family member",
+      "level": 2
+    },
+    "STRANGER": {
+      "description": "Untrusted user",
+      "level": 1
+    }
+  },
+  "default_identity": "OWNER"
+}

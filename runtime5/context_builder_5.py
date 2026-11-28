@@ -10,14 +10,16 @@ from runtime5.system_hooks_5 import SystemHooks5
 
 class ContextBuilder5:
     """
-    Context Builder 5.x
+    Context Builder 5.x (SAFE MODE)
 
-    Responsibilities:
-    - normalize raw text input
-    - extract entity candidate
-    - prepare structured context for ReasoningEngine5
-    - diagnostics + degraded mode awareness
-    - Self‑Repair Layer compatibility
+    SAFETY UPGRADE (FÁZA 3 – KROK 6):
+      - žiadne implicitné entity
+      - žiadne autonómne dopĺňanie anchorov
+      - žiadne sekundárne operácie
+      - žiadne heuristiky
+      - striktne deterministická extrakcia entity
+      - audit log pre každý krok
+      - ErrorHandler5 fallback
     """
 
     def __init__(self):
@@ -44,16 +46,23 @@ class ContextBuilder5:
 
             log5(f"[ContextBuilder5] Building context for: {clean!r}")
 
-            # Extract entity candidate
-            # Simple deterministic rule:
-            # - if input contains ":", take right side
-            # - else use whole text
+            # --------------------------------------------------------
+            # ⭐ DETERMINISTICKÁ EXTRAKCIA ENTITY (SAFE MODE)
+            # --------------------------------------------------------
+            # Pravidlá:
+            # - nikdy nevytvárať implicitné entity
+            # - nikdy nevytvárať anchor vzťahy
+            # - nikdy neprepisovať entity
+            # - ak je text prázdny → entity = ""
+            # - ak obsahuje ":" → entity = pravá strana
+            # - inak → entity = celý text
+
             if ":" in clean:
                 entity = clean.split(":", 1)[1].strip()
             else:
                 entity = clean
 
-            # If entity is empty, fallback to raw
+            # fallback: ak entity je prázdna, použijeme clean
             if not entity:
                 entity = clean
 

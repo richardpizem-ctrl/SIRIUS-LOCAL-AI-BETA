@@ -1,1 +1,9 @@
 /private-data/
+__pycache__/
+*.py[cod]
+.venv/
+/SIRIUS_DATA/
+/build/
+/dist/
+*.log
+*.bak

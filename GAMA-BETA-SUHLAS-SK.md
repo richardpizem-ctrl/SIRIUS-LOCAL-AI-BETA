@@ -1,10 +1,3 @@
-> **Cieľ nasadenia:** patch v `patches/` je overený proti aktualizovanej pracovnej
-> inštalácii BETY s INŠPEKTOROM GENERÁLOM. Koreňový orchestrátor tohto GitHub
-> repozitára je historická verzia. Nenahrádzajte ho celým lokálnym orchestrátorom.
-> Pred aplikovaním na inú inštaláciu použite `git apply --check`.
-> Samotné pridanie modulov do tohto stromu most nespúšťa; nasadená pracovná
-> inštalácia používa zapojenie a ukončenie mosta z priloženého patchu.
-
 # GAMA – BETA: súhlas na jeden dotaz (Windows preview)
 
 Táto zmena prepája desktopový testovací panel GAMA s lokálnou BETOU na tom istom PC.

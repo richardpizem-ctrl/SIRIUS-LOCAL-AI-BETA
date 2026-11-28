@@ -4,6 +4,8 @@ from runtime5.intent_resolver_5 import IntentResolver5
 from runtime5.context_builder_5 import ContextBuilder5
 from runtime5.reasoning_engine_5 import ReasoningEngine5
 from runtime5.kg_core import KnowledgeGraph
+from runtime5.kg_reasoner import KGReasoner
+from runtime5.kg_router import KGRouter
 from runtime5.logging_5 import log5
 
 from runtime5.health_monitor_5 import HealthMonitor5
@@ -13,23 +15,35 @@ from runtime5.error_handler_5 import ErrorHandler5
 
 class REChainExecutor5:
     """
-    Main reasoning pipeline for Runtime 5.x.
-    Executes:
-    1. Intent resolution
-    2. Context building
-    3. Reasoning Engine execution
+    Stabilizovaná reasoning pipeline pre Runtime 5.x.
 
-    Provides:
-    - diagnostics
-    - degraded mode awareness
-    - Self‑Repair Layer compatibility
+    SAFETY UPGRADE (FÁZA 3 – KROK 2):
+      - nikdy nepoužíva raw text ako entity
+      - entity berie z contextu (ak existuje)
+      - reasoning pipeline je čistá, bez extra akcií
+      - audit log pre každý vstup a výstup
+      - bezpečný fallback pri nejasnom intente
     """
 
     def __init__(self, kg: KnowledgeGraph):
         self.kg = kg
+
+        # Intent resolver
         self.intent_resolver = IntentResolver5()
-        self.context_builder = ContextBuilder5(kg)
-        self.reasoning_engine = ReasoningEngine5(kg)
+
+        # Context builder
+        self.context_builder = ContextBuilder5()
+
+        # KG Reasoner + Router (NOVÉ)
+        self.kg_reasoner = KGReasoner(kg)
+        self.kg_router = KGRouter(kg)
+
+        # ReasoningEngine5 teraz potrebuje 3 argumenty
+        self.reasoning_engine = ReasoningEngine5(
+            kg,
+            self.kg_reasoner,
+            self.kg_router
+        )
 
         log5("[REChainExecutor5] Initialized reasoning pipeline.")
 
@@ -37,9 +51,6 @@ class REChainExecutor5:
     # EXECUTE PIPELINE
     # --------------------------------------------------------
     def execute(self, text: str):
-        """
-        Full reasoning pipeline with diagnostics and safe execution.
-        """
         log5(f"[REChain] Input text: {text}")
 
         def _exec():
@@ -48,11 +59,18 @@ class REChainExecutor5:
             log5(f"[REChain] Resolved intent: {intent}")
 
             # 2. Context building
-            context = self.context_builder.build(entity=text)
+            context = self.context_builder.build(text)
             log5(f"[REChain] Built context: {context}")
 
+            # Entity z contextu (ak existuje), nie raw text
+            entity = None
+            if isinstance(context, dict):
+                entity = context.get("entity", None)
+
+            log5(f"[REChain] Using entity for reasoning: {entity}")
+
             # 3. Reasoning Engine execution
-            result = self.reasoning_engine.process(intent, entity=text)
+            result = self.reasoning_engine.process(intent, entity=entity)
             log5(f"[REChain] Reasoning result: {result}")
 
             output = {
@@ -63,11 +81,9 @@ class REChainExecutor5:
             }
 
             log5(f"[REChain] Final reasoning output: {output}")
-
             HealthMonitor5.record_success()
             return output
 
-        # Safe execution wrapper
         return ErrorHandler5.safe_execute(
             _exec,
             context={"input": text},

@@ -2,43 +2,545 @@
 <html lang="sk">
 <head>
     <meta charset="UTF-8">
-    <title>SIRIUS UI PANEL</title>
+    <title>SIRIUS UI PANEL (V2)</title>
     <link rel="stylesheet" href="style.css">
+    <style>
+        .proposal-card, .trash-card {
+            background-color: #222;
+            border: 1px solid #0f0;
+            margin-top: 10px;
+            padding: 10px;
+            font-family: Consolas, monospace;
+        }
+        .proposal-btn-approve, .trash-btn-keep {
+            background-color: #004400; color: #0f0; border: 1px solid #0f0; cursor: pointer; padding: 5px 10px; margin-right: 5px;
+            font-family: Consolas, monospace; font-weight: bold;
+        }
+        .proposal-btn-approve:hover, .trash-btn-keep:hover { background-color: #006600; }
+        
+        .proposal-btn-reject, .trash-btn-delete {
+            background-color: #440000; color: #f00; border: 1px solid #f00; cursor: pointer; padding: 5px 10px;
+            font-family: Consolas, monospace; font-weight: bold;
+        }
+        .proposal-btn-reject:hover, .trash-btn-delete:hover { background-color: #660000; }
+
+        .inline-btn-yes {
+            background-color: #004400;
+            color: #0f0;
+            border: 1px solid #0f0;
+            cursor: pointer;
+            padding: 2px 8px;
+            font-family: Consolas, monospace;
+            font-weight: bold;
+            display: inline-block;
+            margin: 0 2px;
+        }
+        .inline-btn-yes:hover { background-color: #006600; }
+        .inline-btn-no {
+            background-color: #440000;
+            color: #f00;
+            border: 1px solid #f00;
+            cursor: pointer;
+            padding: 2px 8px;
+            font-family: Consolas, monospace;
+            font-weight: bold;
+            display: inline-block;
+            margin: 0 2px;
+        }
+        .inline-btn-no:hover { background-color: #660000; }
+    </style>
 </head>
-
 <body>
-
-    <!-- LANGUAGE SWITCH -->
     <div id="language-switch">
-        <button onclick="setLanguage('EN')">EN 🇬🇧</button>
-        <button onclick="setLanguage('SK')">SK 🇸🇰</button>
+        <button id="btn-lang-en" onclick="setLanguage('EN')">EN 🇬🇧</button>
+        <button id="btn-lang-sk" onclick="setLanguage('SK')">SK 🇸🇰</button>
     </div>
 
-    <!-- CLOCK -->
     <div id="clock" class="clock-display">--:--:--</div>
 
-    <!-- MODULE BUTTONS -->
     <div id="module-buttons">
-        <button id="btn-duplicates" onclick="selectModule('duplicates')">Duplicates</button>
-        <button id="btn-triage" onclick="selectModule('triage')">Triage</button>
-        <button id="btn-navigation" onclick="selectModule('navigation')">Navigation</button>
-        <button id="btn-terminal" onclick="selectModule('terminal')">Terminal</button>
+        <button id="btn-duplicates" onclick="selectModule('duplicates')">Duplikáty</button>
+        <button id="btn-triage" onclick="selectModule('triage')">Triáž</button>
+        <button id="btn-trash" onclick="selectModule('trash')">Kôš</button>
+        <button id="btn-navigation" onclick="selectModule('navigation')">Navigácia</button>
+        <button id="btn-terminal" onclick="selectModule('terminal')">Terminál</button>
+        <button id="btn-delta" onclick="showDelta(true)">DELTA-MEDIC (demo)</button>
     </div>
 
-    <!-- OUTPUT WINDOW -->
+    <section id="delta-overlay" hidden
+             style="position: fixed; inset: 0; z-index: 1000; background: #090d16;">
+        <button onclick="showDelta(false)" style="margin: 8px;">← SIRIUS BETA</button>
+        <iframe id="delta-frame" title="DELTA-MEDIC (demo)"
+                style="display: block; width: 100%; height: calc(100% - 55px); border: 0;"></iframe>
+    </section>
+
     <div id="output-window">
         <pre id="output"></pre>
+        <div id="proposals-container" style="display: none; padding: 10px; color: #0f0;"></div>
+        <div id="trash-container" style="display: none; padding: 10px; color: #0f0;"></div>
     </div>
 
-    <!-- INPUT FIELD -->
     <div id="input-area">
-        <input id="user-input" type="text" placeholder="Zadaj príkaz...">
-        <button onclick="sendInput()">SEND</button>
-
-        <!-- AUTOCOMPLETE BOX (NOVÝ DIV) -->
+        <input id="user-input" type="text" placeholder="Zadajte príkaz...">
+        <button id="lbl-send" onclick="sendInput()">ODOSLAŤ</button>
+        <button id="lbl-delete" onclick="clearOutput()">ODSTRÁNIŤ</button>
+        <button id="btn-envoy-yes" onclick="sendEnvoyChoice('ÁNO')" style="background-color: #004400; color: #0f0; border: 1px solid #0f0; display: none; padding: 5px 15px; font-weight: bold; cursor: pointer;">ÁNO</button>
+        <button id="btn-envoy-no" onclick="sendEnvoyChoice('NIE')" style="background-color: #440000; color: #f00; border: 1px solid #f00; display: none; padding: 5px 15px; font-weight: bold; cursor: pointer;">NIE</button>
         <div id="autocomplete-box"></div>
     </div>
 
-    <script src="ui_controller.js"></script>
+    <script>
+        function showDelta(visible) {
+            const frame = document.getElementById('delta-frame');
+            if (visible && !frame.hasAttribute('src')) {
+                frame.src = 'sirius_delta_medic_dashboard.html';
+            }
+            document.getElementById('delta-overlay').hidden = !visible;
+        }
+
+        const TRANSLATIONS = {
+            SK: {
+                duplicates: "Duplikáty", triage: "Triáž", trash: "Kôš", navigation: "Navigácia", terminal: "Terminál",
+                placeholder: "Zadajte príkaz...", send: "ODOSLAŤ", delete: "ODSTRÁNIŤ", yes: "ÁNO", no: "NIE",
+                selectedMod: "VYBRANÝ MODUL: ", noOutput: "SIRIUS: Prijaté bez výstupu.",
+                connError: "CHYBA SPOJENIA:<br>",
+                kgHeader: (ent) => `SIRIUS: Toto je to, čo viem o entite '${ent}':\n`,
+                attrLabel: "má vlastnosť",
+                kgNotFound: (ent) => `SIRIUS: O entite '${ent}' viem, ale nemám k nej žiadne bližšie detaily. Chceš vyslať Envoy vyslanca pre doplnenie dát? [ÁNO/NIE]`,
+                fallbackWarning: (ent) => `SIRIUS: Entitu '${ent}' som zmapoval, ale modul Envoy k nej nevrátil reálnu textovú definíciu.\n\n[Technické záznamy v grafe]:\n`,
+                metadataHeader: "\n[Technické detaily]:\n", loadPropsErr: "Chyba pri načítaní návrhov.", noProps: "Žiadne návrhy na schválenie.",
+                envoyConsent: "SIRIUS: Prijatý súhlas. Vyslanec Envoy sťahuje dáta z externej siete... Prosím, čakajte.",
+                envoySaved: "SIRIUS: Dáta úspešne uložené v Knowledge Graphe. Generujem finálnu odpoveď...",
+                envoyReady: "SIRIUS: Dáta boli obohatené. Zariadenie pripravené.",
+                loadingAutonomy: "Načítavam dáta z autonómie...",
+                cardAction: "Akcia", cardTarget: "Cieľ", cardDetail: "Detail",
+                btnApprove: "Schváliť", btnReject: "Zamietnuť",
+                processingQuery: "Spracúvam požiadavku",
+                loadingTrash: "Načítavam položky v koši...",
+                trashEmpty: "Kôš je prázdny. Žiadne položky nečakajú na kontrolu.",
+                trashLoadErr: "Chyba pri načítaní obsahu koša.",
+                btnKeep: "Ponechať", btnDeleteForever: "Zmazať",
+                trashType: "Typ", trashOriginal: "Pôvodná cesta", trashReason: "Dôvod"
+            },
+            EN: {
+                duplicates: "Duplicates", triage: "Triage", trash: "Trash", navigation: "Navigation", terminal: "Terminal",
+                placeholder: "Enter command...", send: "SEND", delete: "DELETE", yes: "YES", no: "NO",
+                selectedMod: "SELECTED MODULE: ", noOutput: "SIRIUS: Received without output.",
+                connError: "CONNECTION ERROR:<br>",
+                kgHeader: (ent) => `SIRIUS: Here is what I know about entity '${ent}':\n`,
+                attrLabel: "has attribute",
+                kgNotFound: (ent) => `SIRIUS: I know about entity '${ent}', but I have no further details. Do you want to deploy Envoy to fetch missing data? [YES/NO]`,
+                fallbackWarning: (ent) => `SIRIUS: Entity '${ent}' mapped, but the Envoy module did not return a real text definition.\n\n[Graph Technical Records]:\n`,
+                metadataHeader: "\n[Technical Details]:\n", loadPropsErr: "Error loading proposals.", noProps: "No proposals to approve.",
+                envoyConsent: "SIRIUS: Consent received. Envoy is fetching external data... Please wait.",
+                envoySaved: "SIRIUS: Data successfully saved to Knowledge Graph. Generating final response...",
+                envoyReady: "SIRIUS: Data enriched. System ready.",
+                loadingAutonomy: "Loading autonomy data...",
+                cardAction: "Action", cardTarget: "Target", cardDetail: "Details",
+                btnApprove: "Approve", btnReject: "Reject",
+                processingQuery: "Processing request",
+                loadingTrash: "Loading trash items...",
+                trashEmpty: "Trash is empty. No items waiting for review.",
+                trashLoadErr: "Error loading trash contents.",
+                btnKeep: "Keep", btnDeleteForever: "Delete",
+                trashType: "Type", trashOriginal: "Original Path", trashReason: "Reason"
+            }
+        };
+
+        function setLanguage(lang) {
+            localStorage.setItem("sirius_language", lang);
+            applyLanguage(lang);
+            if (currentModule === 'duplicates' || currentModule === 'triage') {
+                fetchProposals(lang, currentModule);
+            } else if (currentModule === 'trash') {
+                fetchTrash(lang);
+            }
+        }
+
+        function applyLanguage(lang) {
+            const t = TRANSLATIONS[lang] || TRANSLATIONS["SK"];
+            document.getElementById("btn-duplicates").innerText = t.duplicates;
+            document.getElementById("btn-triage").innerText = t.triage;
+            document.getElementById("btn-trash").innerText = t.trash;
+            document.getElementById("btn-navigation").innerText = t.navigation;
+            document.getElementById("btn-terminal").innerText = t.terminal;
+            document.getElementById("user-input").placeholder = t.placeholder;
+            document.getElementById("lbl-send").innerText = t.send;
+            document.getElementById("lbl-delete").innerText = t.delete;
+            document.getElementById("btn-envoy-yes").innerText = t.yes;
+            document.getElementById("btn-envoy-no").innerText = t.no;
+        }
+
+        window.onload = function() {
+            applyLanguage(localStorage.getItem("sirius_language") || "SK");
+        };
+
+        function clearOutput() {
+            document.getElementById("output").textContent = "";
+            document.getElementById("proposals-container").style.display = "none";
+            document.getElementById("trash-container").style.display = "none";
+            document.getElementById("user-input").value = "";
+            document.getElementById("user-input").focus();
+            currentModule = "none";
+            hideEnvoyButtons();
+        }
+
+        function updateClock() {
+            const lang = localStorage.getItem("sirius_language") || "SK";
+            const locale = lang === "EN" ? "en-GB" : "sk-SK";
+            document.getElementById("clock").innerText = new Date().toLocaleTimeString(locale, { hour12: false });
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        let currentModule = "none";
+        let lastQuery = "";
+        
+        function selectModule(moduleName) {
+            currentModule = moduleName;
+            const lang = localStorage.getItem("sirius_language") || "SK";
+            const t = TRANSLATIONS[lang];
+            document.getElementById("output").innerText = t.selectedMod + moduleName.toUpperCase();
+            
+            document.getElementById("proposals-container").style.display = "none";
+            document.getElementById("trash-container").style.display = "none";
+
+            if (moduleName === 'duplicates' || moduleName === 'triage') {
+                fetchProposals(lang, moduleName);
+            } else if (moduleName === 'trash') {
+                fetchTrash(lang);
+            }
+        }
+
+        function fetchProposals(lang, filterModule) {
+            const t = TRANSLATIONS[lang];
+            const propContainer = document.getElementById("proposals-container");
+            propContainer.innerHTML = `<em>${t.loadingAutonomy}</em>`;
+            propContainer.style.display = "block";
+
+            fetch("http://127.0.0.1:18787/proposals")
+                .then(res => res.json())
+                .then(data => {
+                    propContainer.innerHTML = ""; 
+                    if (data.status === "OK" && Array.isArray(data.proposals) && data.proposals.length > 0) {
+                        let count = 0;
+                        data.proposals.forEach(prop => {
+                            if (prop.module === filterModule || !prop.module) {
+                                count++;
+                                const card = document.createElement("div");
+                                card.className = "proposal-card";
+                                const details = document.createElement("div");
+                                details.style.marginBottom = "8px";
+                                details.style.whiteSpace = "pre-wrap";
+                                details.style.overflowWrap = 'anywhere';
+                                if (prop.action === 'MOVE') {
+                                    const en = (localStorage.getItem('sirius_language') || 'SK').toUpperCase().startsWith('EN');
+                                    const payload = prop.payload || {};
+                                    const files = Array.isArray(payload.files) ? payload.files.join(', ') : payload.source_file;
+                                    details.textContent = [t.cardAction + ': MOVE', (en ? 'File: ' : 'Súbor: ') + (files || '—'), (en ? 'Move to: ' : 'Presunúť do: ') + (payload.destination || '—')].join('\n');
+                                    const technical = document.createElement('details');
+                                    const summary = document.createElement('summary');
+                                    summary.textContent = en ? 'Technical details' : 'Technické údaje';
+                                    const data = document.createElement('div');
+                                    data.textContent = 'SHA-256: ' + (payload.file_hash || '—');
+                                    technical.append(summary, data);
+                                    details.appendChild(technical);
+                                } else {
+                                    details.textContent = [
+                                                                        t.cardAction + ": " + (prop.action || "N/A"),
+                                                                        t.cardTarget + ": " + (prop.target || "N/A"),
+                                                                        t.cardDetail + ": " + JSON.stringify(prop.payload || {})
+                                                                    ].join("\n");
+                                }
+                                card.appendChild(details);
+                                for (const [decision, label] of [["APPROVE", t.btnApprove], ["REJECT", t.btnReject]]) {
+                                    const button = document.createElement("button");
+                                    button.className = "proposal-btn-" + decision.toLowerCase();
+                                    button.textContent = label;
+                                    button.onclick = () => resolveProposal(prop.proposal_id || prop.request_id, decision);
+                                    card.appendChild(button);
+                                }
+                                propContainer.appendChild(card);
+                            }
+                        });
+                        if (count === 0) propContainer.innerHTML = `<em>${t.noProps}</em>`;
+                    } else {
+                        propContainer.innerHTML = `<em>${t.noProps}</em>`;
+                    }
+                }).catch(err => { 
+                    propContainer.innerHTML = `<span class="term-red">${t.loadPropsErr} (${err})</span>`; 
+                });
+        }
+
+        function resolveProposal(reqId, decision) {
+            fetch("http://127.0.0.1:18787", {
+                method: "POST", headers: { "Content-Type": "application/json", "X-Sirius-Token": window.pywebview?.token || "" },
+                body: JSON.stringify({ 
+                    module: currentModule, 
+                    text: "resolve_proposal", 
+                    language: localStorage.getItem("sirius_language") || "SK", 
+                    proposal_data: { request_id: reqId, decision: decision } 
+                })
+            }).then(async response => {
+                if (!response.ok) throw new Error(String(response.status));
+                const data = await response.json();
+                const result = data.dispatcher_result;
+                if (result && result.message) alert(result.message);
+                selectModule(currentModule);
+            }).catch(err => alert(err.message));
+        }
+
+        function fetchTrash(lang) {
+            const t = TRANSLATIONS[lang];
+            const trashContainer = document.getElementById("trash-container");
+            trashContainer.innerHTML = `<em>${t.loadingTrash}</em>`;
+            trashContainer.style.display = "block";
+
+            fetch("http://127.0.0.1:18787/trash")
+                .then(res => res.json())
+                .then(data => {
+                    trashContainer.innerHTML = "";
+                    const manifest = data.trash || {};
+                    const keys = Object.keys(manifest);
+
+                    if (keys.length === 0) {
+                        trashContainer.innerHTML = `<em>${t.trashEmpty}</em>`;
+                        return;
+                    }
+
+                    keys.forEach(key => {
+                        const item = manifest[key];
+                        const card = document.createElement("div");
+                        card.className = "trash-card";
+
+                        let details = `<strong>${key}</strong><br>`;
+                        details += `<strong>${t.trashType}:</strong> ${item.type || 'N/A'}<br>`;
+                        details += `<strong>${t.trashReason}:</strong> ${item.reason || 'N/A'}<br>`;
+                        details += `<strong>${t.trashOriginal}:</strong> ${item.original_path || 'N/A'}<br>`;
+
+                        card.innerHTML = `
+                            <div style="margin-bottom: 8px;">${details}</div>
+                            <button class="trash-btn-keep" onclick="executeTrashAction('${key}', 'KEEP')">${t.btnKeep}</button>
+                            <button class="trash-btn-delete" onclick="executeTrashAction('${key}', 'DELETE')">${t.btnDeleteForever}</button>
+                        `;
+                        trashContainer.appendChild(card);
+                    });
+                })
+                .catch(err => {
+                    trashContainer.innerHTML = `<span class="term-red">${t.trashLoadErr} (${err})</span>`;
+                });
+        }
+
+        function executeTrashAction(itemKey, actionCommand) {
+            fetch("http://127.0.0.1:18787", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Sirius-Token": window.pywebview?.token || "" },
+                body: JSON.stringify({
+                    module: "trash",
+                    text: "trash_action",
+                    item_key: itemKey,
+                    command: actionCommand,
+                    language: localStorage.getItem("sirius_language") || "SK"
+                })
+            })
+            .then(res => {
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+            })
+            .then(data => {
+                const result = data.dispatcher_result;
+                if (!result?.success) {
+                    alert(result?.message || "Trash action failed.");
+                    return;
+                }
+                fetchTrash(localStorage.getItem("sirius_language") || "SK");
+            })
+            .catch(err => alert("Trash action failed: " + err.message));
+        }
+
+        function showEnvoyButtons() {
+            document.getElementById("btn-envoy-yes").style.display = "inline-block";
+            document.getElementById("btn-envoy-no").style.display = "inline-block";
+        }
+
+        function hideEnvoyButtons() {
+            document.getElementById("btn-envoy-yes").style.display = "none";
+            document.getElementById("btn-envoy-no").style.display = "none";
+        }
+
+        function sendEnvoyChoice(choice) {
+            hideEnvoyButtons();
+            const lang = localStorage.getItem("sirius_language") || "SK";
+            const approved = ["YES", "ÁNO", "ANO"].includes(choice.toUpperCase());
+            document.getElementById("user-input").value = lang === "EN"
+                ? (approved ? "YES" : "NO")
+                : (approved ? "ÁNO" : "NIE");
+            sendInput();
+        }
+
+        const inputField = document.getElementById("user-input");
+        let uiHistory = [];
+        let historyIndex = -1;
+
+        inputField.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                sendInput();
+            }
+            if (e.key === "ArrowUp") {
+                e.preventDefault();
+                if (uiHistory.length > 0 && historyIndex < uiHistory.length - 1) {
+                    historyIndex++; inputField.value = uiHistory[uiHistory.length - 1 - historyIndex];
+                }
+            }
+            if (e.key === "ArrowDown") {
+                e.preventDefault();
+                if (historyIndex > 0) {
+                    historyIndex--; inputField.value = uiHistory[uiHistory.length - 1 - historyIndex];
+                } else {
+                    historyIndex = -1; inputField.value = "";
+                }
+            }
+        });
+
+        function colorizeOutput(command, outputText) {
+            if (!outputText) return "";
+            const lang = localStorage.getItem("sirius_language") || "SK";
+            let safeText = String(outputText)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;");
+
+            const yesChoice = lang === "EN" ? "YES" : "ÁNO";
+            const noChoice = lang === "EN" ? "NO" : "NIE";
+
+            const btnHtml = `<button type="button" class="inline-btn-yes" onclick="sendEnvoyChoice('${yesChoice}')">${yesChoice}</button> / <button type="button" class="inline-btn-no" onclick="sendEnvoyChoice('${noChoice}')">${noChoice}</button>`;
+            safeText = safeText.replace(/\[\s*(ÁNO\vert{}ANO\vert{}YES)\s*\/\s*(NIE\vert{}NO)\s*\]/gi, btnHtml);
+
+            return `<span class="term-green">${safeText}</span>`;
+        }
+
+        function sendInput() {
+            const text = inputField.value.trim();
+            if (!text) return;
+
+            hideEnvoyButtons();
+
+            uiHistory.push(text);
+            historyIndex = -1;
+            const lang = localStorage.getItem("sirius_language") || "SK";
+            const t = TRANSLATIONS[lang] || TRANSLATIONS["SK"];
+            
+            const upperText = text.toUpperCase();
+            if (upperText !== "ÁNO" && upperText !== "NIE" && upperText !== "YES" && upperText !== "NO") {
+                lastQuery = text;
+            }
+            
+            document.getElementById("proposals-container").style.display = "none";
+            document.getElementById("trash-container").style.display = "none";
+
+            document.getElementById("output").innerHTML = `<span style="color: #555;">${t.processingQuery}: ${text}...</span>`;
+
+            fetch("http://127.0.0.1:18787", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ module: currentModule, text: text, language: lang })
+            })
+            .then(response => response.json())
+            .then(data => {
+                let displayMessage = "";
+                const dispRes = data.dispatcher_result;
+                
+                const rawMsg = data.response || data.message || (dispRes ? (dispRes.response || dispRes.message) : "") || "";
+                const lowerMsg = rawMsg.toLowerCase();
+
+                // Robustný záchyt otázky na potvrdenie Envoyu
+                const isProposal = (
+                    data.status === "ENVOY_PROPOSAL" ||
+                    data.status === "pending_confirmation" ||
+                    (dispRes && (dispRes.action === "ENVOY_PROPOSAL" || dispRes.action === "ENVOY_CONFIRM")) ||
+                    lowerMsg.includes("[áno/nie]") ||
+                    lowerMsg.includes("[ano/nie]") ||
+                    lowerMsg.includes("[yes/no]") ||
+                    lowerMsg.includes("chceš to overiť cez envoy") ||
+                    lowerMsg.includes("chces to overit cez envoy") ||
+                    lowerMsg.includes("search via envoy")
+                );
+
+                const isFinalSourceAnswer = lowerMsg.includes("[zdroj:") || lowerMsg.includes("[source:");
+
+                if (isProposal && !isFinalSourceAnswer) {
+                    displayMessage = rawMsg || t.kgNotFound(lastQuery);
+                    showEnvoyButtons();
+                } 
+                else if (rawMsg) {
+                    displayMessage = rawMsg;
+                    hideEnvoyButtons();
+                }
+                else if (dispRes && dispRes.data && dispRes.data.action === "KG_QUERY") {
+                    const kgData = dispRes.data.data;
+                    let foundInfo = false;
+                    let mainTextResponse = "";
+                    let metadataList = "";
+
+                    if (kgData && kgData.attributes && Object.keys(kgData.attributes).length > 0) {
+                        if (kgData.attributes["zhrnutie"]) mainTextResponse = kgData.attributes["zhrnutie"];
+                        else if (kgData.attributes["popis"]) mainTextResponse = kgData.attributes["popis"];
+                        
+                        for (const [key, value] of Object.entries(kgData.attributes)) {
+                            const kLow = key.toLowerCase();
+                            if ((kLow.includes("vyskyt") || kLow.includes("lokalita")) && !mainTextResponse) {
+                                const entName = (dispRes.data.entity || "").charAt(0).toUpperCase() + (dispRes.data.entity || "").slice(1);
+                                mainTextResponse = `${entName} sa prirodzene vyskytujú v oblastiach: ${String(value).trim().replace(/\?$/, '')}.`;
+                            }
+                            metadataList += `  • ${t.attrLabel} [${key}] = ${value}\n`;
+                            foundInfo = true;
+                        }
+                    }
+
+                    if (foundInfo) {
+                        displayMessage = mainTextResponse ? `SIRIUS: ${mainTextResponse}` : t.fallbackWarning(dispRes.data.entity) + metadataList;
+                        hideEnvoyButtons();
+                    } else {
+                        displayMessage = t.kgNotFound(dispRes.data.entity || lastQuery);
+                        showEnvoyButtons();
+                    }
+                } else {
+                    displayMessage = t.noOutput;
+                    hideEnvoyButtons();
+                }
+
+                document.getElementById("output").innerHTML = colorizeOutput(text, displayMessage);
+            })
+            .catch(err => {
+                document.getElementById("output").innerHTML = `<span class="term-red">CHYBA:<br>${err.toString()}</span>`;
+                hideEnvoyButtons();
+            });
+            inputField.value = "";
+        }
+    </script>
+
+<!-- SIRIUS INTEGRATED EXIT -->
+<button id="sirius-exit-button"
+    onclick="siriusExit()"
+    style="position:fixed;top:12px;right:12px;
+    z-index:99999;background:#a92332;color:white;
+    border:0;border-radius:7px;padding:10px 20px;
+    cursor:pointer;font-weight:bold">
+    EXIT
+</button>
+<script>
+function siriusExit() {
+    if (!confirm("Bezpecne ukoncit SIRIUS?")) return;
+    fetch("http://127.0.0.1:18787/shutdown")
+        .then(() => {
+            if (window.pywebview) {
+                window.pywebview.api;
+            }
+            document.body.innerHTML =
+                "<h2>SIRIUS sa ukoncuje...</h2>";
+        })
+        .catch(err => alert("EXIT chyba: " + err));
+}
+</script>
+
 </body>
 </html>

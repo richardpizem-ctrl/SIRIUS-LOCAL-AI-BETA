@@ -1,0 +1,96 @@
+"""Checks for a fresh checkout; all execution happens in disposable copies."""
+import ast
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SourcePreviewTests(unittest.TestCase):
+    def test_manifest_and_python_syntax(self):
+        manifest = json.loads((ROOT / 'MANIFEST-SHA256.json').read_text(encoding='utf-8'))
+        for rel, expected in manifest.items():
+            path = (ROOT / rel).resolve()
+            self.assertTrue(path.is_relative_to(ROOT.resolve()), rel)
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), expected, rel)
+            if path.suffix == '.py':
+                ast.parse(path.read_text(encoding='utf-8-sig'), filename=rel)
+
+    def test_windows_paths_and_no_operational_data(self):
+        manifest = json.loads((ROOT / 'MANIFEST-SHA256.json').read_text(encoding='utf-8'))
+        reserved = {'CON', 'PRN', 'AUX', 'NUL', *('COM'+str(i) for i in range(1, 10)), *('LPT'+str(i) for i in range(1, 10))}
+        for rel in manifest:
+            parts = Path(rel).parts
+            for part in parts:
+                self.assertFalse(part.endswith(('.', ' ')), rel)
+                self.assertFalse(set(part) & set('<>:"|?*'), rel)
+                self.assertNotIn(part.split('.')[0].upper(), reserved, rel)
+            self.assertFalse(set(parts) & {'private-data', 'backups', '__pycache__', '.venv'}, rel)
+            self.assertNotIn(Path(rel).suffix, {'.pyc', '.pyo', '.log', '.bak', '.jsonl'}, rel)
+
+    def test_fresh_source_start_and_restart(self):
+        manifest = json.loads((ROOT / 'MANIFEST-SHA256.json').read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory(prefix='sirius-source-preview-') as directory:
+            app = Path(directory).resolve()
+            self.assertTrue(app.is_relative_to(Path(tempfile.gettempdir()).resolve()))
+            for rel in manifest:
+                destination = app / rel
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, destination)
+            env = dict(os.environ, SIRIUS_DATA_DIR=str(app / 'private-data'),
+                       SIRIUS_BETA_PAIRING_FILE=str(app / 'private-data' / 'not-configured.json'),
+                       PYTHONDONTWRITEBYTECODE='1')
+            for language, question, needle in [('SK', 'Čo je gravitačné pole?', 'lopt'),
+                                                ('EN', 'What is electromagnetic field?', 'vacuum')]:
+                result = subprocess.run([sys.executable, '-B', '-X', 'utf8', str(app / 'start_inspektor.py'),
+                                         '--language', language, '--ask', question], cwd=app, env=env,
+                                        capture_output=True, text=True, encoding='utf-8', timeout=60)
+                self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+                data = json.loads(result.stdout)
+                self.assertIn(needle, data.get('message', data.get('response', '')).lower())
+            script = r'''
+import contextlib,http.client,json,os,socket,sys,threading
+from pathlib import Path
+sys.argv=[str(Path.cwd()/'start_updated_beta.py')]
+sys.path.insert(0,str(Path.cwd()))
+connect=socket.socket.connect
+def local(self,address):
+    if address[0] not in ('127.0.0.1','::1','localhost'):raise AssertionError('Unexpected external connection')
+    return connect(self,address)
+socket.socket.connect=local
+with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_stdout(log),contextlib.redirect_stderr(log):
+    import sirius_orchestrator as orch
+    from http.server import HTTPServer
+    orch.HTTPServer=lambda address,handler:HTTPServer(('127.0.0.1',0),handler)
+    for iteration in range(2):
+        orch.shutdown_requested.clear()
+        app=orch.SiriusOrchestrator();orch.sirius=app
+        assert app.gama_bridge is None
+        worker=threading.Thread(target=app.run);worker.start()
+        try:
+            for language,text,needle in [('SK','Čo je gravitačné pole?','lopt'),('EN','What is electromagnetic field?','vacuum')]:
+                c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
+                response=c.getresponse();payload=json.loads(response.read());c.close()
+                assert response.status==200 and needle in payload['response'].lower(),payload
+        finally:
+            orch.shutdown_requested.set();worker.join(timeout=25)
+            orch.httpd_server.shutdown();orch.httpd_server.server_close()
+        assert not worker.is_alive()
+print('SOURCE_START_RESTART_OK')
+'''
+            result = subprocess.run([sys.executable, '-B', '-X', 'utf8', '-c', script], cwd=app,
+                                    env=env, capture_output=True, text=True, encoding='utf-8', timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr[-4000:])
+            self.assertIn('SOURCE_START_RESTART_OK', result.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
