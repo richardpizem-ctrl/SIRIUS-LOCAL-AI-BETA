@@ -75,6 +75,18 @@ The 50/17 suite preceded the final launcher-only change; dependency selection wa
 - Local knowledge coverage varies. Missing topics can require a user-approved ENVOY lookup; not every question is answerable offline.
 - Installation on a clean PC remains unverified. The Source Preview is a BETA, not a bundled-runtime installer or a comprehensive security certification.
 
+## GAMA–BETA bridge preview — verified 28 November 2026
+
+A Windows GAMA test panel queried the maintainer's updated BETA source installation on the **same PC**. After separate approvals to send the query and to release the result, GAMA displayed the local answer for `slnko` with the source label `BETA local KG`.
+
+The preview uses an authenticated loopback bridge, a server-side device policy and request-bound approvals with a maximum lifetime of 60 seconds. Requests are bound to the entity, action, target, device and session. The server rechecks permissions before releasing a one-time result. Pairing authenticates possession of a local secret; it does not authenticate the human user.
+
+Validation: **35 protocol tests and 26 HTTP/UI checks** passed in isolated copies. UI automation used programmed Yes/No choices; the maintainer then manually confirmed the successful `slnko` path in the installed applications. Rejection, expiry and replay protection have automated coverage. This does **not** establish Android-to-PC connectivity, LAN encryption, PIN/biometric verification or complete claim-level provenance.
+
+See [the Slovak setup and consent guide](GAMA-BETA-SUHLAS-SK.md). Pairing files and operational data must remain local and are not committed.
+
+**Deployment scope:** this repository's root `sirius_orchestrator.py` is a historical source tree and is not the tested installed source-preview orchestrator. The bridge modules are supplied here with [a maintainer-installation patch](patches/SIRIUS-BETA-suhlas-most-20261128.patch). Apply it only when `git apply --check` succeeds against the updated working installation with Inspector General. It is not a new release asset and is not a claim that a fresh checkout of this historical tree starts the tested desktop application. The existing v6.2.0 ZIP remains unchanged. The historical tree also contains a filename ending in a dot, which prevents a full Windows checkout; the bridge CI checks out the tree on Linux and transfers only the protocol and its test file to the Windows/Linux test jobs as a CI artifact. It does not validate the whole historical application or change Windows Git path protections.
+
 ## Documentation
 
 - [Documentation index](DOCS.md)

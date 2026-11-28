@@ -1,0 +1,48 @@
+name: Bridge consent protocol
+on:
+  pull_request:
+    paths:
+      - "gama_bridge_protocol.py"
+      - "tests/test_bridge_consent.py"
+      - ".github/workflows/bridge-consent.yml"
+  push:
+    paths:
+      - "gama_bridge_protocol.py"
+      - "tests/test_bridge_consent.py"
+      - ".github/workflows/bridge-consent.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridge-consent-source
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            gama_bridge_protocol.py
+            tests/test_bridge_consent.py
+  consent:
+    needs: source
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bridge-consent-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -B -m unittest discover -s tests -p test_bridge_consent.py -v
