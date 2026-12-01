@@ -1,6 +1,6 @@
-# Spoločný formát BETA ↔ GAMA, skúšobná verzia 1
+# Spoločný formát BETA ↔ GAMA, verzia 1
 
-Tento krok zjednocuje lokálne dáta a adaptéry. Neimplementuje mobilnú sieť, vzdialené párovanie, automatické preberanie poznatkov ani Android UI pre import. Verzia APK zostáva 0.1.4.
+Spoločný formát a lokálne adaptéry sú zavedené. Windows aj Android 0.1.5 majú import s náhľadom, súhlasom a trvalým uložením. Skúška malého balíka a offline odpovede na Redmi 13C prešla. [Aktuálny stav a ďalší bod](WORK-CHECKPOINT-20261201.md). Mobilná sieť, vzdialené párovanie a jednoduché automatické prevzatie ešte nie sú implementované.
 
 Obe strany používajú obsahovo totožný `sirius_knowledge_exchange.py`. Existujúci graf BETY a školský/vodný formát GAMY zostávajú podporované cez adaptéry; pracovné grafy sa neprepisujú do nového interného formátu.
 
@@ -73,4 +73,4 @@ Odmietajú sa chybné ID/referencie, duplicitné hrany a JSON kľúče, nepodpor
 
 Žiadny checksum nedokazuje dôveryhodnosť pôvodu. Pri budúcom importe zo siete treba overiť zariadenie/vydavateľa a existujúce oprávnenia a súhlasy, pridať bezpečný transport a UI. Tento testovací krok tiež nevytvára filter osobných údajov pre verejný hromadný export. Skutočné grafy sa nesmú automaticky publikovať.
 
-Pred ostrým nasadením zostávajú Android zapisovateľné úložisko a UI, fyzické mobilné/LAN skúšky, kandidát APK a skúška aktualizácie existujúcej inštalácie. Tieto výsledky sú dôkazom lokálnej dátovej kompatibility, nie hotovej mobilnej synchronizácie.
+Lokálna kompatibilita, Android úložisko a základný import boli overené. Rozšírené fyzické negatívne testy a bezpečný sieťový prenos zostávajú otvorené. Toto nie je hotová mobilná synchronizácia.

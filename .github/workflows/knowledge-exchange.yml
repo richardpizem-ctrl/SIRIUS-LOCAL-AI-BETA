@@ -1,0 +1,27 @@
+name: Knowledge exchange regression
+on:
+  pull_request:
+    paths: ["sirius_knowledge_exchange.py", "sirius_pack_storage.py", "gama_pack_import.py", "gama_android_documents.py", "runtime5/**", "runtime_mobile/**", "tests/**", ".github/workflows/knowledge-exchange.yml"]
+  push:
+    branches: [main]
+    paths: ["sirius_knowledge_exchange.py", "sirius_pack_storage.py", "gama_pack_import.py", "gama_android_documents.py", "runtime5/**", "runtime_mobile/**", "tests/**", ".github/workflows/knowledge-exchange.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exchange:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Validate synthetic-data exchange and persistence
+        run: python -B -m unittest discover -s tests -p test_knowledge_exchange.py -v
