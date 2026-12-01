@@ -158,6 +158,18 @@ class KGExportImport5:
     # ---------------------------------------------------------
     # IMPORT (produkčné dáta + voliteľné testdata)
     # ---------------------------------------------------------
+    def export_exchange(self, language, graph_id='sirius_beta'):
+        from runtime5.kg_exchange_5 import KGExchangeAdapter5
+        return KGExchangeAdapter5(self.kg).export_exchange(language, graph_id)
+
+    def preview_exchange(self, package, **options):
+        from runtime5.kg_exchange_5 import KGExchangeAdapter5
+        return KGExchangeAdapter5(self.kg).preview_exchange(package, **options)
+
+    def import_exchange(self, package, **options):
+        from runtime5.kg_exchange_5 import KGExchangeAdapter5
+        return KGExchangeAdapter5(self.kg).import_exchange(package, **options)
+
     def import_from_file(self, filename: str = None):
         target_path = self._resolve_path(filename)
 
