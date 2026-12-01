@@ -1,5 +1,12 @@
 # SIRIUS LOCAL AI BETA v6.2.0
 
+## Local knowledge exchange with GAMA — 1 December 2026
+
+A shared validated format now supports local BETA ↔ GAMA adapters. The Android 0.1.5 test build can preview, approve and store a knowledge JSON, then answer offline. The maintainer verified a small imported SK pack on Redmi 13C. Direct mobile-PC transport and simplified one-action receiving remain planned.
+
+See the [current checkpoint and next priority](docs/WORK-CHECKPOINT-20261201.md) and [format guide](docs/KNOWLEDGE-EXCHANGE-SK.md). Exporting with `export_knowledge_pack.py` is explicit and local; this does not add a foreign LLM or automatic synchronization.
+
+
 ![SIRIUS LOCAL AI Logo](./SIRIUS%20LOCAL%20FUTURISTICKY%20OBR.png)
 
 **Windows Source Preview · Offline-first symbolic AI · Slovak and English**
@@ -118,4 +125,5 @@ The named release asset is the tested distribution. Repository source snapshots 
 [MIT License](LICENSE) for this repository's code. Third-party libraries and imported knowledge retain their own terms; this release does not relicense those materials.
 
 Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovakia
+
 
