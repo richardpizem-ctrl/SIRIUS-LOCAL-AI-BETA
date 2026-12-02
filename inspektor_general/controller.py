@@ -251,6 +251,21 @@ class InspectorGeneral:
             self.runtime.last_queried_entity = None
             self.runtime.last_queried_raw_input = None
             self.runtime.last_queried_attribute = None
+        from .question_answering import parse_question, answer_question
+
+        question = parse_question(text, language)
+        if question:
+            # Clear stale learning confirmations, select the language graph,
+            # and preserve the requested aspect across alias resolution.
+            self._clear_pending()
+            graph = self.runtime.kg_en if en else self.runtime.kg_sk
+            result = answer_question(graph, question, language)
+            result["response"] = result["message"]
+            result["inspektor"] = {"intent": "GROUNDED_QUESTION", "language": language}
+            session.answer = ({"input": text, "entity": result["entity"],
+                               "message": result["message"], "question": question}
+                              if result.get("entity") else {})
+            return result
         result = self.runtime._process_legacy({**data, "language": language})
         if isinstance(result, dict):
             result = dict(result)
@@ -272,6 +287,15 @@ class InspectorGeneral:
         if not entity:
             return self.reply("Which topic do you mean? Please name it." if en else "O ktorej téme hovoríme? Napíš prosím pojem.", language, "CONTEXT_FOLLOWUP")
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
+        if intent == "why":
+            from .question_answering import answer_question
+
+            previous = session.answer.get("question", {})
+            question = {"topic": entity, "kind": "why",
+                        "aspect": previous.get("aspect", "general")}
+            result = answer_question(graph, question, language)
+            result["inspektor"] = {"intent": "CONTEXT_FOLLOWUP", "language": language}
+            return result
         attrs = graph.entities.get(entity, {}).get("attributes", {})
         keys = {"simplify": ("simple_explanation",), "example": ("examples", "example", "priklad"),
                 "why": ("formation",), "more": ("zhrnutie", "definition", "text")}[intent]
@@ -279,7 +303,6 @@ class InspectorGeneral:
         if isinstance(value, list):
             value = "; ".join(x for x in value if isinstance(x, str))
         if not value:
-            value = (("I have no separate stored explanation for this follow-up. Previous answer:\n" if en else
-                      "Pre túto nadväzujúcu otázku nemám samostatný uložený podklad. Predchádzajúca odpoveď:\n") +
-                     session.answer.get("message", ""))
+            value = ("I have no separate stored evidence for this follow-up." if en else
+                     "Pre túto nadväzujúcu otázku nemám samostatný uložený podklad.")
         return self.reply(str(value), language, "CONTEXT_FOLLOWUP", entity=entity)
