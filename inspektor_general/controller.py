@@ -39,7 +39,7 @@ class InspectorGeneral:
     FOLLOW = {"vysvetli to jednoduchsie": "simplify", "explain it more simply": "simplify",
               "explain that more simply": "simplify", "simplify": "simplify",
               "daj priklad": "example", "give an example": "example",
-              "a preco": "why", "why": "why", "povedz viac": "more", "tell me more": "more"}
+              "povedz viac": "more", "tell me more": "more"}
     # Only these native commands avoid a second approval. Other native terminal
     # commands remain available, but the exact command must be confirmed first.
     READ_ONLY = {"help", "pwd", "ls", "dir", "cat", "read", "view", "head", "tail",
@@ -69,6 +69,12 @@ class InspectorGeneral:
     def _clear_pending(self):
         for name in self.STATE:
             setattr(self.runtime, name, False if name == "_awaiting_envoy_confirmation" else None)
+
+    def reset_session(self, session_id):
+        with self.lock:
+            for key in list(self.sessions):
+                if key[0] == session_id:
+                    del self.sessions[key]
 
     @staticmethod
     def self_question(norm):
@@ -153,6 +159,8 @@ class InspectorGeneral:
                 self._save(session)
 
     def _process(self, data, text, norm, language, session):
+        from .question_answering import parse_question, knowledge_view, resolve_topic
+
         en = language == "EN"
         if not text:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
@@ -167,8 +175,17 @@ class InspectorGeneral:
                 ("Viem odpovedať z uložených poznatkov, porovnávať pojmy, spracovať existujúce potvrdenia učenia a použiť nástroje terminálu. "
                  "Skús: vypíš súbory; prečítaj názov.py; skontroluj syntax názov.py; terminál: help. "
                  "Všeobecné samostatné programovanie zatiaľ nie je implementované."), language, "CAPABILITIES")
-        self_intent = self.self_question(norm)
+        question = parse_question(text, language)
+        graph = self.runtime.kg_en if en else self.runtime.kg_sk
+        # Preserve the existing approval flow for completely unknown definitions.
+        if question and question['aspect'] == 'definition':
+            from runtime5.TECHNIC import _edges
+            if not resolve_topic(question['topic'], knowledge_view(graph, language), _edges(graph), language):
+                question = None
+        contextual = question is not None and question["topic"] is None
+        self_intent = None if contextual else self.self_question(norm)
         if self_intent:
+            session.answer = {}
             self.runtime._awaiting_envoy_confirmation = False
             self.runtime.last_queried_entity = None
             self.runtime.last_queried_raw_input = None
@@ -201,6 +218,13 @@ class InspectorGeneral:
                               language, "PROVENANCE", evidence=deepcopy(a))
         if norm in self.FOLLOW:
             return self._follow(self.FOLLOW[norm], language, session)
+
+        if contextual:
+            session.pending_tool = None
+            self._clear_pending()
+            if question["aspect"] == "general":
+                question["aspect"] = session.answer.get("question", {}).get("aspect", "general")
+            return self._grounded(question, text, language, session, contextual=True)
 
         yes = norm == ("yes" if en else "ano")
         no = norm == ("no" if en else "nie")
@@ -251,6 +275,23 @@ class InspectorGeneral:
             self.runtime.last_queried_entity = None
             self.runtime.last_queried_raw_input = None
             self.runtime.last_queried_attribute = None
+        if question:
+            # Clear stale learning confirmations, select the language graph,
+            # and preserve the requested aspect across alias resolution.
+            self._clear_pending()
+            return self._grounded(question, text, language, session)
+        graph = self.runtime.kg_en if en else self.runtime.kg_sk
+        definition = re.fullmatch(r"(?:co je|kto je|what is|who is) (.+)", norm)
+        if definition:
+            from runtime5.TECHNIC import _edges
+            from .question_answering import resolve_topic
+
+            matches = resolve_topic(definition[1], graph.entities, _edges(graph), language)
+            if len(matches) > 1:
+                session.answer = {}
+                return self.reply(
+                    ("Ambiguous name. Please specify: " if en else "Nejednoznačný názov. Spresni: ")
+                    + ", ".join(matches) + ".", language, "GROUNDED_QUESTION", status="AMBIGUOUS")
         result = self.runtime._process_legacy({**data, "language": language})
         if isinstance(result, dict):
             result = dict(result)
@@ -259,11 +300,26 @@ class InspectorGeneral:
             if not (yes or no):
                 session.answer = {}
             if (result.get("status") == "OK" and entity and not (yes or no)
-                    and re.match(r"^(?:co|čo|kto|ako|preco|prečo|kde|ake|aké|aku|akú|what|who|how|why|where|tell|povedz)\b", text, re.I)
+                    and re.match(r"^(?:co|kto|ako|preco|kde|ake|aku|what|who|how|why|where|tell|povedz)\b", norm)
                     and not any(getattr(self.runtime, n, None) for n in self.STATE[:5])
                     and not self.runtime._awaiting_envoy_confirmation):
-                session.answer = {"input": text, "entity": entity,
-                                  "message": result.get("message", result.get("response", ""))}
+                if entity in graph.entities:
+                    session.answer = {"input": text, "entity": entity,
+                                      "message": result.get("message", result.get("response", ""))}
+        return result
+
+    def _grounded(self, question, text, language, session, *, contextual=False):
+        from .question_answering import answer_question
+
+        graph = self.runtime.kg_en if language == "EN" else self.runtime.kg_sk
+        context_entity = session.answer.get("entity") if contextual else None
+        result = answer_question(graph, question, language, context_entity=context_entity)
+        result["response"] = result["message"]
+        result["inspektor"] = {"intent": "CONTEXT_FOLLOWUP" if contextual else "GROUNDED_QUESTION",
+                               "language": language}
+        session.answer = ({"input": text, "entity": result["entity"], "message": result["message"],
+                           "question": result["question"], "evidence": result["evidence"]}
+                          if result.get("entity") else {})
         return result
 
     def _follow(self, intent, language, session):
@@ -274,12 +330,11 @@ class InspectorGeneral:
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
         attrs = graph.entities.get(entity, {}).get("attributes", {})
         keys = {"simplify": ("simple_explanation",), "example": ("examples", "example", "priklad"),
-                "why": ("formation",), "more": ("zhrnutie", "definition", "text")}[intent]
+                "more": ("zhrnutie", "definition", "text")}[intent]
         value = next((attrs[k] for k in keys if isinstance(attrs.get(k), (str, list)) and attrs[k]), None)
         if isinstance(value, list):
             value = "; ".join(x for x in value if isinstance(x, str))
         if not value:
-            value = (("I have no separate stored explanation for this follow-up. Previous answer:\n" if en else
-                      "Pre túto nadväzujúcu otázku nemám samostatný uložený podklad. Predchádzajúca odpoveď:\n") +
-                     session.answer.get("message", ""))
+            value = ("I have no separate stored evidence for this follow-up." if en else
+                     "Pre túto nadväzujúcu otázku nemám samostatný uložený podklad.")
         return self.reply(str(value), language, "CONTEXT_FOLLOWUP", entity=entity)
