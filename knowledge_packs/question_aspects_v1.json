@@ -1,0 +1,31 @@
+{
+  "schema": "sirius.question-aspects.v1",
+  "languages": {
+    "SK": {
+      "sopka": {
+        "attributes": {
+          "aliases": ["sopky", "sopku", "sopkou", "sopke"],
+          "definition_brief": {"text": "Sopka je otvor v zemskej kôre, ktorým vystupuje magma a plyny, alebo sopečný útvar vybudovaný vyvrhnutým materiálom.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "products": {"text": "Zo sopky môže vytekať láva a unikať sopečné plyny. Pri výbušnej erupcii vyvrhuje aj popol a ďalšie úlomky hornín. Po ochladení a stuhnutí lávy vznikajú vyvreté horniny.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "existence_causes": {"text": "Existencia sopiek súvisí s tým, že magma z vnútra Zeme preniká cez slabé miesta zemskej kôry na povrch. Vyvrhnutý materiál sa môže hromadiť a vytvárať sopečný útvar; prívod ďalšej magmy umožňuje opakované erupcie.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "formation_causes": {"text": "Sopky vznikajú na miestach, kde magma môže vystúpiť na povrch cez slabé miesta zemskej kôry. Výstup magmy podporuje jej vztlak a tlak plynov v nej.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "formation_process": {"text": "Magma stúpa cez trhliny a pri erupcii vystupuje na povrch ako láva alebo vyvrhnutý materiál. Postupným ukladaním a tuhnutím lávy a hromadením ďalšieho sopečného materiálu rastie sopečný útvar.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "overview": {"text": "Sopka je otvor, ktorým na povrch vystupuje magma, sopečné plyny a úlomky hornín, aj útvar vybudovaný erupciami. Erupcie môžu vytvárať lávové prúdy alebo vyvrhovať popol a ďalší materiál. Opakované ukladanie sopečného materiálu postupne buduje sopečný útvar.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"}
+        }
+      }
+    },
+    "EN": {
+      "volcano": {
+        "attributes": {
+          "aliases": ["volcanoes"],
+          "definition_brief": {"text": "A volcano is an opening in Earth's crust through which magma and gases emerge, or a volcanic landform built from erupted material.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "products": {"text": "A volcano can release lava and volcanic gases. Explosive eruptions also eject ash and other rock fragments. Lava that cools and solidifies forms igneous rock.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "existence_causes": {"text": "Volcanoes exist because magma from inside Earth can reach the surface through weak areas in the crust. Erupted material can accumulate into a volcanic landform, and a continuing magma supply allows repeated eruptions.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "formation_causes": {"text": "Volcanoes form where magma can reach the surface through weak areas in Earth's crust. Buoyancy and the pressure of gas within the magma drive it upward.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "formation_process": {"text": "Magma rises through cracks and erupts at the surface as lava or fragmented material. Repeated deposition and solidification of lava, together with the accumulation of other erupted material, gradually build the volcano.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
+          "overview": {"text": "A volcano is an opening where magma, gases and rock fragments reach the surface, and a landform built by eruptions. Eruptions can produce lava flows or eject ash and other material. Repeated deposition of erupted material gradually builds volcanic terrain.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"}
+        }
+      }
+    }
+  }
+}

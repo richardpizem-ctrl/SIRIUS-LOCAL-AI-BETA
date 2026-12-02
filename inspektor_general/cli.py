@@ -33,7 +33,7 @@ def main():
                 result = runtime.process({'input': args.ask, 'language': language, 'channel': channel})
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return
-        print('INŠPEKTOR GENERÁL | /sk /en /chat /terminal /exit')
+        print('INŠPEKTOR GENERÁL | /sk /en /chat /terminal /new /exit')
         while True:
             try:
                 text = input(f'{language}/{channel}> ').strip()
@@ -41,6 +41,9 @@ def main():
                 break
             if text == '/exit':
                 break
+            if text == '/new':
+                runtime.inspektor_general.reset_session('local')
+                continue
             if text in ('/sk', '/en'):
                 language = text[1:].upper()
                 continue

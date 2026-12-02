@@ -12,7 +12,7 @@ from inspektor_general.question_answering import parse_question, answer_question
 def graph(english=False, wrapped=True):
     root, plural = ('volcano', 'volcanoes') if english else ('sopka', 'sopky')
     attrs = {'definition': 'DEFINITION_ONLY', 'formation_causes': 'CAUSE_FIXTURE',
-             'formation': 'PROCESS_FIXTURE', 'source_url': 'https://example.org/fixture'}
+             'formation_process': 'PROCESS_FIXTURE', 'source_url': 'https://example.org/fixture'}
     entities = {root: {'attributes': attrs} if wrapped else attrs,
                 plural: {'attributes': {'type': 'alias'}}}
     return SimpleNamespace(entities=entities, relations=[{'source': plural, 'relation': 'alias', 'target': root}])
@@ -24,6 +24,9 @@ class GroundedQuestionsTests(unittest.TestCase):
             self.legacy_calls.append(data)
             return {'status': 'OK', 'entity': 'volcano' if data['language'] == 'EN' else 'sopka',
                     'message': 'DEFINITION_ONLY'}
+        supplement = patch("inspektor_general.question_answering.knowledge_view", side_effect=lambda g, language: g.entities)
+        supplement.start()
+        self.addCleanup(supplement.stop)
         self.legacy_calls = []
         self.runtime = SimpleNamespace(kg_sk=graph(), kg_en=graph(True), _process_legacy=legacy)
         self.inspector = InspectorGeneral(self.runtime)
@@ -141,7 +144,7 @@ with patch.object(socket.socket, 'connect', side_effect=AssertionError('No netwo
     runtime.kg_sk = KnowledgeGraph()
     runtime.kg_en = KnowledgeGraph()
     for graph, name, alias in [(runtime.kg_sk, 'sopka', 'sopky'), (runtime.kg_en, 'volcano', 'volcanoes')]:
-        graph.add_entity(name, {'zhrnutie': 'DEFINITION_ONLY_TEST_FIXTURE', 'formation_causes': 'CAUSE_FIXTURE', 'formation': 'PROCESS_FIXTURE', 'source_url': 'fixture'})
+        graph.add_entity(name, {'definition_brief': 'DEFINITION_ONLY_TEST_FIXTURE', 'formation_causes': 'CAUSE_FIXTURE', 'formation_process': 'PROCESS_FIXTURE', 'source_url': 'fixture'})
         graph.add_entity(alias, {'type': 'alias'})
         graph.add_relation(alias, 'alias', name)
     runtime.kg = runtime.kg_sk
@@ -158,8 +161,8 @@ with patch.object(socket.socket, 'connect', side_effect=AssertionError('No netwo
 print(json.dumps({'baseline': baseline, 'answers': results}, ensure_ascii=False))
 """
             result = subprocess.run([sys.executable, '-B', '-c', script], cwd=app,
-                                    env=dict(os.environ, SIRIUS_DATA_DIR=str(app / 'private-data')),
-                                    capture_output=True, text=True, timeout=60)
+                                    env=dict(os.environ, PYTHONUTF8='1', SIRIUS_DATA_DIR=str(app / 'private-data')),
+                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr[-4000:])
             output = json.loads(result.stdout)
             self.assertEqual(len(output['answers']), 8)

@@ -25,4 +25,4 @@ jobs:
       - run: python -B -m unittest discover -s tests -p test_source_preview.py -v
       - run: python -B -m unittest discover -s tests -p test_bridge_consent.py -v
       - run: python -B -m unittest discover -s tests -p test_grounded_questions.py -v
-
+      - run: python -B -m unittest discover -s tests -p test_question_aspects.py -v

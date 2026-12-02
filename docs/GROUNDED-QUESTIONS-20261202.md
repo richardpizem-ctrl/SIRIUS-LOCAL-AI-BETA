@@ -1,56 +1,23 @@
-# Grounded follow-up questions — test implementation, 2026-12-02
+# Distinct grounded questions — deployed BETA patch, 2 December 2026
 
-## Trigger and behavior
+The desktop BETA now distinguishes a brief definition, products, reasons for existence, causes of formation, the formation process, and a general overview. The same routing and evidence contracts apply to Slovak and English. Follow-up questions preserve the topic within a session, channel and language; `/new` clears it and pending confirmations.
 
-Richard reported `Prečo vznikajú sopky?` returning `Sopky alias: sopka.`
-The screenshot is evidence of incorrect output, not proof of its exact code path.
-On main 6ae80c3, InputParser5 classifies this question as `kg.relations`
-with relation `vznikaju`; English `Why do volcanoes form?` similarly becomes
-relation `do`. In the synthetic real-runtime baseline this led to an ENVOY
-proposal, rather than a causal answer. The screenshot's exact alias output
-has **not** been reproduced from the GitHub snapshot.
+## Source changes
 
-The Inspector now preserves the question kind and formation aspect before
-legacy dispatch, resolves all alias branches using TECHNIC, and selects
-only separately labelled causal/process evidence. Definitions still use
-existing dispatch. Unrecognised WHY predicates request clarification.
-`A prečo?` / `why` use the topic and aspect from the same session, channel
-and language. Missing follow-up evidence no longer appends the previous
-answer. No web request, knowledge insertion or graph mutation is introduced.
+- `inspektor_general/controller.py`: route explicit and contextual questions before general lookup; invalidate stale approval state when the question changes.
+- `inspektor_general/question_answering.py`: select evidence for the requested aspect, resolve aliases, retain source references and admit missing knowledge without repeating a definition.
+- `inspektor_general/cli.py`: expose `/new` in the console.
+- `knowledge_packs/question_aspects_v1.json`: separately sourced SK/EN volcano facts. The supplement is read in memory; existing graph attributes remain authoritative and saved graphs are not overwritten.
 
-## Data contract and limits
+The final process hotfix gives `formation_process` priority over legacy `formation`. A specific HOW answer therefore does not append the old broad formation report or an unknown-source marker.
 
-- Formation causes: attributes `formation_causes`, `priciny_vzniku` (also
-  accented spelling); outgoing relations `vzniká v dôsledku`,
-  `vzniká pretože`, `is formed because of`.
-- Formation process: attributes `formation`, `formation_process`, `vznik`,
-  `proces_vzniku`; relations `vzniká procesom`, `forms through`,
-  `formation process`.
-- Generic topic cause: `cause`, `causes`, `reason`, `pricina`, `priciny`;
-  relations `má príčinu`, `is caused by`, `caused by`.
-- Keep source metadata on the entity/edge. Unknown provenance is displayed
-  explicitly, never invented. This is stored evidence, not truth validation.
-- Only supported phrasings are implemented. This is not general language
-  understanding or free-text causal extraction. Arbitrary inflections need
-  graph aliases; no volcano-specific knowledge or suffix guessing was added.
-- The cause of an eruption and the cause of formation are different questions;
-  unsupported predicates cannot silently reuse formation data.
-- No production knowledge about volcanoes was added. A graph with only a
-  definition/process must report a missing cause. New facts still require
-  the existing approved learning/import workflow.
+The four production files are byte-for-byte copies of the final files deployed to Richard's live desktop BETA. Public graph snapshots remain unchanged. This supplement is not automatically included in BETA–GAMA knowledge exchange.
 
-## Repair register
+## Verification
 
-| File | Problem | Change | Verified / remaining |
-| --- | --- | --- | --- |
-| inspektor_general/controller.py | WHY fell through to legacy; follow-ups could replay prior text | Route supported questions with aspect; remove prior-text fallback | Synthetic inspector and real RuntimeCore exercised; desktop EXE pending |
-| inspektor_general/question_answering.py | Names and evidence need intent-aware selection | Read-only alias resolution and explicit cause/process contracts | SK/EN, ambiguous/cyclic aliases, multiword topics, missing evidence, sources, isolation and no network/mutation tested |
-| MANIFEST-SHA256.json | New source module must reach disposable source/packaging copies | Add module and update controller hash | Manifest and fresh-source start/restart pass |
-| tests/test_grounded_questions.py | No regression for this question sequence | Ten tests including disposable real runtime | Pass locally; Windows CI pending |
-| .github/workflows/source-preview.yml | New regression must run on Windows | Add grounded question tests to existing 3.10/3.12 matrix | Configured; CI pending |
+- Eleven acceptance methods cover five distinct questions in both languages, contextual follow-ups, general overview, accent-free and plural forms, missing evidence, language isolation, another synthetic entity, pending-approval cancellation, the actual panel formatter, real CLI sessions and the legacy-report regression.
+- Ten routing regressions use synthetic graphs. Their unit fixtures isolate the supplement; their Runtime subprocess uses explicit fixture attributes.
+- Fresh-source start/restart, bridge-consent and knowledge-exchange regression suites remain part of validation. Tests execute operational code only in disposable copies.
+- Richard manually verified all five Slovak aspects. After the process hotfix, the desktop showed a short sourced SK HOW answer; the EN desktop showed the English definition and HOW answer without the broad report. EN products/existence/formation-cause and general overview have automated coverage, not a separately documented manual desktop check.
 
-Validation: `python -m unittest discover -s tests -v`: **65 tests passed**
-on the Linux test checkout, including ten new question tests, source startup
-and restart, consent and exchange regressions. Network is blocked during
-the new question tests. Fixture text is synthetic and is not production KG.
-No change has been deployed to Richard's Windows desktop BETA or GAMA.
+This verifies the supported question patterns and stored evidence, not general language understanding or the quality of every graph fact. Older unrelated TECHNIC and Professor suite limitations are not addressed by this patch.
