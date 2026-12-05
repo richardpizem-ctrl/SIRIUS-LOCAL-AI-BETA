@@ -95,6 +95,25 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
     return lines, trace
 
 
+def describe_response(result, language):
+    """Describe the exact delivered answer, without querying the graph again."""
+    en = language == "EN"
+    if trace := result.get("audit_trace"):
+        details = explain_trace(trace, language)
+        if trace["verdict"] == "audited":
+            unknown = {"", "unknown", "unknown source", "neznámy"}
+            if any(not any(value.strip().casefold() not in unknown
+                           for value in item["provenance"].values()) for item in trace["evidence"]):
+                details += ("\nSome supporting information is stored in the graph without a recorded source." if en else
+                            "\nČasť podkladov mám uloženú v grafe, ale nemám pri nich uvedený zdroj.")
+        return details
+    if result.get("response_source") == "wikipedia_envoy":
+        return ("Source: Wikipedia, retrieved by Envoy." if en else
+                "Zdroj: Wikipédia, načítaná cez Envoy.")
+    return ("Source details are not available for this response." if en else
+            "Pri tejto odpovedi nemám uvedený zdroj.")
+
+
 def explain_trace(trace, language):
     en = language == "EN"
     if trace["verdict"] != "audited":
