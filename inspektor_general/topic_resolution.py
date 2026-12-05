@@ -1,0 +1,123 @@
+"""Conservative identity checks for the audited question path.
+
+Graph alias edges are proposals, not identity proof. Supported forms may
+come from spelling, an unambiguous qualifier, or the bundled language pack.
+"""
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+import unicodedata
+
+from .explanation_contract import TopicResolution, key
+
+QUALIFIER = re.compile(r"(.+?) \(([^()]+)\)$")
+
+
+def exact(text):
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def surface(text, language):
+    clean = exact(text)
+    return re.sub(r"^(?:a|an|the)\s+", "", clean) if language == "EN" else clean
+
+
+def spelling_equivalent(requested, target):
+    # Accent omission can be an input convenience. Replacing already supplied
+    # accents (šálka -> Salka) is not evidence that the referent is the same.
+    return exact(requested) == exact(target) or (key(requested) == key(target)
+                                                 and exact(requested) == key(requested))
+
+
+def original_term(text, parsed):
+    if not text or not parsed.strip():
+        return parsed
+    from .question_answering import normalize, _QUOTES
+    words = list(re.finditer(r"\S+", text))
+    count = len(parsed.split())
+    matches = []
+    for i in range(len(words) - count + 1):
+        segment = text[words[i].start():words[i + count - 1].end()].strip()
+        segment = segment.strip(_QUOTES + "?! .")
+        if normalize(segment) == normalize(parsed.strip(_QUOTES)):
+            matches.append(segment)
+    return matches[-1] if matches else parsed
+
+
+@lru_cache(maxsize=1)
+def _bundled_aliases():
+    path = Path(__file__).resolve().parents[1] / "knowledge_packs" / "question_aspects_v1.json"
+    try:
+        pack = json.loads(path.read_text(encoding="utf-8"))
+        if pack.get("schema") != "sirius.question-aspects.v1":
+            return frozenset()
+        return frozenset(
+            (language, key(alias), key(entity))
+            for language, entities in pack["languages"].items()
+            for entity, item in entities.items()
+            for alias in item["attributes"].get("aliases", ())
+        )
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return frozenset()
+
+
+def has_alias_edge(topic, edges, language):
+    from runtime5.TECHNIC import ALIASES
+    identity = key(surface(topic, language))
+    return any(key(edge["relation"]) in ALIASES and key(edge["source"]) == identity for edge in edges)
+
+
+def nearby_graph_alias(topic, edges, language):
+    # A typo correction must not disguise the first hop of a graph alias.
+    from runtime5.TECHNIC import ALIASES
+    from .question_answering import _one_edit
+    identity = key(surface(topic, language))
+    return any(key(edge["relation"]) in ALIASES
+               and _one_edit(identity, key(edge["source"])) for edge in edges)
+
+
+def build_resolution(requested, entity, language, *, graph_alias=False, route="name"):
+    asked = surface(requested, language)
+    if route == "context" or (route == "name" and not graph_alias and exact(requested) == exact(entity)):
+        mode = "direct"
+    elif graph_alias or (route == "name" and not spelling_equivalent(asked, entity)):
+        mode = "alias"
+    else:
+        mode = "normalized"
+    return TopicResolution(requested, entity, mode, route)
+
+
+def check_topic(request):
+    """Independently verify the identity binding before allowing fact auditing."""
+    info = request.resolution
+    if info is None:  # Existing internal callers with already canonical entities.
+        return None
+    if (not isinstance(info, TopicResolution) or info.resolved_entity != request.entity
+            or not all(isinstance(value, str) and value.strip() for value in (
+                info.requested_term, info.resolved_entity, info.resolution_type, info.route))):
+        return "alias_topic_mismatch"
+    asked = surface(info.requested_term, request.language)
+    target = exact(info.resolved_entity)
+    if info.resolution_type == "direct":
+        allowed = exact(info.requested_term) == target
+    elif info.resolution_type == "normalized":
+        allowed = spelling_equivalent(asked, target)
+        if not allowed and info.route == "typo":
+            from .question_answering import _one_edit
+            allowed = _one_edit(key(asked), key(target))
+        if not allowed and info.route == "inflection" and request.language == "SK":
+            from .question_types import inflected_topic
+            allowed = bool(inflected_topic(key(asked), (target,), key))
+        if not allowed and info.route == "reference":
+            from runtime5.chemistry_reference import reference_lookup
+            allowed = tuple(reference_lookup(asked, request.language == "EN")) == (info.resolved_entity,)
+    elif info.resolution_type == "alias":
+        qualifier = QUALIFIER.fullmatch(target)
+        allowed = (spelling_equivalent(asked, target)
+                   or (qualifier is not None and spelling_equivalent(asked, qualifier[1]))
+                   or (qualifier is not None and spelling_equivalent(asked, f"{qualifier[1]} {qualifier[2]}"))
+                   or (request.language, key(asked), key(target)) in _bundled_aliases())
+    else:
+        allowed = False
+    return None if allowed else "alias_topic_mismatch"

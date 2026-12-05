@@ -13,6 +13,7 @@ RULE_NAMES = {
 }
 
 REASON_NAMES = {
+    "alias_topic_mismatch": ("presmerovanie na iný pojem nie je podložené", "the redirection to a different topic is not supported"),
     "missing_evidence": ("chýba podklad", "missing evidence"),
     "denied_by_anti_graph": ("zamietnuté v Anti-Grafe", "denied in Anti-Graph"),
     "contradictory_evidence": ("výslovný rozpor v podkladoch", "explicitly contradictory evidence"),
@@ -22,6 +23,8 @@ REASON_NAMES = {
 
 def run(request, evidence, *, attribute_keys=(), relation_keys=(), anti_graph_path=None):
     """Return only audited claims. A failure is never routed to ENVOY."""
+    if reason := auditor.check_topic(request):
+        return _result(request, (), (), "rejected", 0, (reason,))
     if len(evidence) > LIMIT:
         return _result(request, (), (), "rejected", 0, ("evidence_limit",))
     if anti_graph_path is None:
@@ -85,6 +88,10 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         "evidence": evidence, "rules_applied": list(dict.fromkeys(c.rule for c in claims)),
         "gaps": list(reasons),
     }
+    if request.resolution is not None:
+        trace.update(requested_term=request.resolution.requested_term,
+                     resolved_entity=request.resolution.resolved_entity,
+                     resolution_type=request.resolution.resolution_type)
     return lines, trace
 
 

@@ -50,6 +50,82 @@ class SharedRouting(unittest.TestCase):
         self.assertIn(expected, [c["value"] for c in result["audit_trace"]["claims"]])
         self.assertTrue(result["evidence"])
 
+
+    def test_suspicious_aliases_stop_before_analyst_and_legacy(self):
+        for language, asked, destination in (
+            ("SK", "kvetináč", "kvetnica (poprad)"),
+            ("SK", "šálka", "salka"),
+            ("SK", "sánky", "sánka"),
+            ("EN", "garden pot", "garden district"),
+            ("EN", "pump", "plump"),
+        ):
+            with self.subTest(language=language, asked=asked):
+                row = {"source": asked, "relation": "alias", "target": destination,
+                       "origin": "Envoy", "verification_status": "overený_referenčný"}
+                graph = SimpleNamespace(entities={asked: {"type": "alias"},
+                                                    destination: {"definition": "WRONG_TOPIC"}},
+                                        relations=[row])
+                app = self.app(sk=graph) if language == "SK" else self.app(en=graph)
+                prefix = "Čo je " if language == "SK" else "What is "
+                before = deepcopy(graph.__dict__)
+                with patch("inspektor_general.analyst.propose", side_effect=AssertionError("analyst called")):
+                    result = self.ask(app, f"{prefix}{asked}?", language)
+                self.assertEqual("NEEDS_CLARIFICATION", result["status"])
+                self.assertEqual([], result["evidence"])
+                self.assertNotIn("WRONG_TOPIC", result["message"])
+                self.assertEqual("rejected", result["audit_trace"]["verdict"])
+                self.assertEqual(["alias_topic_mismatch"], result["audit_trace"]["gaps"])
+                self.assertEqual(asked, result["audit_trace"]["requested_term"])
+                self.assertEqual(destination, result["audit_trace"]["resolved_entity"])
+                self.assertEqual("alias", result["audit_trace"]["resolution_type"])
+                self.assertEqual(before, graph.__dict__)
+        self.assertEqual([], self.legacy)
+
+    def test_alias_cycles_and_missing_alias_nodes_stay_grounded(self):
+        for name, edges, entities in (
+            ("nádoba", [{"source":"nádoba", "relation":"alias", "target":"nádoba"}],
+             {"nádoba": {"type":"alias"}}),
+            ("kvetináč", [{"source":"kvetináč", "relation":"alias", "target":"kvetnica (poprad)"}],
+             {"kvetnica (poprad)": {"definition":"WRONG_TOPIC"}}),
+        ):
+            with self.subTest(name=name):
+                result = self.ask(self.app(sk=SimpleNamespace(entities=entities, relations=edges)),
+                                  f"Čo je {name}?")
+                self.assertEqual("NEEDS_CLARIFICATION", result["status"])
+                self.assertNotIn("WRONG_TOPIC", result["message"])
+        self.assertEqual([], self.legacy)
+
+    def test_bundled_forms_qualifiers_and_diacritics_still_work(self):
+        sk = SimpleNamespace(entities={"vapnik":{"type":"alias"},
+                                       "vápnik":{"definition":"CALCIUM"},
+                                       "sopky":{"type":"alias"},
+                                       "sopka":{"definition_brief":"VOLCANO"},
+                                       "plod":{"type":"alias"},
+                                       "plod (rastlina)":{"definition":"FRUIT"}}, relations=[
+            {"source": a, "target": b, "relation": "alias"}
+            for a,b in (("vapnik","vápnik"), ("sopky","sopka"), ("plod","plod (rastlina)"))
+        ])
+        for asked, target, expected in (("vapnik","vápnik","CALCIUM"),
+                                        ("sopky","sopka","VOLCANO"),
+                                        ("plod","plod (rastlina)","FRUIT")):
+            with self.subTest(asked=asked):
+                result = self.ask(self.app(sk), f"Čo je {asked}?")
+                self.assert_answer(result, target, "definition", expected)
+                self.assertEqual("alias", result["audit_trace"]["resolution_type"])
+
+    def test_auditor_rejects_mismatched_binding_even_with_matching_facts(self):
+        from inspektor_general.auditor import inspect
+        from inspektor_general.explanation_contract import ATTRIBUTE, Claim, Draft, Evidence, Request, TopicResolution
+        for mode in ("alias", "normalized", "direct"):
+            binding = TopicResolution("kvetináč", "kvetnica (poprad)", mode, "name")
+            req = Request("SK", "kvetnica (poprad)", ("what", "definition"), binding)
+            row = Evidence("E1", "SK", req.entity, "attribute", "definition", "WRONG_TOPIC", ())
+            claim = Claim(ATTRIBUTE, req.entity, "definition", "WRONG_TOPIC", ("E1",))
+            verdict = inspect(req, (row,), Draft(req, (claim,)), frozenset(),
+                              attribute_keys={"definition"})
+            self.assertEqual(("alias_topic_mismatch",), verdict.reasons)
+            self.assertEqual("rejected", verdict.status)
+
     def test_existing_graph_corpus(self):
         graphs = {"SK": public_graph("autosave_kg.json"), "EN": public_graph("autosave_kg_en.json")}
         app = self.app(graphs["SK"], graphs["EN"])

@@ -5,6 +5,7 @@ from .explanation_contract import (
 )
 
 from .question_types import PRODUCTS_FROM, MILK_TYPE, milk_value
+from .topic_resolution import check_topic
 
 ANTI_GRAPH_LIMIT = 128 * 1024
 
@@ -45,6 +46,8 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
     if (not isinstance(draft, Draft) or draft.request != request or not isinstance(draft.claims, tuple)
             or len(draft.claims) > LIMIT or request.language not in ("SK", "EN")):
         return Verdict("rejected", reasons=("invalid_contract",))
+    if reason := check_topic(request):
+        return Verdict("rejected", reasons=(reason,))
     indexed = {item.id: item for item in evidence}
     if len(evidence) != len(indexed) or len(evidence) > LIMIT:
         return Verdict("rejected", reasons=("invalid_evidence_snapshot",))

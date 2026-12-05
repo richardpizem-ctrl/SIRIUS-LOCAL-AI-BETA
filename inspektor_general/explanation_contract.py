@@ -53,10 +53,19 @@ class Claim:
 
 
 @dataclass(frozen=True)
+class TopicResolution:
+    requested_term: str
+    resolved_entity: str
+    resolution_type: str
+    route: str
+
+
+@dataclass(frozen=True)
 class Request:
     language: str
     entity: str
     aspect: tuple
+    resolution: TopicResolution | None = None
 
 
 @dataclass(frozen=True)
