@@ -3,11 +3,15 @@ from .explanation_contract import (
     ATTRIBUTE, RELATION, TAXONOMY, CLASSIFICATION, LIMIT, Claim, Draft, key, taxonomy_relation,
 )
 
+from .question_types import PRODUCTS_FROM
 
 def propose(request, evidence, *, excluded=(), direct_only=False):
     blocked = set(excluded)
     positive = tuple(item for item in evidence if not item.negative)
-    direct = [item for item in positive if key(item.subject) == key(request.entity)]
+    if request.aspect == PRODUCTS_FROM:
+        direct = [item for item in positive if item.kind == "relation" and key(item.value) == key(request.entity)]
+    else:
+        direct = [item for item in positive if key(item.subject) == key(request.entity)]
     claims = []
 
     def add(claim):

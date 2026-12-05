@@ -1,0 +1,196 @@
+"""Corpus and regressions at the Inspector boundary, without ENVOY or graph writes."""
+from copy import deepcopy
+import csv
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from inspektor_general import InspectorGeneral
+
+ROOT = Path(__file__).resolve().parents[1]
+SK_DEFINITIONS = """koala|puma|internet|gramatika|architektura|fyzika|matematika|chemia|biologia|zralok|korytnacka|korytnacka mociarna|korytnacka slonia|slon|zemepis|zviera|chobot|tiger|elektrika|ekologia|vlna|kava|telefon|linka|skrypt|mobilny telefon|pevna linka|ovcia vlna|telemetria|televizor|teologia|ontologia|plaz|oftalmológia|foniatria|fyziatria|astronómia|počítač|modlitebna|modlitba|kostol|definícia""".split("|")
+EN_DEFINITIONS = """kangaroo|macropus|wombat|quokka|axolotl|narwhal|europa|pulsar|nebula|tasmanian devil|carbon nanotube|mixer|serval|mirage|electricity|gravitational field|electromagnetic field""".split("|")
+
+
+def public_graph(name):
+    graph = json.loads((ROOT / name).read_bytes())
+    return SimpleNamespace(entities=graph["entities"], relations=graph["relations"])
+
+
+class SharedRouting(unittest.TestCase):
+    def setUp(self):
+        d = TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.data = Path(d.name)
+        self.legacy = []
+        p = patch('sirius_paths.DATA_ROOT', self.data)
+        p.start()
+        self.addCleanup(p.stop)
+        net = patch('socket.socket.connect', side_effect=AssertionError('External network forbidden'))
+        net.start()
+        self.addCleanup(net.stop)
+
+    def app(self, sk=None, en=None):
+        def legacy(payload):
+            self.legacy.append(payload["input"])
+            return {"status": "NOT_FOUND", "message": "LEGACY"}
+        empty = lambda: SimpleNamespace(entities={}, relations=[])
+        return InspectorGeneral(SimpleNamespace(kg_sk=sk or empty(), kg_en=en or empty(), _process_legacy=legacy))
+
+    def ask(self, app, query, language="SK", session="test"):
+        return app.process({"input": query, "language": language, "session_id": session})
+
+    def assert_answer(self, result, topic, aspect, expected):
+        self.assertEqual(result.get("entity"), topic, result)
+        self.assertEqual(result.get("audit_trace", {}).get("aspect"), ["what", aspect], result)
+        self.assertEqual(result["audit_trace"]["verdict"], "audited", result)
+        self.assertIn(expected, [c["value"] for c in result["audit_trace"]["claims"]])
+        self.assertTrue(result["evidence"])
+
+    def test_existing_graph_corpus(self):
+        graphs = {"SK": public_graph("autosave_kg.json"), "EN": public_graph("autosave_kg_en.json")}
+        app = self.app(graphs["SK"], graphs["EN"])
+        with (ROOT / "knowledge_packs/chemistry/iupac_sk.csv").open(encoding="utf-8-sig", newline="") as src:
+            elements = list(csv.DictReader(src))
+        checked = set()
+        counts = {}
+        for lang, defs, element_field in (("SK", SK_DEFINITIONS, "nazov"), ("EN", EN_DEFINITIONS, "name_en")):
+            g = graphs[lang]
+            before = deepcopy(g.__dict__)
+            for row in elements:
+                entity = row[element_field]
+                if entity not in g.entities:
+                    continue
+                queries = (f"PROTONOVE CISLO {entity}", f"Aké je protónové číslo {entity}?", f"Značka {entity}") if lang == "SK" else (
+                    f"Atomic number {entity}", f"How many protons does {entity} have?", f"Symbol for {entity}")
+                for q, aspect, column in zip(queries, ["atomic_number","atomic_number","symbol"], ["protonove_cislo","protonove_cislo","znacka"]):
+                    with self.subTest(lang=lang, entity=entity, q=q):
+                        self.assert_answer(self.ask(app, q, lang), entity, aspect, row[column])
+                checked.add((lang,entity))
+            for entity in defs:
+                canonical = {"europa": "europa (moon)"}.get(entity, entity)
+                attrs = g.entities[canonical]
+                expected = next(attrs[key] for key in ("definition_brief", "definition", "zhrnutie", "text") if attrs.get(key))
+                ambiguous = {"chemia": "chémia", "biologia": "biológia"}.get(entity)
+                for q in ([f"Čo je {entity}?", f"CO JE {entity.upper()}?"] if lang == "SK" else [f"What is {entity}?", f"WHAT IS {entity.upper()}?"]):
+                    with self.subTest(lang=lang, entity=entity, q=q):
+                        result = self.ask(app, q, lang)
+                        if ambiguous:
+                            self.assertEqual("AMBIGUOUS", result["status"])
+                            self.assertIn(ambiguous, result["message"])
+                            self.assertEqual([], result["evidence"])
+                        else:
+                            self.assert_answer(result, canonical, "definition", expected.strip())
+                material = f"Z čoho je {entity}?" if lang == "SK" else f"What is {entity} made of?"
+                with self.subTest(lang=lang, entity=entity, q=material):
+                    result = self.ask(app, material, lang)
+                    if ambiguous:
+                        self.assertEqual("AMBIGUOUS", result["status"])
+                    else:
+                        self.assertEqual(canonical, result.get("entity"))
+                        self.assertEqual(["what", "material"], result["audit_trace"]["aspect"])
+                        self.assertEqual("gap", result["audit_trace"]["verdict"])
+                checked.add((lang, canonical))
+            # Hold already-known entities to the same rule when the requested fact is not recorded.
+            missing = (["syr", "drevo", "pôda", "slnko", "mesiac", "most"] if lang == "SK"
+                       else ["lever", "inclined plane", "wheel and axle", "mechanical advantage", "building", "power"])
+            for entity in missing:
+                if entity not in g.entities:
+                    continue
+                query = f"Z čoho je {entity}?" if lang == "SK" else f"What is {entity} made of?"
+                with self.subTest(lang=lang, entity=entity, q=query):
+                    result = self.ask(app,query,lang)
+                    self.assertEqual(entity, result.get("entity"))
+                    self.assertEqual("gap", result["audit_trace"]["verdict"])
+                checked.add((lang,entity))
+            self.assertEqual(before, g.__dict__)
+            counts[lang] = sum(l == lang for l,_ in checked)
+        self.assertGreaterEqual(len(checked),100)
+        self.assertEqual(self.legacy,[])
+        print(f"CORPUS_DISTINCT={len(checked)} SK={counts['SK']} EN={counts['EN']}")
+
+    def test_material_direction_and_slovak_inflection(self):
+        g = SimpleNamespace(entities={"drevo":{"definition":"Materiál."},"stolička":{"definition":"Nábytok."},
+                                      "lepidlo":{}},
+                            relations=[{"source":"stolička","relation":"vyraba_sa_z","target":"drevo"},
+                                       {"source":"drevo","relation":"vyraba_sa_z","target":"lepidlo"}])
+        app = self.app(sk=g)
+        result = self.ask(app,"Čo sa vyrába z dreva?")
+        self.assert_answer(result,"drevo","products_from","drevo")
+        self.assertEqual(["stolička"], [c["subject"] for c in result["audit_trace"]["claims"]])
+        self.assert_answer(self.ask(app,"Z čoho je vyrobená stolička?"),"stolička","material","drevo")
+        self.assertEqual([],self.legacy)
+
+    def test_followup_with_and_without_context(self):
+        g = SimpleNamespace(entities={"drevo":{"definition":"Materiál."},"stolička":{}},
+                            relations=[{"source":"stolička","relation":"vyraba_sa_z","target":"drevo"}])
+        app = self.app(sk=g)
+        self.ask(app,"Čo je drevo?")
+        follow = self.ask(app,"Čo sa z nich vyrába?")
+        self.assert_answer(follow,"drevo","products_from","drevo")
+        self.assertEqual("CONTEXT_FOLLOWUP",follow["inspektor"]["intent"])
+        self.assertEqual("NEEDS_CLARIFICATION",self.ask(app,"Čo sa z nich vyrába?",session="new")["status"])
+        self.assertEqual([],self.legacy)
+
+    def test_precise_milk_type_requires_more_than_category_or_ingredient(self):
+        g = SimpleNamespace(entities={"syr":{"definition":"Mliečny výrobok."}}, relations=[
+            {"source":"syr","relation":"vyraba_sa_z","target":"mlieko"},
+            {"source":"syr","relation":"vyraba_sa_z","target":"soľ"},
+        ])
+        app = self.app(sk=g)
+        query = "Z AKÉHO MLIEKA SA VYRÁBA SYR?"
+        result = self.ask(app,query)
+        self.assertEqual("gap",result["audit_trace"]["verdict"])
+        self.assertNotIn("Mliečny výrobok",result["message"])
+        g.relations.append({"source":"syr","relation":"vyraba_sa_z","target":"kravské mlieko"})
+        self.assert_answer(self.ask(app,query),"syr","milk_type","kravské mlieko")
+        self.assertEqual([],self.legacy)
+
+    def test_plural_definition_then_missing_material_is_not_definition(self):
+        g = SimpleNamespace(entities={"husle":{"definition":"Sláčikový nástroj."}}, relations=[])
+        app = self.app(sk=g)
+        self.assert_answer(self.ask(app,"ČO SÚ HUSLE?"),"husle","definition","Sláčikový nástroj.")
+        result = self.ask(app,"Z čoho sú vyrobené husle?")
+        self.assertEqual("gap",result["audit_trace"]["verdict"])
+        self.assertNotIn("Sláčikový nástroj",result["response"])
+        self.assertEqual([],self.legacy)
+
+    def test_plural_unknown_definition_uses_existing_approval_route(self):
+        self.ask(self.app(),"Čo sú neexistujúce husle?")
+        self.assertEqual(["Čo sú neexistujúce husle?"],self.legacy)
+
+    def test_real_oxygen_declension_use_and_definition(self):
+        app = self.app(sk=public_graph("autosave_kg.json"))
+        for q in ("Protonove cislo kyslik", "Aké je protónové číslo kyslíka?"):
+            self.assert_answer(self.ask(app,q),"kyslík","atomic_number","8")
+        self.assert_answer(self.ask(app,"Na čo sa používa kyslík?"),"kyslík","use","na dýchanie")
+        result = self.ask(app,"Čo je kyslík?")
+        self.assertIn("Kyslík je chemický prvok.",result["response"])
+        self.assertEqual([],self.legacy)
+
+    def test_english_material_use_composition_and_relation_direction(self):
+        g = SimpleNamespace(entities={"violin":{"definition":"A musical instrument.","composition":"body and strings",
+                                               "purpose":"making music"},"wood":{"definition":"A material."}},
+                            relations=[{"source":"violin","relation":"made of","target":"wood"}])
+        app = self.app(en=g)
+        for q, name, aspect, value in [
+            ("What is a violin made of?", "violin", "material", "wood"),
+            ("What does a violin consist of?", "violin", "ingredients", "body and strings"),
+            ("What is the violin used for?", "violin", "use", "making music"),
+            ("What can be made from wood?", "wood", "products_from", "wood"),
+        ]:
+            with self.subTest(q=q):
+                self.assert_answer(self.ask(app,q,"EN"),name,aspect,value)
+        self.assertEqual([],self.legacy)
+
+    def test_reverse_denied_relation_does_not_get_rendered(self):
+        row={"source":"violin","relation":"made of","target":"wood"}
+        g = SimpleNamespace(entities={"violin":{},"wood":{"definition":"A material."}}, relations=[row,dict(row,negated=True)])
+        app = self.app(en=g)
+        r=self.ask(app,"What is made from wood?","EN")
+        self.assertEqual("rejected",r["audit_trace"]["verdict"])
+        self.assertEqual([],r["evidence"])
+        self.assertEqual([],self.legacy)

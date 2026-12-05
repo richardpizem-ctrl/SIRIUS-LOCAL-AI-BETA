@@ -7,6 +7,7 @@ import re
 import unicodedata
 import json
 from pathlib import Path
+from . import question_types as types
 
 
 def knowledge_view(graph, language):
@@ -38,6 +39,9 @@ def parse_question(text, language):
     norm = normalize(text)
     en = language == "EN"
     norm = re.sub(r"^and " if en else r"^a ", "", norm)
+    typed = types.parse(norm, language)
+    if typed is not None:
+        return typed
     classification = (r"what category does (.+?) belong to" if en else
                       r"do akej kategorie patri (.+)")
     match = re.fullmatch(classification, norm)
@@ -50,12 +54,12 @@ def parse_question(text, language):
         return {"topic": match[1], "kind": "how", "aspect": "operation"}
     # Keep WHAT, products, existence, cause and mechanism as separate contracts.
     aspects = (
-        (r'(?:what is|who is) (.+)', 'what', 'definition'),
+        (r'(?:what is|what are|who is|who are) (.+)', 'what', 'definition'),
         (r'(?:tell me about|general overview of) (.+)', 'what', 'overview'),
         (r'what (?:do|does) (.+?) (?:produce|release)', 'what', 'products'),
         (r'why (?:do|does|did) (.+?) exist', 'why', 'existence'),
     ) if en else (
-        (r'(?:co je|kto je) (.+)', 'what', 'definition'),
+        (r'(?:co je|co su|kto je|kto su) (.+)', 'what', 'definition'),
         (r'(?:povedz mi o|vseobecny prehlad o) (.+)', 'what', 'overview'),
         (r'co sa (?:zo|z) (.+?) (?:vytvara|uvolnuje)', 'what', 'products'),
         (r'co (?:vytvara|uvolnuje) (.+)', 'what', 'products'),
@@ -233,6 +237,7 @@ ATTRIBUTES = {
     ("why", "operation"): {"operation_causes", "priciny_fungovania"},
     ("why", "general"): {"cause", "causes", "reason", "pricina", "priciny"},
 }
+ATTRIBUTES.update(types.ATTRIBUTE_KEYS)
 RELATIONS = {
     ('what', 'products'): {'vytvara', 'uvolnuje', 'produces', 'releases'},
     ('why', 'existence'): {'existuje v dosledku', 'exists because of'},
@@ -243,6 +248,7 @@ RELATIONS = {
     ("why", "general"): {"ma pricinu", "is caused by", "caused by"},
 }
 
+RELATIONS.update(types.RELATION_KEYS)
 
 def resolve_topic(topic, entities, edges, language):
     from runtime5.TECHNIC import _resolve
@@ -315,7 +321,17 @@ def answer_question(graph, question, language, *, context_entity=None):
         if matches:
             base["question"]["topic"] = context_entity
     else:
-        matches, guessed = find_question_topics(topic, entities, edges, language)
+        aspect = (question["kind"], question["aspect"])
+        if aspect in types.REFERENCE_PROPERTIES:
+            from runtime5.chemistry_reference import reference_lookup
+            matches = reference_lookup(topic, en)
+        elif aspect in types.NEW_ASPECTS:
+            matches = resolve_topic(topic, entities, edges, language)
+            if not matches and not en:
+                matches = types.inflected_topic(normalize(topic), entities, normalize)
+                matches = sorted({key for match in matches for key in resolve_topic(match, entities, edges, language)})
+        else:
+            matches, guessed = find_question_topics(topic, entities, edges, language)
     if len(matches) != 1:
         if matches:
             message = ("Ambiguous name. Please specify: " if en else "Nejednoznačný názov. Spresni: ") + ", ".join(matches) + "."
@@ -352,6 +368,13 @@ def answer_question(graph, question, language, *, context_entity=None):
             ('why', 'operation'): ('príčinu fungovania', 'why it works'),
             ('how', 'operation'): ('mechanizmus fungovania', 'how it works'),
         }
+        names.update({
+            types.INGREDIENTS: ('zloženie', 'composition'),
+            types.MATERIAL: ('materiál', 'material'),
+            types.PRODUCTS_FROM: ('výrobky z tohto materiálu', 'products made from this material'),
+            types.MILK_TYPE: ('druh použitého mlieka', 'type of milk'),
+            types.USE: ('použitie', 'use'),
+        })
         requested = names.get(aspect, ('príčiny', 'causes'))[int(en)]
         message = (f"For '{entity}' I have no separately stored evidence for: {requested}." if en else
                    f"Pre pojem „{entity}“ nemám samostatný uložený podklad pre: {requested}.")
@@ -385,6 +408,12 @@ def _collect_evidence(request, entities, edges):
                              value, tuple(sources.items()), negative))
 
     entity, aspect = request.entity, request.aspect
+    if aspect in types.REFERENCE_PROPERTIES:
+        from runtime5.chemistry_reference import element_facts
+        for fact in element_facts(entity, request.language == "EN", reference_name=entity):
+            if key(fact["relation"]) in RELATIONS[aspect]:
+                add(entity, "relation", fact["relation"], fact["target"], fact["provenance"], False)
+        return tuple(rows)
     attrs = _attributes(entities[entity])
     priorities = {
         ("what", "definition"): ("definition_brief", "definition", "zhrnutie", "text"),
@@ -412,9 +441,18 @@ def _collect_evidence(request, entities, edges):
         roots = [e for e in typed if key(e["source"]) == key(entity)]
         intermediate = {key(e["target"]) for e in roots if not voted_negative(e)}
         selected = [e for e in typed if key(e["source"]) in intermediate | {key(entity)}]
+    elif aspect == ("what", "definition") and not rows:
+        from .explanation_contract import definition_relation
+        selected = [e for e in edges if final_record(e) and e["source"] == entity
+                    and definition_relation(e["relation"], e["target"], request.language)]
+    elif aspect == types.PRODUCTS_FROM:
+        selected = [e for e in edges if final_record(e) and normalize(e["target"]) == normalize(entity)
+                    and normalize(e["relation"]).replace("_", " ") in RELATIONS[aspect]]
     else:
         selected = [e for e in edges if final_record(e) and normalize(e["source"]) == normalize(entity)
                     and normalize(e["relation"]).replace("_", " ") in RELATIONS.get(aspect, ())]
+    if aspect == types.MILK_TYPE:
+        selected = [e for e in selected if types.milk_value(e["relation"], e["target"], normalize)]
     for edge in selected:
         add(edge["source"], "relation", edge["relation"], edge["target"], _provenance(edge, entities),
             voted_negative(edge))

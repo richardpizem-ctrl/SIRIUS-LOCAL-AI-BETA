@@ -1,8 +1,10 @@
 """Check claims against the original evidence snapshot, not an analyst's text."""
 from dataclasses import dataclass
 from .explanation_contract import (
-    ATTRIBUTE, RELATION, TAXONOMY, CLASSIFICATION, LIMIT, Claim, Draft, assertion, key, taxonomy_relation,
+    ATTRIBUTE, RELATION, TAXONOMY, CLASSIFICATION, LIMIT, Claim, Draft, assertion, definition_relation, key, taxonomy_relation,
 )
+
+from .question_types import PRODUCTS_FROM, MILK_TYPE, milk_value
 
 ANTI_GRAPH_LIMIT = 128 * 1024
 
@@ -61,7 +63,8 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         premises = tuple(indexed.get(eid) for eid in claim.evidence_ids)
         if any(item is None for item in premises):
             return "missing_premise"
-        if key(claim.subject) != key(request.entity) or any(p.language != request.language for p in premises):
+        topic = claim.value if request.aspect == PRODUCTS_FROM and claim.rule == RELATION else claim.subject
+        if key(topic) != key(request.entity) or any(p.language != request.language for p in premises):
             return "wrong_topic_or_language"
         if any(p.negative for p in premises):
             return "negated_premise"
@@ -83,7 +86,14 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             if request.aspect == CLASSIFICATION:
                 if p.kind != "relation" or not taxonomy_relation(p.predicate):
                     return "wrong_question_aspect"
+            elif request.aspect == ("what", "definition") and p.kind == "relation":
+                if not definition_relation(p.predicate, p.value, request.language):
+                    return "wrong_question_aspect"
             else:
+                if request.aspect == PRODUCTS_FROM and p.kind != "relation":
+                    return "wrong_question_aspect"
+                if request.aspect == MILK_TYPE and p.kind == "relation" and not milk_value(p.predicate, p.value, key):
+                    return "wrong_question_aspect"
                 allowed = attribute_keys if p.kind == "attribute" else relation_keys
                 label = key(p.predicate) if p.kind == "attribute" else key(p.predicate).replace("_", " ")
                 if label not in allowed:
