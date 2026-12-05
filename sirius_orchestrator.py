@@ -537,6 +537,7 @@ class SiriusOrchestrator:
         from tempfile import NamedTemporaryFile
         from runtime5.kg_export_import_5 import KGExportImport5
         from runtime5.TECHNIC import explore, topic_fact_inventory
+        from professor.content_quality import classify_content, professor_evidence_filter
         from professor.technic_explanation import enrich_explanation, explanation, idle_topic_priority, related_topics, topic_index
         from professor.technic_explanation import formation_proposal, is_incomplete_target, protected_topics, topic_aliases
         from runtime5.deterministic_synthesis import rephrase_explanation
@@ -549,11 +550,14 @@ class SiriusOrchestrator:
 
         aliases = topic_aliases(kg.entities)
         protected = protected_topics(kg, language)
-        index = topic_index(kg.entities, language, aliases, protected=protected)
+        content_types = classify_content(kg, language, protected=protected)
+        index = topic_index(kg.entities, language, aliases, protected=protected,
+                            excluded=content_types)
+        edge_filter = professor_evidence_filter(content_types)
         def target_filter(target):
             return not is_incomplete_target(target, language)
 
-        inventory = topic_fact_inventory(kg, language, target_filter)
+        inventory = topic_fact_inventory(kg, language, target_filter, edge_filter=edge_filter)
         supported = inventory.keys() | protected
         candidate = formation_proposal("rosa", kg.get_attributes("rosa") or {}, language)
         proposal_signature = tuple(candidate.values()) if candidate else None
@@ -593,7 +597,9 @@ class SiriusOrchestrator:
         scanned = 0
         self._professor_language = "SK" if english else "EN"
         print(f"[PROFESSOR IDLE] {language}: offset={cursor}, entities={len(kg.entities)}, "
-              f"eligible_topics={len(ordered)}, protected_topics={len(protected)}")
+              f"eligible_topics={len(ordered)}, protected_topics={len(protected)}, "
+              f"procedures={sum(kind == 'procedure' for kind in content_types.values())}, "
+              f"definition_only={sum(kind == 'definition_only' for kind in content_types.values())}")
 
         try:
             while scanned < 32 and len(visited) < len(ordered):
@@ -624,7 +630,7 @@ class SiriusOrchestrator:
                     continue
 
                 result = explore(kg, subject, language=language, target_filter=target_filter,
-                                 exact_topic=True)
+                                 exact_topic=True, edge_filter=edge_filter)
                 if result.get("status") != "ok" or result.get("entity") != subject:
                     if parent is not None:
                         print(f"[PROFESSOR IDLE] {language}: analysis {subject}: "

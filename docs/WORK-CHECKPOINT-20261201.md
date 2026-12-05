@@ -29,6 +29,14 @@
 - Ak údaj chýba, nepoužiť definíciu či kategóriu ako náhradnú odpoveď ani neposielať útržok vety do Envoyu. Pri novom neznámom pojme zostáva existujúci súhlas s overením.
 - Overenie: najmenej 100 skutočných pojmov z distribuovaných SK a EN grafov. Testy rozlišujú pozitívne podklady, chýbajúce údaje, nejednoznačné názvy, smer a nadväzovanie. Pokrytie neznamená, že graf pozná každú vlastnosť.
 
+## BETA: kvalita tém Professora (2026-12-05)
+
+- V distribuovaných grafoch sa návody nachádzajú aj ako uzly, nielen ako text v atribúte `kroky`. Pasáže pri Mesiaci, Marse a metáne sú ciele definičných vzťahov, nie samostatne opísané pojmy.
+- Nečinný Professor preskakuje viacbodové postupy a nepoužíva ich ako fakty pri tvorbe nových vysvetlení. Pri definičných pasážach rozhoduje aj použitie uzla v grafe: text, ktorý je len koncom definície jedného pojmu, bez vlastných znalostí, nie je samostatná téma. Samotná definícia zostáva dostupná pri pôvodnom pojme. Samostatne používané alebo chránené pojmy sa týmto pravidlom nevyradia.
+- Iba čítanie a výber tém: bez migrácie, prepisu existujúcich vysvetlení, odstraňovania uzlov, zmeny bežných otázok alebo nového zápisu relácie pre rosu. Ani označenie `definition_only` nepotvrdzuje vecnú správnosť pôvodného textu.
+- Porovnanie na distribuovanej snímke: SK 1 222 → 995 tém vo fronte, EN 901 → 698. Mimo fronty navyše 224 SK a 203 EN definičných pasáží a 3 SK záznamy postupov. Ďalšie nájdené záznamy už odfiltrovali staršie pravidlá alebo nemali podklad.
+- Otvorené: preskúmať existujúce uložené vysvetlenia s nekvalitnými podkladmi a pripraviť bezpečnú migráciu existujúcich návodov do dokumentov s náhľadom zmien.
+
 ## Testy priamo z repozitára
 
 Z koreňa repozitára: `python -B -m unittest discover -s tests -p "test_knowledge_exchange.py" -v`.

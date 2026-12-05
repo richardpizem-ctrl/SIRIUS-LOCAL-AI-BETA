@@ -203,5 +203,34 @@ class IdleBatchTests(unittest.TestCase):
         self.assertEqual(set(self.directory.iterdir()), {self.sk, self.en})
 
 
+    def test_idle_entry_preserves_definition_and_dew_proposal(self):
+        description = "najjednoduchší uhľovodík"
+        steps = "1. Otvoriť dokument. 2. Uložiť kópiu."
+        title = "uložiť dokument"
+        kg = graph([description, steps, title, "metán", "rosa"], [
+            fact("metán", description, "je", origin="document"),
+            fact(title, steps, "postup"),
+        ])
+        kg.entities[title]["attributes"]["kroky"] = ["Otvoriť dokument", "Uložiť kópiu"]
+        kg.entities["rosa"]["attributes"]["formation"] = (
+            "Rosa vzniká kondenzáciou vodnej pary. "
+            "Rosa vzniká vtedy, keď teplota klesne pod rosný bod.")
+        app = self.app(sk=kg)
+        with patch("runtime5.diagnostics.professor_decision") as decisions:
+            visits, log = self.batch(app)
+        self.assertEqual(visits, ["metán"])
+        self.assertIn("procedures=2, definition_only=1", log)
+        self.assertIn("saved=1", log)
+        exported = json.loads(self.sk.read_bytes())
+        self.assertIn(description, exported["entities"]["metán"]["professor_explanation"]["text"])
+        self.assertEqual(exported["relations"], kg.relations)
+        self.assertTrue(all("professor_explanation" not in exported["entities"][key]
+                            for key in (description, steps, title)))
+        proposal = next(call.kwargs["proposal"] for call in decisions.call_args_list
+                        if call.args[2] == "formation_relation_proposed")
+        self.assertEqual(proposal["target"], "kondenzácia vodnej pary")
+        self.assertNotIn(proposal["target"], exported["entities"])
+
+
 if __name__ == "__main__":
     unittest.main()
