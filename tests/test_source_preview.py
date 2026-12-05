@@ -75,13 +75,18 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
         assert app.gama_bridge is None
         worker=threading.Thread(target=app.run);worker.start()
         try:
-            for language,text,needle in [('SK','Čo je gravitačné pole?','lopt'),('EN','What is electromagnetic field?','vacuum')]:
+            for language,text,needle in [('SK','Čo je gravitačné pole?','lopt'),('EN','What is electromagnetic field?','vacuum'),
+                                         ('SK','AKY JE LATINSKÝ NÁZOV KYSLÍKA?','oxygenium'),
+                                         ('EN','What is the Latin name of oxygen?','oxygenium')]:
                 c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
                 c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
                 response=c.getresponse();payload=json.loads(response.read());c.close()
                 assert response.status==200 and needle in payload['response'].lower(),payload
                 answer = payload['dispatcher_result']['data']
                 assert isinstance(answer['source_details'],str) and answer['source_details'],payload
+                if needle=='oxygenium':
+                    assert answer['audit_trace']['aspect']==['what','latin_name'],payload
+                    assert 'ucitelchemie.upol.cz' in answer['source_details'],payload
                 c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
                 c.request('POST','/',body=json.dumps({'text': 'Aký je zdroj?' if language=='SK' else 'Show source',
                     'language':language}),headers={'Content-Type':'application/json'})

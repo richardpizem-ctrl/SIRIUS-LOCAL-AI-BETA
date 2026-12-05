@@ -52,6 +52,20 @@ def reference_lookup(topic, english=False):
     return exact or inflected_topic(_key(topic), names, _key)
 
 
+# Traditional Latin names, distinct from IUPAC English names and symbols.
+_LATIN_SOURCE = "Univerzita Palackého v Olomouci: Anglické chemické názvosloví"
+_LATIN_URL = "https://ucitelchemie.upol.cz/materialy/nazvoslovi/nazvoslovi_a_bezpecnost_v_angl_jazyce.pdf"
+_LATIN_NAMES = {
+    "H": ("Hydrogenium", 10), "He": ("Helium", 10), "C": ("Carboneum", 10),
+    "N": ("Nitrogenium", 10), "O": ("Oxygenium", 10), "F": ("Fluorum", 10),
+    "Na": ("Natrium", 10), "Mg": ("Magnesium", 10), "Al": ("Aluminium", 10),
+    "Si": ("Silicium", 10), "S": ("Sulphur", 10), "Cl": ("Chlorum", 10),
+    "K": ("Kalium", 10), "Ca": ("Calcium", 10), "Fe": ("Ferrum", 10),
+    "Cu": ("Cuprum", 11), "Ag": ("Argentum", 11), "Au": ("Aurum", 11),
+    "Hg": ("Hydrargyrum", 11), "Pb": ("Plumbum", 11),
+}
+
+
 def element_facts(entity, english=False, *, reference_name=None):
     name = reference_name or element_name(entity, english)
     if name is None:
@@ -59,11 +73,20 @@ def element_facts(entity, english=False, *, reference_name=None):
     row = _english_element(name) if english else _elements()[_key(name)]
     labels = ("has symbol", "has atomic number") if english else ("má značku", "má protónové číslo")
     origin = "Local periodic table (IUPAC)" if english else "Lokálna periodická tabuľka (IUPAC)"
-    return [
+    facts = [
         {"source": entity, "relation": relation, "target": row[attribute],
          "provenance": {"origin": origin}}
         for attribute, relation in zip(("znacka", "protonove_cislo"), labels)
     ]
+    if pair := _LATIN_NAMES.get(row["znacka"]):
+        value, page = pair
+        facts.append({
+            "source": entity,
+            "relation": "has the Latin name" if english else "má latinský názov",
+            "target": value,
+            "provenance": {"origin": _LATIN_SOURCE, "source_url": f"{_LATIN_URL}#page={page}"},
+        })
+    return facts
 
 
 def display_symbol(symbol):
