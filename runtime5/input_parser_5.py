@@ -285,8 +285,7 @@ class InputParser5:
             return "tehla"
         if w.endswith(("och", "ach")):
             return w[:-3] + "y"
-        if w.endswith("ov") and len(w) > 4:
-            return w[:-2]
+        # Do not strip -ov blindly: it is part of nouns such as nazov and ostrov.
 
         if w.endswith("y") and len(w) <= 4:
             return self.KNOWN_ENTITY_FIXES.get(w, w)

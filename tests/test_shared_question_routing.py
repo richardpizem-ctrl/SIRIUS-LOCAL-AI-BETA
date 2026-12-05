@@ -51,6 +51,54 @@ class SharedRouting(unittest.TestCase):
         self.assertTrue(result["evidence"])
 
 
+    def test_latin_element_names_bilingual(self):
+        app = self.app()
+        rows = (
+            ("kyslík", "kyslíka", "oxygen", "Oxygenium"),
+            ("vodík", "vodíka", "hydrogen", "Hydrogenium"),
+            ("uhlík", "uhlíka", "carbon", "Carboneum"),
+            ("dusík", "dusíka", "nitrogen", "Nitrogenium"),
+            ("sodík", "sodíka", "sodium", "Natrium"),
+            ("draslík", "draslíka", "potassium", "Kalium"),
+            ("vápnik", "vápnika", "calcium", "Calcium"),
+            ("železo", "železa", "iron", "Ferrum"),
+            ("zlato", "zlata", "gold", "Aurum"),
+            ("olovo", "olova", "lead", "Plumbum"),
+        )
+        for sk, case, en, latin in rows:
+            for language, query, topic in (
+                ("SK", f"AKY JE LATINSKÝ NÁZOV {case.upper()}?", sk),
+                ("SK", f"Aký latinský názov má {sk}?", sk),
+                ("SK", f"Ako sa {sk} povie po latinsky?", sk),
+                ("EN", f"What is the Latin name of {en}?", en),
+                ("EN", f"What is {en} called in Latin?", en),
+            ):
+                with self.subTest(query=query):
+                    result = self.ask(app, query, language)
+                    self.assert_answer(result, topic, "latin_name", latin)
+                    self.assertIn("ucitelchemie.upol.cz", str(result["evidence"]))
+        self.assertEqual([], self.legacy)
+
+    def test_latin_name_missing_is_not_symbol_definition_or_envoy(self):
+        app = self.app()
+        for language, query in (
+            ("SK", "Aký je latinský názov neónu?"),
+            ("SK", "Aký je latinský názov neonového kovu?"),
+            ("EN", "What is the Latin name of neon?"),
+        ):
+            with self.subTest(query=query):
+                result = self.ask(app, query, language)
+                self.assertEqual([], result.get("evidence"))
+                self.assertFalse(result.get("audit_trace", {}).get("claims"))
+        self.assertEqual([], self.legacy)
+
+    def test_parser_keeps_ov_when_not_in_explicit_mapping(self):
+        from runtime5.input_parser_5 import InputParser5
+        parser = InputParser5()
+        for word in ("názov", "ostrov", "domov"):
+            with self.subTest(word=word):
+                self.assertEqual(parser._normalize(word), parser._derive_singular(word))
+
     def test_suspicious_aliases_stop_before_analyst_and_legacy(self):
         for language, asked, destination in (
             ("SK", "kvetináč", "kvetnica (poprad)"),

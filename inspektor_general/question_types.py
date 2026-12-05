@@ -8,7 +8,8 @@ MILK_TYPE = ("what", "milk_type")
 USE = ("what", "use")
 ATOMIC_NUMBER = ("what", "atomic_number")
 SYMBOL = ("what", "symbol")
-REFERENCE_PROPERTIES = {ATOMIC_NUMBER, SYMBOL}
+LATIN_NAME = ("what", "latin_name")
+REFERENCE_PROPERTIES = {ATOMIC_NUMBER, SYMBOL, LATIN_NAME}
 NEW_ASPECTS = {INGREDIENTS, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, *REFERENCE_PROPERTIES}
 
 MATERIAL_REL = {"vyraba sa z", "vyrobene z", "stavia sa z", "material", "made from", "made of", "material of"}
@@ -28,11 +29,16 @@ RELATION_KEYS = {
           "is used for", "has use", "serves as", "has purpose"},
     ATOMIC_NUMBER: {"ma protonove cislo", "has atomic number"},
     SYMBOL: {"ma znacku", "has symbol"},
+    LATIN_NAME: {"ma latinsky nazov", "has the latin name"},
 }
 _SK_PRONOUN = {"to", "neho", "nej", "toho", "nich", "nichto", "tie", "ony", "on", "ona"}
 _EN_PRONOUN = {"it", "this", "that", "them", "they", "these", "those"}
 
 SK = (
+    (LATIN_NAME, r"(?:aky je )?latinsky nazov (.+)"),
+    (LATIN_NAME, r"aky latinsky nazov ma (.+)"),
+    (LATIN_NAME, r"ako sa (.+?) povie po latinsky"),
+    (LATIN_NAME, r"ako sa povie po latinsky (.+)"),
     (ATOMIC_NUMBER, r"(?:ake (?:je|ma) )?(?:protonove|atomove) cislo (.+)"),
     (ATOMIC_NUMBER, r"(?:ake (?:protonove|atomove) cislo ma|kolko protonov ma) (.+)"),
     (SYMBOL, r"(?:aka je )?(?:chemicka )?znacka (.+)"),
@@ -48,6 +54,8 @@ SK = (
     (USE, r"k comu (?:sluzi(?:a)?|sa pouziva(?:ju)?) (.+)"),
 )
 EN = (
+    (LATIN_NAME, r"(?:what is (?:the )?)?latin name (?:of|for) (.+)"),
+    (LATIN_NAME, r"what (?:is|are) (.+?) called in latin"),
     (ATOMIC_NUMBER, r"(?:what is (?:the )?)?atomic number(?: of)? (.+)"),
     (ATOMIC_NUMBER, r"how many protons (?:do|does) (.+?) (?:have|contain)"),
     (SYMBOL, r"(?:what is (?:the )?)?(?:chemical )?symbol(?: for| of)? (.+)"),
