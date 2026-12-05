@@ -153,9 +153,12 @@ def protected_topics(kg, language):
     return protected
 
 
-def topic_index(entities, language, aliases=None, *, protected=()):
+def topic_index(entities, language, aliases=None, *, protected=(), excluded=()):
     index = {}
     for key, entity in entities.items():
+        canonical = (aliases or {}).get(key, key)
+        if key in excluded or canonical in excluded:
+            continue
         if key not in protected and is_topic_fragment(key, language):
             continue
         attrs = entity.get("attributes", entity) if isinstance(entity, dict) else {}
@@ -166,7 +169,7 @@ def topic_index(entities, language, aliases=None, *, protected=()):
             if isinstance(label, str):
                 words = _topic_words(label)
                 if words and (key in protected or not is_topic_fragment(label, language)):
-                    index.setdefault(words, set()).add((aliases or {}).get(key, key))
+                    index.setdefault(words, set()).add(canonical)
     return index
 
 

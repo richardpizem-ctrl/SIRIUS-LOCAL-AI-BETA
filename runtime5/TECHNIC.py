@@ -238,7 +238,7 @@ def _definition_passages(entity, entities):
                 yield fact
 
 
-def topic_fact_inventory(kg, language, target_filter):
+def topic_fact_inventory(kg, language, target_filter, *, edge_filter=None):
     """Index the same local evidence sources as explore, without deriving anything."""
     from .chemistry_reference import element_facts, element_name
 
@@ -251,11 +251,13 @@ def topic_fact_inventory(kg, language, target_filter):
             incident[endpoint].append(fact)
 
     for edge in _edges(kg):
-        if _node(edge["relation"]) not in ALIASES and target_filter(edge["target"]):
+        if (_node(edge["relation"]) not in ALIASES and target_filter(edge["target"])
+                and (edge_filter is None or edge_filter(edge))):
             attach(_fact(edge, entities))
     if not english:
         for fact in _definition_passages(None, entities):
-            attach(fact)
+            if edge_filter is None or edge_filter(fact):
+                attach(fact)
 
     inventory = {}
     for key in entities:
@@ -299,7 +301,7 @@ def _nuclear_proton_count(entity, facts, reference_facts, english=False):
 
 
 def explore(kg, query, language="SK", *, topic_aliases=None, target_filter=None,
-            exact_topic=False):
+            exact_topic=False, edge_filter=None):
     """Return facts and conclusions without ENVOY, graph mutation or file I/O."""
     from .chemistry_reference import element_facts, element_name
 
@@ -309,6 +311,8 @@ def explore(kg, query, language="SK", *, topic_aliases=None, target_filter=None,
     edges = _edges(kg)
     if target_filter is not None:
         edges = [edge for edge in edges if target_filter(edge["target"])]
+    if edge_filter is not None:
+        edges = [edge for edge in edges if edge_filter(edge)]
     matches = [query] if exact_topic and query in entities else []
     if not exact_topic:
         matches = _resolve(query, entities, edges, prefer_key=english)
@@ -363,7 +367,7 @@ def explore(kg, query, language="SK", *, topic_aliases=None, target_filter=None,
     if not english:
         for fact in _definition_passages(entity, entities):
             key = _sort_fact(fact)
-            if key not in existing:
+            if key not in existing and (edge_filter is None or edge_filter(fact)):
                 facts.append(fact)
                 existing.add(key)
     memberships = {_node(label) for label in MEMBERSHIP}
