@@ -25,4 +25,12 @@ Pozorované 5. decembra 2026: SIRIUS nemal lokálnu odpoveď. Po potvrdení „�
 - Reštartovať aplikáciu bez prístupu na internet, zopakovať otázku a otvoriť „Zobraziť zdroj“. Podklad E1 má obsahovať rovnaký názov a URL bez nového vyhľadávania.
 - Existujúci záznam zo skúšky spätne neupravovať. Rovnakú kontrolu zopakovať aj pre anglický článok.
 
+#### Regresná skúška: „Čo je komunita?“ (SK)
+
+Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.“ uprostred vety. Panel verne zobrazil uložený text v odpovedi aj v podklade E1. Samotná zhoda odpovede s podkladom nepotvrdzuje, že podklad je úplný.
+
+- V testovacej kópii reprodukovať neúplný koniec a overiť, že ho systém neuloží ani neprezentuje ako hotovú definíciu. Ak má použiteľnú úplnú časť, môže použiť len tú; inak prizná neúplný podklad. Chýbajúci text nedopĺňa odhadom.
+- Overiť aj úplné vety so skratkami v SK a EN, aby sa nestrácali platné podklady.
+- Zachovanie názvu a URL overovať samostatne podľa skúšky „Sneh“. Existujúci záznam o komunite pri skúške neprepisovať.
+
 [Predchádzajúce kroky a testy BETY a GAMY](WORK-CHECKPOINT-20261201.md)
