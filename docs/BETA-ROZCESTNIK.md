@@ -17,4 +17,12 @@ Professor navrhuje vzťahy, TECHNIC odvodzuje, Audítor kontroluje oporu tvrdeni
 
 V oddelenej testovacej kópii v SK aj EN overiť, že potvrdený nový poznatok po reštarte zobrazí ten istý názov a odkaz aj offline, vrátane prípadu presmerovania na skutočne použitý článok. Overiť tiež pôvodnú hlášku pri starých záznamoch a že bez potvrdenia sa nič nevyhľadá ani nezapíše. Kód a nasadenie na plochu nie sú súčasťou tohto zápisu.
 
+#### Regresná skúška: „Čo je sneh?“ (SK)
+
+Pozorované 5. decembra 2026: SIRIUS nemal lokálnu odpoveď. Po potvrdení „ÁNO“ Envoy načítal článok „Sneh“ zo slovenskej Wikipédie a uložil zhrnutie. Pri ďalšej otázke už odpovedal z grafu, ale detail uviedol „článok nezaznamenaný“.
+
+- V čistej testovacej kópii bez záznamu o snehu potvrdiť vyhľadanie a overiť, že sa so zhrnutím uloží názov aj URL skutočne použitého článku.
+- Reštartovať aplikáciu bez prístupu na internet, zopakovať otázku a otvoriť „Zobraziť zdroj“. Podklad E1 má obsahovať rovnaký názov a URL bez nového vyhľadávania.
+- Existujúci záznam zo skúšky spätne neupravovať. Rovnakú kontrolu zopakovať aj pre anglický článok.
+
 [Predchádzajúce kroky a testy BETY a GAMY](WORK-CHECKPOINT-20261201.md)
