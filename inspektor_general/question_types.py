@@ -1,0 +1,96 @@
+"""Explicit question shapes. A shape identifies a property and a relation direction."""
+import re
+
+INGREDIENTS = ("what", "ingredients")
+MATERIAL = ("what", "material")
+PRODUCTS_FROM = ("what", "products_from")
+MILK_TYPE = ("what", "milk_type")
+USE = ("what", "use")
+ATOMIC_NUMBER = ("what", "atomic_number")
+SYMBOL = ("what", "symbol")
+REFERENCE_PROPERTIES = {ATOMIC_NUMBER, SYMBOL}
+NEW_ASPECTS = {INGREDIENTS, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, *REFERENCE_PROPERTIES}
+
+MATERIAL_REL = {"vyraba sa z", "vyrobene z", "stavia sa z", "material", "made from", "made of", "material of"}
+MILK_REL = {"druh mlieka", "milk type", *MATERIAL_REL}
+ATTRIBUTE_KEYS = {
+    INGREDIENTS: {"composition", "ingredients", "zlozenie", "zlozky"},
+    MATERIAL: {"materials", "material", "made_from", "vyrobene_z"},
+    MILK_TYPE: {"milk_type", "druh_mlieka"},
+    USE: {"uses", "use", "purpose", "application", "ucel", "pouzitie", "vyuzitie"},
+}
+RELATION_KEYS = {
+    INGREDIENTS: {"pozostava", "pozostavaju", "sklada sa z", "consists of", "contains", "obsahuje"},
+    MATERIAL: MATERIAL_REL,
+    PRODUCTS_FROM: MATERIAL_REL,
+    MILK_TYPE: MILK_REL,
+    USE: {"pouziva sa", "pouziva sa na", "pouziva", "vyuziva sa na", "sluzi", "sluzi na", "used for",
+          "is used for", "has use", "serves as", "has purpose"},
+    ATOMIC_NUMBER: {"ma protonove cislo", "has atomic number"},
+    SYMBOL: {"ma znacku", "has symbol"},
+}
+_SK_PRONOUN = {"to", "neho", "nej", "toho", "nich", "nichto", "tie", "ony", "on", "ona"}
+_EN_PRONOUN = {"it", "this", "that", "them", "they", "these", "those"}
+
+SK = (
+    (ATOMIC_NUMBER, r"(?:ake (?:je|ma) )?(?:protonove|atomove) cislo (.+)"),
+    (ATOMIC_NUMBER, r"(?:ake (?:protonove|atomove) cislo ma|kolko protonov ma) (.+)"),
+    (SYMBOL, r"(?:aka je )?(?:chemicka )?znacka (.+)"),
+    (SYMBOL, r"aku (?:chemicku )?znacku ma (.+)"),
+    (MILK_TYPE, r"z akeho mlieka sa vyrab(?:a|aju) (.+)"),
+    (PRODUCTS_FROM, r"co sa (?:zo? (.+?) vyrab(?:a|aju)|vyrab(?:a|aju) zo? (.+))"),
+    (PRODUCTS_FROM, r"co sa da vyrobit zo? (.+)"),
+    (INGREDIENTS, r"z coho sa sklad(?:a|aju) (.+)"),
+    (MATERIAL, r"z coho (?:je|su)(?: vyroben(?:e|y|a))? (.+)"),
+    (MATERIAL, r"z coho sa vyrab(?:a|aju) (.+)"),
+    (USE, r"na ?co (?:sa pouziva(?:ju)?|sluzi(?:a)?) (.+)"),
+    (USE, r"(?:na ?co|k comu) (.+?) (?:sluzi(?:a)?|sa pouziva(?:ju)?)"),
+    (USE, r"k comu (?:sluzi(?:a)?|sa pouziva(?:ju)?) (.+)"),
+)
+EN = (
+    (ATOMIC_NUMBER, r"(?:what is (?:the )?)?atomic number(?: of)? (.+)"),
+    (ATOMIC_NUMBER, r"how many protons (?:do|does) (.+?) (?:have|contain)"),
+    (SYMBOL, r"(?:what is (?:the )?)?(?:chemical )?symbol(?: for| of)? (.+)"),
+    (MILK_TYPE, r"what (?:kind of |type of )?milk (?:is|are) (.+?) made (?:from|of)"),
+    (PRODUCTS_FROM, r"what (?:is|are|can be) (?:made|produced) from (.+)"),
+    (INGREDIENTS, r"what (?:do|does) (.+?) consist of"),
+    (MATERIAL, r"what (?:is|are) (.+?) made (?:of|from)"),
+    (USE, r"what (?:is|are) (.+?) used for"),
+    (USE, r"what (?:purpose|use) (?:do|does) (.+?) (?:serve|have)"),
+)
+
+
+def parse(norm, language):
+    en = language == "EN"
+    for (kind, aspect), regex in EN if en else SK:
+        match = re.fullmatch(regex, norm)
+        if match:
+            name = next(part for part in match.groups() if part is not None)
+            if en:
+                name = re.sub(r"^(?:an?|the) ", "", name)
+            pronouns = _EN_PRONOUN if en else _SK_PRONOUN
+            return {"topic": None if name in pronouns else name, "kind": kind, "aspect": aspect}
+    if norm in ({"what is it used for", "what are they used for"} if en else
+                {"na co sa pouziva", "na co sluzi", "na co to sluzi", "k comu sluzi"}):
+        return {"topic": None, "kind": "what", "aspect": "use"}
+    return None
+
+
+def inflected_topic(topic, names, normalize):
+    """Offer bounded, unique Slovak case forms backed by existing names, never invent a node."""
+    prefix, _, word = topic.rpartition(" ")
+    variants = set()
+    for ending in ("a", "u", "e"):
+        if len(word) >= 4 and word.endswith(ending):
+            variants.update((word[:-1], word[:-1] + "o", word[:-1] + "a"))
+    if len(word) >= 5 and word.endswith("ia"):
+        variants.add(word[:-2] + "ie")
+    candidates = {f"{prefix} {variant}".strip() for variant in variants} - {topic}
+    return sorted({name for name in names if normalize(name) in candidates})
+
+
+def milk_value(predicate, value, normalize):
+    if normalize(predicate).replace("_", " ") in {"druh mlieka", "milk type"}:
+        return True
+    # General 'milk' does not identify a kind, and a definition is not a recipe.
+    return bool(re.fullmatch(r"(?:kravske(?:ho)?|kozie(?:ho)?|ovcie(?:ho)?|byvolie(?:ho)?) mlie(?:ko|ka)|(?:cow|goat|sheep|buffalo)(?:['’]s)? milk", normalize(value)))

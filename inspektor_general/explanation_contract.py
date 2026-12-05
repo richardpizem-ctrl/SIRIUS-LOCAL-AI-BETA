@@ -75,6 +75,19 @@ def taxonomy_relation(predicate):
     return membership_claim({"source": "a", "relation": predicate, "target": "b"}) is not None
 
 
+def definition_relation(predicate, value, language):
+    if taxonomy_relation(predicate):
+        return True
+    if language == "SK":
+        return key(predicate) == "je" and key(value) in {
+            "chemicky prvok", "chemicky prvok periodickej tabulke prvkov",
+            "chemicky prvok periodickej tabulky prvkov",
+        }
+    return key(predicate) == "is" and key(value) in {"chemical element", "a chemical element"}
+
+
 def assertion(language, subject, predicate, value):
+    if definition_relation(predicate, value, language) and not taxonomy_relation(predicate):
+        return (language, key(subject), "taxonomy", key("chemický prvok" if language == "SK" else "chemical element"))
     semantic_predicate = "taxonomy" if predicate == "taxonomy" or taxonomy_relation(predicate) else key(predicate)
     return (language, key(subject), semantic_predicate, key(value))

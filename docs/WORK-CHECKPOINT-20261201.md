@@ -22,6 +22,13 @@
 - Zrušenie importu, expirácie, poškodené súbory a neskoré callbacky majú automatické testy; ich úplná fyzická Android matica ešte nebola doložená.
 - Žiadny cudzí LLM ani LM Studio sa nepridával. Prenos uložených poznatkov nie je všeobecné porozumenie. MIDI zostáva mimo tejto zmeny.
 
+## BETA: otázky podľa témy a požadovaného údaja (2026-12-05)
+
+- Rozlíšiť pojem, druh otázky a smer vzťahu. Pre definíciu, použitie, materiál, zloženie a fungovanie použiť iba podklad zodpovedajúceho typu. Protónové číslo a značka idú priamo do lokálnej periodickej tabuľky.
+- Regresné otázky: „Protonove cislo kyslik“, „Čo sú husle?“, „Z čoho sú vyrobené husle?“, „Čo sa vyrába z dreva?“, „Z akého mlieka sa vyrába syr?“ a nadväzujúce „Čo sa z nich vyrába?“. Zachovať smer výrobok → materiál vs. materiál → výrobky. Pri nejasnom zámene vypýtať spresnenie.
+- Ak údaj chýba, nepoužiť definíciu či kategóriu ako náhradnú odpoveď ani neposielať útržok vety do Envoyu. Pri novom neznámom pojme zostáva existujúci súhlas s overením.
+- Overenie: najmenej 100 skutočných pojmov z distribuovaných SK a EN grafov. Testy rozlišujú pozitívne podklady, chýbajúce údaje, nejednoznačné názvy, smer a nadväzovanie. Pokrytie neznamená, že graf pozná každú vlastnosť.
+
 ## Testy priamo z repozitára
 
 Z koreňa repozitára: `python -B -m unittest discover -s tests -p "test_knowledge_exchange.py" -v`.
