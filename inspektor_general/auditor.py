@@ -1,0 +1,116 @@
+"""Check claims against the original evidence snapshot, not an analyst's text."""
+from dataclasses import dataclass
+from .explanation_contract import (
+    ATTRIBUTE, RELATION, TAXONOMY, CLASSIFICATION, LIMIT, Claim, Draft, assertion, key, taxonomy_relation,
+)
+
+ANTI_GRAPH_LIMIT = 128 * 1024
+
+
+def read_anti_graph(path):
+    """Optional private vetoes, read-only. Invalid present data is not ignored."""
+    from sirius_knowledge_exchange import strict_json
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(ANTI_GRAPH_LIMIT + 1)
+    except FileNotFoundError:
+        return frozenset()
+    if len(raw) > ANTI_GRAPH_LIMIT:
+        raise ValueError("anti_graph_too_large")
+    data = strict_json(raw)
+    if (not isinstance(data, dict) or set(data) != {"schema", "denied"}
+            or data["schema"] != "sirius.answer-denials.v1" or not isinstance(data["denied"], list)):
+        raise ValueError("invalid_anti_graph")
+    result = set()
+    for entry in data["denied"]:
+        if (not isinstance(entry, dict) or set(entry) != {"language", "subject", "predicate", "value"}
+                or any(not isinstance(value, str) or not value.strip() for value in entry.values())
+                or entry["language"] not in ("SK", "EN")):
+            raise ValueError("invalid_anti_graph_entry")
+        result.add(assertion(entry["language"], entry["subject"], entry["predicate"], entry["value"]))
+    return frozenset(result)
+
+
+@dataclass(frozen=True)
+class Verdict:
+    status: str
+    claims: tuple = ()
+    rejected: tuple = ()
+    reasons: tuple = ()
+
+
+def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_keys=()):
+    if (not isinstance(draft, Draft) or draft.request != request or not isinstance(draft.claims, tuple)
+            or len(draft.claims) > LIMIT or request.language not in ("SK", "EN")):
+        return Verdict("rejected", reasons=("invalid_contract",))
+    indexed = {item.id: item for item in evidence}
+    if len(evidence) != len(indexed) or len(evidence) > LIMIT:
+        return Verdict("rejected", reasons=("invalid_evidence_snapshot",))
+    if not draft.claims:
+        return Verdict("gap", reasons=("missing_evidence",))
+    negatives = {assertion(item.language, item.subject, item.predicate, item.value)
+                 for item in evidence if item.negative}
+    blocked = negatives | denials
+
+    def check(claim):
+        if (not isinstance(claim, Claim) or not isinstance(claim.evidence_ids, tuple)
+                or not all(isinstance(part, str) and part.strip()
+                           for part in (claim.rule, claim.subject, claim.predicate, claim.value, *claim.evidence_ids))
+                or len(claim.evidence_ids) not in (1, 2)):
+            return "invalid_claim"
+        premises = tuple(indexed.get(eid) for eid in claim.evidence_ids)
+        if any(item is None for item in premises):
+            return "missing_premise"
+        if key(claim.subject) != key(request.entity) or any(p.language != request.language for p in premises):
+            return "wrong_topic_or_language"
+        if any(p.negative for p in premises):
+            return "negated_premise"
+        for subject, predicate, value in [(claim.subject, claim.predicate, claim.value)] + [
+                (p.subject, p.predicate, p.value) for p in premises]:
+            ident = assertion(request.language, subject, predicate, value)
+            if ident in denials:
+                return "denied_by_anti_graph"
+            if ident in blocked:
+                return "contradictory_evidence"
+        if claim.rule in (ATTRIBUTE, RELATION):
+            if len(premises) != 1:
+                return "wrong_number_of_premises"
+            p = premises[0]
+            if ((claim.subject, claim.predicate, claim.value) != (p.subject, p.predicate, p.value)
+                    or (claim.rule == ATTRIBUTE and p.kind != "attribute")
+                    or (claim.rule == RELATION and p.kind != "relation")):
+                return "claim_differs_from_evidence"
+            if request.aspect == CLASSIFICATION:
+                if p.kind != "relation" or not taxonomy_relation(p.predicate):
+                    return "wrong_question_aspect"
+            else:
+                allowed = attribute_keys if p.kind == "attribute" else relation_keys
+                label = key(p.predicate) if p.kind == "attribute" else key(p.predicate).replace("_", " ")
+                if label not in allowed:
+                    return "wrong_question_aspect"
+            return None
+        if claim.rule == TAXONOMY and request.aspect == CLASSIFICATION:
+            if len(premises) != 2 or claim.predicate != "taxonomy":
+                return "invalid_taxonomy"
+            a, b = premises
+            if (a.kind != "relation" or b.kind != "relation"
+                    or not taxonomy_relation(a.predicate) or not taxonomy_relation(b.predicate)
+                    or claim.subject != a.subject or key(a.value) != key(b.subject) or claim.value != b.value
+                    or len({key(a.subject), key(a.value), key(b.value)}) != 3):
+                return "invalid_taxonomy"
+            return None
+        return "unsupported_rule"
+
+    passed, rejected, reasons = [], [], []
+    for claim in draft.claims:
+        reason = check(claim)
+        if reason is None:
+            if claim not in passed:
+                passed.append(claim)
+        else:
+            rejected.append(claim)
+            if reason not in reasons:
+                reasons.append(reason)
+    if reasons:
+        return Verdict("rejected", rejected=tuple(rejected), reasons=tuple(reasons))
+    return Verdict("audited", claims=tuple(passed))

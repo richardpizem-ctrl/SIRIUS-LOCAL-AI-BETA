@@ -147,6 +147,10 @@ with patch.object(socket.socket, 'connect', side_effect=AssertionError('No netwo
         graph.add_entity(name, {'definition_brief': 'DEFINITION_ONLY_TEST_FIXTURE', 'formation_causes': 'CAUSE_FIXTURE', 'formation_process': 'PROCESS_FIXTURE', 'source_url': 'fixture'})
         graph.add_entity(alias, {'type': 'alias'})
         graph.add_relation(alias, 'alias', name)
+    for name in ('sparrow fixture', 'bird fixture', 'animal fixture'):
+        runtime.kg_en.add_entity(name, {})
+    runtime.kg_en.add_relation('sparrow fixture', 'is a type of', 'bird fixture')
+    runtime.kg_en.add_relation('bird fixture', 'is a type of', 'animal fixture')
     runtime.kg = runtime.kg_sk
     before = json.dumps([runtime.kg_sk.entities, runtime.kg_sk.relations, runtime.kg_en.entities, runtime.kg_en.relations], sort_keys=True)
     baseline = runtime._process_legacy({'input': 'Prečo vznikajú sopky?', 'language': 'SK'})
@@ -156,6 +160,36 @@ with patch.object(socket.socket, 'connect', side_effect=AssertionError('No netwo
             result = runtime.process({'input': question, 'language': lang, 'session_id': 'integration'})
             assert expected in result['message'], (question, result)
             results.append(result['message'])
+    for lang, questions, source in [
+        ('SK', ['Čo je fotosyntéza?', 'A ako to funguje?', 'A prečo?'], 'monash.edu'),
+        ('EN', ['What is a centrifugal pump?', 'How does it work?', 'Why?'], 'energy.gov'),
+    ]:
+        for question, attribute in zip(questions, ['definition_brief', 'operation_mechanism', 'operation_causes']):
+            result = runtime.process({'input': question, 'language': lang, 'session_id': 'operation-integration'})
+            assert [item['attribute'] for item in result['evidence']] == [attribute], (question, result)
+            assert source in result['message'], (question, result)
+            results.append(result['message'])
+    for text, lang, name, aspect in [
+        ('„A preoč?', 'SK', 'fotosyntéza', 'operation_causes'),
+        ('Hwo does it work?', 'EN', 'centrifugal pump', 'operation_mechanism'),
+        ('What is a centrifugal pmp?', 'EN', 'centrifugal pump', 'definition_brief'),
+    ]:
+        result = runtime.process({'input': text, 'language': lang, 'session_id': 'operation-integration'})
+        assert result['entity'] == name and result['evidence'][0]['attribute'] == aspect, (text, result)
+        assert not runtime._awaiting_envoy_confirmation, (text, result)
+        results.append(result['message'])
+    for lang, q, source in [('SK', 'Prečo takto?', 'monash.edu'),
+                            ('EN', 'Why this answer?', 'energy.gov')]:
+        result = runtime.process({'input': q, 'language': lang, 'session_id': 'operation-integration'})
+        assert result['inspektor']['intent'] == 'PROVENANCE' and source in result['message'], result
+        assert result['audit_trace']['verdict'] == 'audited', result
+        results.append(result['message'])
+    result = runtime.process({'input': 'What category does a sparrow fixture belong to?',
+                              'language': 'EN', 'session_id': 'taxonomy-integration'})
+    trace = result['audit_trace']
+    assert trace['verdict'] == 'audited' and 'taxonomy_two_steps' in trace['rules_applied'], result
+    assert 'animal fixture' in result['message'], result
+    results.append(result['message'])
     after = json.dumps([runtime.kg_sk.entities, runtime.kg_sk.relations, runtime.kg_en.entities, runtime.kg_en.relations], sort_keys=True)
     assert before == after, 'Question mutated graph'
 print(json.dumps({'baseline': baseline, 'answers': results}, ensure_ascii=False))
@@ -165,7 +199,7 @@ print(json.dumps({'baseline': baseline, 'answers': results}, ensure_ascii=False)
                                     capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr[-4000:])
             output = json.loads(result.stdout)
-            self.assertEqual(len(output['answers']), 8)
+            self.assertEqual(len(output['answers']), 20)
             print('REAL_RUNTIME_BASELINE:', output['baseline'].get('message'))
 
     def test_new_question_clears_old_approval(self):

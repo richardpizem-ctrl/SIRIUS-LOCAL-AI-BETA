@@ -38,6 +38,16 @@ def parse_question(text, language):
     norm = normalize(text)
     en = language == "EN"
     norm = re.sub(r"^and " if en else r"^a ", "", norm)
+    classification = (r"what category does (.+?) belong to" if en else
+                      r"do akej kategorie patri (.+)")
+    match = re.fullmatch(classification, norm)
+    if match:
+        return {"topic": match[1], "kind": "what", "aspect": "classification"}
+    principle = (r"what is (?:the )?operating principle of (.+)" if en else
+                 r"(?:aky je princip fungovania|na akom principe funguje) (.+)")
+    match = re.fullmatch(principle, norm)
+    if match:
+        return {"topic": match[1], "kind": "how", "aspect": "operation"}
     # Keep WHAT, products, existence, cause and mechanism as separate contracts.
     aspects = (
         (r'(?:what is|who is) (.+)', 'what', 'definition'),
@@ -68,6 +78,31 @@ def parse_question(text, language):
         match = re.fullmatch(pattern, norm)
         if match:
             return {'topic': match[1], 'kind': kind, 'aspect': aspect}
+    # Operation is neither formation nor a generic cause. Match only
+    # supported predicates; leave other HOW routes (e.g. HOW TO) unchanged.
+    if en:
+        pronoun = r"(?:it|they|this|that|these|those)"
+        contextual_operation = rf"(why|how) (?:do|does|did) {pronoun} (?:work|operate|function)"
+        operation_patterns = (
+            r"(why|how) (?:do|does|did) (.+?) (?:work|operate|function)",
+        )
+    else:
+        verb = r"(?:funguje|funguju|fungoval|fungovala|fungovalo|fungovali)"
+        pronoun = r"(?:to|ten|ta|ona|on|ono|ony|oni|tie)"
+        contextual_operation = rf"(preco|ako) (?:{pronoun} {verb}|{verb}(?: {pronoun})?)"
+        operation_patterns = (
+            rf"(preco|ako) {verb} (.+)",
+            rf"(preco|ako) (.+?) {verb}",
+        )
+    match = re.fullmatch(contextual_operation, norm)
+    if match:
+        return {"topic": None, "kind": "why" if match[1] in {"why", "preco"} else "how",
+                "aspect": "operation"}
+    for pattern in operation_patterns:
+        match = re.fullmatch(pattern, norm)
+        if match:
+            return {"topic": match[2], "kind": "why" if match[1] in {"why", "preco"} else "how",
+                    "aspect": "operation"}
     sk_formation = r"(?:vznika|vznikaju|vznikol|vznikla|vzniklo|vznikli)"
     patterns = (
         (r"why (?:do|does|did) (.+?) form", "why", "formation"),
@@ -108,14 +143,94 @@ def parse_question(text, language):
     return None
 
 
+_QUOTES = "\"'„“”‚‘’«»"
+
+
+def _unwrap_question(text):
+    """Strip only an outer quotation mark, without touching interior quotes."""
+    clean = text.strip()
+    leading = bool(clean and clean[0] in _QUOTES)
+    if leading:
+        clean = clean[1:].lstrip()
+    match = re.search(r"([" + re.escape(_QUOTES) + r"])([?!.]*)$", clean)
+    if match and (leading or not any(c in _QUOTES for c in clean[:match.start()])):
+        clean = clean[:match.start()].rstrip() + match[2]
+    return clean
+
+
+def _one_edit(a, b):
+    """Exactly one insertion, deletion, replacement or adjacent transposition."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    if len(a) < len(b):
+        i = next((i for i, pair in enumerate(zip(a, b)) if pair[0] != pair[1]), len(a))
+        return a[i:] == b[i + 1:]
+    positions = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    return (len(positions) == 1 or (len(positions) == 2 and positions[1] == positions[0] + 1
+            and a[positions[0]] == b[positions[1]] and a[positions[1]] == b[positions[0]]))
+
+
+def parse_input_question(text, language):
+    """Read-only interpretation. Raw text remains available to other routes."""
+    cleaned = _unwrap_question(text)
+    question = parse_question(cleaned, language)
+    repaired = cleaned != text.strip()
+    if question and question["aspect"] != "general":
+        topic = question["topic"]
+        quoted_topic = bool(topic and len(topic) >= 2 and topic[0] in _QUOTES and topic[-1] in _QUOTES)
+        return question, repaired or quoted_topic
+    if len(cleaned) > 160 or not cleaned.rstrip().endswith("?"):
+        return question, repaired
+    words = normalize(cleaned).split()
+    if not words:
+        return question, repaired
+    en = language == "EN"
+    first = 1 if words[0] == ("and" if en else "a") else 0
+    if first >= len(words):
+        return question, repaired
+    heads = ("what", "who", "how", "why") if en else ("co", "kto", "ako", "preco")
+    words_to_check = {first: heads}
+    if words[first] in heads and len(words) > first + 1:
+        verbs = ("work", "operate", "function", "form") if en else (
+            "funguje", "funguju", "vznika", "vznikaju")
+        if en:
+            words_to_check[first + 1] = ("do", "does", "did", "is")
+        if not en or len(words) > first + 2:
+            words_to_check[len(words) - 1] = verbs
+        if not en:
+            words_to_check[first + 1] = verbs
+    candidates = {}
+    for idx, vocabulary in words_to_check.items():
+        word = words[idx]
+        if word in vocabulary or not word.isalpha() or len(word) < 3:
+            continue
+        for target in vocabulary:
+            if len(target) < 3 or not _one_edit(word, target):
+                continue
+            variant = words[:]
+            variant[idx] = target
+            parsed = parse_question(" ".join(variant), language)
+            if parsed and (parsed["aspect"] != "general" or parsed["topic"] is None):
+                candidates[(parsed["topic"], parsed["kind"], parsed["aspect"])] = parsed
+    if len(candidates) == 1:
+        return next(iter(candidates.values())), True
+    return question, repaired
+
+
 # Attribute names are explicit contracts, not keywords searched in a summary.
 ATTRIBUTES = {
     ('what', 'definition'): {'definition_brief', 'definition', 'zhrnutie', 'text'},
     ('what', 'overview'): {'zhrnutie', 'overview', 'definition', 'text'},
+    ('what', 'examples'): {'examples', 'example', 'priklad'},
+    ('what', 'simple'): {'simple_explanation'},
     ('what', 'products'): {'products', 'produces', 'produkty', 'vytvara'},
     ('why', 'existence'): {'existence_causes', 'priciny_existencie'},
     ("why", "formation"): {"formation_causes", "priciny_vzniku"},
     ("how", "formation"): {"formation", "formation_process", "vznik", "proces_vzniku"},
+    ("how", "operation"): {"operation_mechanism", "mechanizmus_fungovania"},
+    ("why", "operation"): {"operation_causes", "priciny_fungovania"},
     ("why", "general"): {"cause", "causes", "reason", "pricina", "priciny"},
 }
 RELATIONS = {
@@ -123,6 +238,8 @@ RELATIONS = {
     ('why', 'existence'): {'existuje v dosledku', 'exists because of'},
     ("why", "formation"): {"vznika v dosledku", "vznika pretoze", "is formed because of"},
     ("how", "formation"): {"vznika procesom", "forms through", "formation process"},
+    ("how", "operation"): {"funguje pomocou", "works by", "operates by"},
+    ("why", "operation"): {"funguje vdaka", "works because of", "operates because of"},
     ("why", "general"): {"ma pricinu", "is caused by", "caused by"},
 }
 
@@ -145,78 +262,160 @@ def resolve_topic(topic, entities, edges, language):
     return matches
 
 
+def find_question_topics(topic, entities, edges, language):
+    """Exact names take precedence. One-edit ties are reported, never ranked."""
+    if topic and len(topic) >= 2 and topic[0] in _QUOTES and topic[-1] in _QUOTES:
+        topic = topic[1:-1].strip()
+    matches = resolve_topic(topic, entities, edges, language)
+    if matches:
+        return matches, False
+    query = re.sub(r"^(?:a|an|the)\s+", "", topic) if language == "EN" else topic
+    query = normalize(query)
+    if not 5 <= len(query) <= 96 or not all(word.isalpha() for word in query.split()):
+        return [], False
+    from runtime5.TECHNIC import _attributes, _label
+    candidates = set()
+    for key, record in entities.items():
+        aliases = _attributes(record).get("aliases")
+        if not isinstance(aliases, (tuple, list)):
+            aliases = ()
+        for name in (key, _label(key, entities), *aliases):
+            if not isinstance(name, str) or abs(len(name) - len(query)) > 2:
+                continue
+            spelling = normalize(name)
+            if spelling == query:
+                return [], False  # A known but unresolved alias (e.g. cycle) is not a typo.
+            if _one_edit(query, spelling):
+                candidates.add(name)
+    candidates = sorted(candidates)
+    # On a crowded vocabulary ask for an exact name instead of choosing a subset.
+    if len(candidates) > 8:
+        return candidates[:8], True
+    matches = sorted({key for name in candidates for key in resolve_topic(name, entities, edges, language)})
+    return matches, bool(matches)
+
+
 def answer_question(graph, question, language, *, context_entity=None):
-    from runtime5.TECHNIC import _edges, _attributes, _provenance
+    from runtime5.TECHNIC import _edges
 
     en = language == "EN"
     base = {"action": "QUESTION_ANSWER", "question": dict(question), "evidence": []}
     topic = question["topic"]
-    entities = knowledge_view(graph, language)
-    edges = _edges(graph)
+    try:
+        entities = knowledge_view(graph, language)
+        edges = _edges(graph)
+    except (OSError, ValueError, TypeError, AttributeError):
+        message = ("SIRIUS: The local evidence could not be read safely." if en else
+                   "SIRIUS: Uložené podklady sa nedajú bezpečne načítať.")
+        return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
+                "message": message, "response": message}
+    guessed = False
     if topic is None:
         matches = [context_entity] if context_entity in entities else []
         if matches:
             base["question"]["topic"] = context_entity
     else:
-        matches = resolve_topic(topic, entities, edges, language)
+        matches, guessed = find_question_topics(topic, entities, edges, language)
     if len(matches) != 1:
         if matches:
             message = ("Ambiguous name. Please specify: " if en else "Nejednoznačný názov. Spresni: ") + ", ".join(matches) + "."
         else:
-            message = ("I cannot identify the topic and requested cause. Please specify the topic and what you want explained."
-                       if en else "Neviem spoľahlivo určiť pojem a požadovanú príčinu. Spresni pojem a čo chceš vysvetliť.")
+            message = ("I cannot identify the topic. Please specify the topic and what you want explained."
+                       if en else "Neviem spoľahlivo určiť pojem. Spresni pojem a čo chceš vysvetliť.")
         return {**base, "status": "AMBIGUOUS" if matches else "NEEDS_CLARIFICATION", "message": "SIRIUS: " + message}
+    from . import general
+    from .explanation_contract import Request
+
     entity = matches[0]
-    attrs = _attributes(entities[entity])
     aspect = question["kind"], question["aspect"]
-    evidence = []
-    items = list(attrs.items())
-    if aspect == ('what', 'definition'):
-        preferred = next((k for k in ('definition_brief', 'definition', 'zhrnutie', 'text') if attrs.get(k)), None)
-        items = [(k, v) for k, v in items if k == preferred]
-    elif aspect == ('what', 'overview'):
-        preferred = next((k for k in ('zhrnutie', 'overview', 'definition', 'text') if attrs.get(k)), None)
-        items = [(k, v) for k, v in items if k == preferred]
-    elif aspect == ('how', 'formation'):
-        # A specific process record supersedes the older broad formation summary.
-        # Combining both reintroduces the full report into a focused answer.
-        preferred = next((k for k in ('formation_process', 'proces_vzniku', 'formation', 'vznik') if attrs.get(k)), None)
-        items = [(k, v) for k, v in items if k == preferred]
-    for key, value in items:
-        if normalize(key) not in ATTRIBUTES.get(aspect, set()):
-            continue
-        values = value if isinstance(value, list) else [value]
-        for item in values:
-            record = item if isinstance(item, dict) else {"text": item}
-            text = record.get("text")
-            if isinstance(text, str) and text.strip():
-                provenance = _provenance(record, {})
-                if provenance == {"origin": "neznámy"}:
-                    provenance = _provenance({"source": entity}, entities)
-                evidence.append({"text": text.strip(), "attribute": key, "provenance": provenance})
-    for edge in edges:
-        if (normalize(edge["source"]) == normalize(entity)
-                and normalize(edge["relation"]).replace("_", " ") in RELATIONS.get(aspect, set())):
-            evidence.append({"text": f"{edge['source']} — {edge['relation']} → {edge['target']}.",
-                             "relation": dict(edge), "provenance": _provenance(edge, entities)})
-    lines = []
-    for item in evidence:
-        sources = list(dict.fromkeys(item["provenance"].values()))
-        sources = ["unknown source" if en and s == "neznámy" else s for s in sources]
-        line = f"{item['text']} [{', '.join(sources)}]"
-        if line not in lines:
-            lines.append(line)
+    request = Request(language, entity, aspect)
+    snapshot = _collect_evidence(request, entities, edges)
+    lines, trace = general.run(request, snapshot, attribute_keys=ATTRIBUTES.get(aspect, ()),
+                               relation_keys=RELATIONS.get(aspect, ()))
+    if trace["verdict"] == "rejected":
+        reason = general.explain_trace(trace, language)
+        message = "SIRIUS: " + reason
+        return {**base, "status": "NEEDS_CLARIFICATION", "entity": entity,
+                "knowledge_gap": True, "message": message, "response": message,
+                "audit_trace": trace}
     if not lines:
-        names = {'products': ('produkty alebo uvoľňované látky', 'products or released materials'),
-                 'existence': ('príčiny existencie', 'causes of existence'),
-                 'definition': ('definíciu', 'a definition'), 'overview': ('všeobecný prehľad', 'a general overview')}
-        requested = names[question['aspect']][int(en)] if question['aspect'] in names else (("formation causes" if en else "príčiny vzniku") if aspect == ("why", "formation") else (
-            ("formation process" if en else "priebeh vzniku") if aspect == ("how", "formation") else ("causes" if en else "príčiny"))
-        )
+        names = {
+            ('what', 'classification'): ('kategóriu', 'a category'),
+            ('what', 'examples'): ('príklad', 'an example'),
+            ('what', 'simple'): ('jednoduché vysvetlenie', 'a simple explanation'),
+            ('what', 'products'): ('produkty alebo uvoľňované látky', 'products or released materials'),
+            ('why', 'existence'): ('príčiny existencie', 'causes of existence'),
+            ('what', 'definition'): ('definíciu', 'a definition'),
+            ('what', 'overview'): ('všeobecný prehľad', 'a general overview'),
+            ('why', 'formation'): ('príčiny vzniku', 'formation causes'),
+            ('how', 'formation'): ('priebeh vzniku', 'formation process'),
+            ('why', 'operation'): ('príčinu fungovania', 'why it works'),
+            ('how', 'operation'): ('mechanizmus fungovania', 'how it works'),
+        }
+        requested = names.get(aspect, ('príčiny', 'causes'))[int(en)]
         message = (f"For '{entity}' I have no separately stored evidence for: {requested}." if en else
                    f"Pre pojem „{entity}“ nemám samostatný uložený podklad pre: {requested}.")
     else:
         message = "\n".join(lines)
-    return {**base, "status": "OK", "entity": entity, "evidence": evidence,
+        if trace["retries"]:
+            message += ("\nSome claims were withheld by the audit." if en else
+                        "\nNiektoré tvrdenia som po kontrole vynechal.")
+    if guessed:
+        note = f"Interpreting this as «{entity}»." if en else f"Rozpoznaný pojem: „{entity}“."
+        message = note + "\n" + message
+        base["topic_typo_recovered"] = True
+    return {**base, "status": "OK", "entity": entity, "evidence": trace["evidence"], "audit_trace": trace,
             "knowledge_gap": not bool(lines), "message": "SIRIUS: " + message,
             "response": "SIRIUS: " + message}
+
+def _collect_evidence(request, entities, edges):
+    """Build the evidence from the selected language graph before analysis."""
+    from runtime5.TECHNIC import _attributes, _provenance
+    from .explanation_contract import CLASSIFICATION, Evidence, key, taxonomy_relation
+
+    def voted_negative(record):
+        return record.get("negated") is True or record.get("polarity") == "negative"
+
+    def final_record(record):
+        return record.get("status") not in ("pending", "proposed", "quarantined", "draft", "rejected")
+
+    rows = []
+    def add(subject, kind, predicate, value, sources, negative):
+        rows.append(Evidence(f"E{len(rows)+1}", request.language, subject, kind, predicate,
+                             value, tuple(sources.items()), negative))
+
+    entity, aspect = request.entity, request.aspect
+    attrs = _attributes(entities[entity])
+    priorities = {
+        ("what", "definition"): ("definition_brief", "definition", "zhrnutie", "text"),
+        ("what", "overview"): ("zhrnutie", "overview", "definition", "text"),
+        ("how", "formation"): ("formation_process", "proces_vzniku", "formation", "vznik"),
+    }
+    preferred = next((name for name in priorities.get(aspect, ()) if attrs.get(name)), None)
+    for label, value in attrs.items():
+        if (preferred is not None and label != preferred) or normalize(label) not in ATTRIBUTES.get(aspect, ()):
+            continue
+        for item in value if isinstance(value, list) else [value]:
+            record = item if isinstance(item, dict) else {"text": item}
+            text = record.get("text")
+            if not isinstance(text, str) or not text.strip() or not final_record(record):
+                continue
+            provenance = _provenance(record, {})
+            if provenance == {"origin": "neznámy"}:
+                provenance = _provenance({"source": entity}, entities)
+            add(entity, "attribute", label, text.strip(), provenance, voted_negative(record))
+
+    if aspect == CLASSIFICATION:
+        known = {key(name) for name in entities}
+        typed = [e for e in edges if final_record(e) and taxonomy_relation(e["relation"])
+                 and key(e["source"]) in known and key(e["target"]) in known]
+        roots = [e for e in typed if key(e["source"]) == key(entity)]
+        intermediate = {key(e["target"]) for e in roots if not voted_negative(e)}
+        selected = [e for e in typed if key(e["source"]) in intermediate | {key(entity)}]
+    else:
+        selected = [e for e in edges if final_record(e) and normalize(e["source"]) == normalize(entity)
+                    and normalize(e["relation"]).replace("_", " ") in RELATIONS.get(aspect, ())]
+    for edge in selected:
+        add(edge["source"], "relation", edge["relation"], edge["target"], _provenance(edge, entities),
+            voted_negative(edge))
+    return tuple(rows)
