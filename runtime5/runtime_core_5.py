@@ -1264,6 +1264,7 @@ class RuntimeCore:
                     "entity": canonical_node,
                     "message": res_line,
                     "response": res_line,
+                    "response_source": "wikipedia_envoy" if text_content else None,
                     "dispatcher_result": {"entity": canonical_node, "message": res_line}
                 }
             else:

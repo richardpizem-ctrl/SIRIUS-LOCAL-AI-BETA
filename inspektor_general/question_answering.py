@@ -455,6 +455,13 @@ def _collect_evidence(request, entities, edges):
             provenance = _provenance(record, {})
             if provenance == {"origin": "neznámy"}:
                 provenance = _provenance({"source": entity}, entities)
+                # Old saved Envoy definitions retained this acquisition marker,
+                # but not necessarily a URL. Never invent the missing citation.
+                if (provenance == {"origin": "neznámy"} and label == "zhrnutie"
+                        and attrs.get("stav") == "obohatené_cez_envoy"):
+                    provenance = {"origin": ("Stored via Envoy (article not recorded)"
+                                             if request.language == "EN" else
+                                             "Uložené cez Envoy (článok nezaznamenaný)")}
             add(entity, "attribute", label, text.strip(), provenance, voted_negative(record))
 
     if aspect == CLASSIFICATION:

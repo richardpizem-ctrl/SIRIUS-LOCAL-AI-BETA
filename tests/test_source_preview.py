@@ -80,6 +80,16 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
                 response=c.getresponse();payload=json.loads(response.read());c.close()
                 assert response.status==200 and needle in payload['response'].lower(),payload
+                answer = payload['dispatcher_result']['data']
+                assert isinstance(answer['source_details'],str) and answer['source_details'],payload
+                c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                c.request('POST','/',body=json.dumps({'text': 'Aký je zdroj?' if language=='SK' else 'Show source',
+                    'language':language}),headers={'Content-Type':'application/json'})
+                response=c.getresponse(); proof=json.loads(response.read()); c.close()
+                assert response.status==200,proof
+                trace=proof['dispatcher_result']['data']
+                assert trace['inspektor']['intent']=='PROVENANCE',proof
+                assert trace['source_details']==answer['source_details'],proof
         finally:
             orch.shutdown_requested.set();worker.join(timeout=25)
             orch.httpd_server.shutdown();orch.httpd_server.server_close()

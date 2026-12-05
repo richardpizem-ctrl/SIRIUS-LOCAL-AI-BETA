@@ -234,6 +234,41 @@ class InspectorAuditTests(unittest.TestCase):
                 self.assertEqual(proof['inspektor']['intent'], 'PROVENANCE')
         self.assertEqual(self.legacy, [])
 
+    def test_natural_source_questions_reuse_the_delivered_snapshot(self):
+        for lang, query, phrases, source in (
+            ("SK", "Ako funguje fotosyntéza?", ("Odkiaľ to máš?", "Aký je zdroj?", "Z čoho si vychádzal?"), "monash.edu"),
+            ("EN", "How does a centrifugal pump work?", ("Where did you get that?", "What's the source?", "Show source"), "energy.gov"),
+        ):
+            answer = self.ask(query, lang)
+            self.assertIn(source, answer["source_details"])
+            for phrase in phrases:
+                with self.subTest(phrase=phrase):
+                    proof = self.ask(phrase, lang)
+                    self.assertEqual("PROVENANCE", proof["inspektor"]["intent"])
+                    self.assertEqual(answer["source_details"], proof["source_details"])
+        self.assertEqual([], self.legacy)
+
+    def test_uncited_and_nonknowledge_responses_do_not_borrow_older_sources(self):
+        self.ask("Ako funguje fotosyntéza?")
+        self.runtime.kg_sk.entities["kontrolný pojem"] = {"definition": "Samostatný text."}
+        uncited = self.ask("Čo je kontrolný pojem?")
+        self.assertIn("nemám pri nich uvedený zdroj", uncited["source_details"])
+        self.assertNotIn("monash.edu", uncited["source_details"])
+        self.ask("Ahoj")
+        last = self.ask("Odkiaľ to máš?")
+        self.assertIn("Pri tejto odpovedi nemám uvedený zdroj", last["message"])
+        self.assertNotIn("audit_trace", last)
+
+    def test_loaded_envoy_marker_shows_acquisition_without_inventing_article(self):
+        self.runtime.kg_sk.entities["solárny test"] = {
+            "zhrnutie": "Uložená definícia.", "stav": "obohatené_cez_envoy",
+        }
+        answer = self.ask("Čo je solárny test?")
+        self.assertIn("Uložené cez Envoy", answer["source_details"])
+        self.assertIn("článok nezaznamenaný", answer["source_details"])
+        self.assertNotIn("https://", answer["source_details"])
+        self.assertEqual(answer["source_details"], self.ask("Ukáž zdroj")["source_details"])
+
     def test_trace_isolated_by_session_language_and_channel(self):
         self.ask('Ako funguje fotosyntéza?')
         for q, kwargs in [('Prečo takto?', {'session':'other'}), ('Prečo takto?', {'channel':'terminal'}),

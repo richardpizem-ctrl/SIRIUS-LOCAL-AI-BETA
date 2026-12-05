@@ -76,6 +76,11 @@
 
     <div id="output-window">
         <pre id="output"></pre>
+        <div id="answer-source" hidden>
+            <button type="button" id="answer-source-button" aria-expanded="false"
+                    aria-controls="answer-source-details" onclick="toggleAnswerSource()">Zobraziť zdroj</button>
+            <pre id="answer-source-details" hidden></pre>
+        </div>
         <div id="proposals-container" style="display: none; padding: 10px; color: #0f0;"></div>
         <div id="trash-container" style="display: none; padding: 10px; color: #0f0;"></div>
     </div>
@@ -120,6 +125,8 @@
                 trashEmpty: "Kôš je prázdny. Žiadne položky nečakajú na kontrolu.",
                 trashLoadErr: "Chyba pri načítaní obsahu koša.",
                 btnKeep: "Ponechať", btnDeleteForever: "Zmazať",
+                showSource: "Zobraziť zdroj", hideSource: "Skryť zdroj",
+                sourceUnavailable: "Pri tejto odpovedi nemám uvedený zdroj.",
                 trashType: "Typ", trashOriginal: "Pôvodná cesta", trashReason: "Dôvod"
             },
             EN: {
@@ -143,6 +150,8 @@
                 trashEmpty: "Trash is empty. No items waiting for review.",
                 trashLoadErr: "Error loading trash contents.",
                 btnKeep: "Keep", btnDeleteForever: "Delete",
+                showSource: "Show source", hideSource: "Hide source",
+                sourceUnavailable: "Source details are not available for this response.",
                 trashType: "Type", trashOriginal: "Original Path", trashReason: "Reason"
             }
         };
@@ -169,13 +178,46 @@
             document.getElementById("lbl-delete").innerText = t.delete;
             document.getElementById("btn-envoy-yes").innerText = t.yes;
             document.getElementById("btn-envoy-no").innerText = t.no;
+            updateSourceButton(t);
         }
 
         window.onload = function() {
             applyLanguage(localStorage.getItem("sirius_language") || "SK");
         };
 
+        let responseVersion = 0;
+
+        function sourceTranslations() {
+            return TRANSLATIONS[localStorage.getItem("sirius_language")] || TRANSLATIONS.SK;
+        }
+
+        function updateSourceButton(t) {
+            const details = document.getElementById("answer-source-details");
+            const button = document.getElementById("answer-source-button");
+            button.textContent = details.hidden ? t.showSource : t.hideSource;
+            button.setAttribute("aria-expanded", String(!details.hidden));
+        }
+
+        function showAnswerSource(details) {
+            const panel = document.getElementById("answer-source");
+            const content = document.getElementById("answer-source-details");
+            const t = sourceTranslations();
+            const known = typeof details === "string" && details.trim();
+            panel.hidden = details === null;
+            content.hidden = true;
+            content.textContent = panel.hidden ? "" : (known ? details : t.sourceUnavailable);
+            updateSourceButton(t);
+        }
+
+        function toggleAnswerSource() {
+            const details = document.getElementById("answer-source-details");
+            details.hidden = !details.hidden;
+            updateSourceButton(sourceTranslations());
+        }
+
         function clearOutput() {
+            responseVersion++;
+            showAnswerSource(null);
             document.getElementById("output").textContent = "";
             document.getElementById("proposals-container").style.display = "none";
             document.getElementById("trash-container").style.display = "none";
@@ -197,6 +239,8 @@
         let lastQuery = "";
         
         function selectModule(moduleName) {
+            responseVersion++;
+            showAnswerSource(null);
             currentModule = moduleName;
             const lang = localStorage.getItem("sirius_language") || "SK";
             const t = TRANSLATIONS[lang];
@@ -438,7 +482,9 @@
             document.getElementById("proposals-container").style.display = "none";
             document.getElementById("trash-container").style.display = "none";
 
-            document.getElementById("output").innerHTML = `<span style="color: #555;">${t.processingQuery}: ${text}...</span>`;
+            const version = ++responseVersion;
+            showAnswerSource(null);
+            document.getElementById("output").textContent = `${t.processingQuery}: ${text}...`;
 
             fetch("http://127.0.0.1:18787", {
                 method: "POST", headers: { "Content-Type": "application/json" },
@@ -446,6 +492,7 @@
             })
             .then(response => response.json())
             .then(data => {
+                if (version !== responseVersion) return;
                 let displayMessage = "";
                 const dispRes = data.dispatcher_result;
                 
@@ -509,10 +556,14 @@
                 }
 
                 document.getElementById("output").innerHTML = colorizeOutput(text, displayMessage);
+                showAnswerSource((dispRes && dispRes.data && dispRes.data.source_details)
+                    || (dispRes && dispRes.source_details) || data.source_details);
             })
             .catch(err => {
-                document.getElementById("output").innerHTML = `<span class="term-red">CHYBA:<br>${err.toString()}</span>`;
+                if (version !== responseVersion) return;
+                document.getElementById("output").textContent = t.connError.replace("<br>", " ") + String(err);
                 hideEnvoyButtons();
+                showAnswerSource();
             });
             inputField.value = "";
         }

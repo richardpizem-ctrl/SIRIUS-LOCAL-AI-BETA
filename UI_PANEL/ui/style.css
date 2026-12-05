@@ -60,6 +60,23 @@ body {
     color: #00eaff;
 }
 
+/* SOURCE DISCLOSURE: under the visible answer, never a new network request. */
+#answer-source-button {
+    background-color: #111;
+    border: 1px solid #00eaff;
+    color: #00eaff;
+    cursor: pointer;
+    padding: 6px 12px;
+}
+#answer-source-button:hover, #answer-source-button:focus-visible {
+    background-color: #00eaff;
+    color: #000;
+}
+#answer-source-details {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* INPUT AREA */
 #input-area {
     margin-top: 20px;

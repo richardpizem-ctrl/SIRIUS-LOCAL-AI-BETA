@@ -15,6 +15,8 @@ def normalize(text):
 class ConversationSession:
     state: dict = field(default_factory=dict)
     answer: dict = field(default_factory=dict)
+    last_source_details: str | None = None
+    last_source_trace: dict | None = None
     pending_tool: str | None = None
     pending_directory: str | None = None
 
@@ -36,6 +38,15 @@ class InspectorGeneral:
     ALIASES = {"hi": "ahoj", "hello": "ahoj", "good morning": "dobre rano",
                "how are you": "ako sa mas", "thanks": "dakujem", "thank you": "dakujem",
                "vdaka": "dakujem", "bye": "dovidenia", "goodbye": "dovidenia"}
+    SOURCE_QUESTIONS = {
+        "SK": {"preco takto", "odkial to mas", "odkial to vies", "aky je zdroj",
+               "aky je zdroj tejto odpovede", "z coho si vychadzal", "z coho si cerpal",
+               "odkial si cerpal informacie", "ukaz zdroj", "zobraz zdroj"},
+        "EN": {"why this answer", "where did you get that",
+               "where did you get that from", "where did this come from", "what is the source",
+               "what's the source", "what source did you use", "what did you base that on",
+               "show source", "show the source"},
+    }
     FOLLOW = {"vysvetli to jednoduchsie": "simplify", "explain it more simply": "simplify",
               "explain that more simply": "simplify", "simplify": "simplify",
               "daj priklad": "example", "give an example": "example",
@@ -154,7 +165,20 @@ class InspectorGeneral:
             session = self.sessions.setdefault(key, ConversationSession())
             self._load(session)
             try:
-                return self._process(data, text, norm, language, session)
+                if norm in self.SOURCE_QUESTIONS[language]:
+                    message = session.last_source_details or (
+                        "No previous answer in this session." if en else
+                        "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
+                    extra = {"audit_trace": deepcopy(session.last_source_trace)} if session.last_source_trace else {}
+                    return self.reply(message, language, "PROVENANCE", source_details=message, **extra)
+                result = self._process(data, text, norm, language, session)
+                if isinstance(result, dict):
+                    from .general import describe_response
+                    details = describe_response(result, language)
+                    result = {**result, "source_details": details}
+                    session.last_source_details = details
+                    session.last_source_trace = deepcopy(result.get("audit_trace"))
+                return result
             finally:
                 self._save(session)
 
@@ -214,22 +238,6 @@ class InspectorGeneral:
                            "Pýtaš sa na mňa, ale tejto formulácii ešte nerozumiem. "
                            "Myslíš moje schopnosti, spôsob fungovania alebo porovnanie s iným asistentom?")
             return self.reply(message, language, self_intent)
-        if norm in {"preco takto", "why this answer"}:
-            if not session.answer:
-                return self.reply("No previous answer in this session." if en else "V tejto relácii ešte nemám predchádzajúcu odpoveď.", language, "PROVENANCE")
-            a = session.answer
-            if trace := a.get("audit_trace"):
-                from .general import explain_trace
-
-                return self.reply(explain_trace(trace, language), language, "PROVENANCE",
-                                  audit_trace=deepcopy(trace))
-            # Legacy routes have dispatch evidence only, not a proof trace.
-            return self.reply(("Recorded request: " if en else "Zaznamenaná otázka: ") + a["input"] +
-                              ("\nReturned by: RuntimeCore. Topic: " if en else "\nVrátilo jadro RuntimeCore. Téma: ") +
-                              str(a.get("entity") or "—") +
-                              ("\nA detailed source trace is not available for this branch." if en else
-                               "\nPodrobný zoznam použitých zdrojov táto vetva zatiaľ neposkytuje."),
-                              language, "PROVENANCE", evidence=deepcopy(a))
         if norm in self.FOLLOW:
             return self._follow(self.FOLLOW[norm], language, session, text)
 
