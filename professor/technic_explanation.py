@@ -234,6 +234,25 @@ def _has_support(fact):
     )
 
 
+def idle_topic_priority(subject, language, facts):
+    """Rank candidates only. The existing explanation and save rules make the decision."""
+    words = _topic_words(subject)
+    unfinished = (words[-1:] == ("zatiaľ",) if language == "SK"
+                  else words[-2:] == ("so", "far"))
+    clean_label = not unfinished and not is_topic_fragment(subject, language)
+    unique = set()
+    explicit_passage = False
+    sourced = False
+    for fact in facts:
+        if not _usable_fact(fact, language == "EN"):
+            continue
+        unique.add(membership_claim(fact) or _fact_key(fact))
+        explicit_passage |= bool(fact.get("evidence"))
+        sourced |= _has_support(fact)
+    strength = 2 if explicit_passage or len(unique) >= 2 else int(sourced)
+    return (not clean_label, -strength)
+
+
 def formation_proposal(subject, attrs, language):
     """Propose a relationship only when both the process and condition are explicit."""
     text = attrs.get("formation")

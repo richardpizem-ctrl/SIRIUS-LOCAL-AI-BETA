@@ -238,20 +238,37 @@ def _definition_passages(entity, entities):
                 yield fact
 
 
-def topics_with_facts(kg, language, target_filter):
-    """Collect topic keys with evidence using the same sources as explore."""
-    from .chemistry_reference import element_name
+def topic_fact_inventory(kg, language, target_filter):
+    """Index the same local evidence sources as explore, without deriving anything."""
+    from .chemistry_reference import element_facts, element_name
 
     english = language == "EN"
     entities = kg.entities
-    supported = {_node(key) for key in entities if element_name(key, english)}
+    incident = defaultdict(list)
+
+    def attach(fact):
+        for endpoint in {_node(fact["source"]), _node(fact["target"])}:
+            incident[endpoint].append(fact)
+
     for edge in _edges(kg):
         if _node(edge["relation"]) not in ALIASES and target_filter(edge["target"]):
-            supported.update((_node(edge["source"]), _node(edge["target"])))
+            attach(_fact(edge, entities))
     if not english:
         for fact in _definition_passages(None, entities):
-            supported.update((_node(fact["source"]), _node(fact["target"])))
-    return {key for key in entities if _node(key) in supported}
+            attach(fact)
+
+    inventory = {}
+    for key in entities:
+        reference_name = element_name(key, english)
+        if reference_name or _node(key) in incident:
+            facts = incident[_node(key)]
+            references = element_facts(key, english, reference_name=reference_name) if reference_name else []
+            inventory[key] = (*facts, *references)
+    return inventory
+
+
+def topics_with_facts(kg, language, target_filter):
+    return set(topic_fact_inventory(kg, language, target_filter))
 
 
 def _nuclear_proton_count(entity, facts, reference_facts, english=False):
