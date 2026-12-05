@@ -180,13 +180,16 @@ class InspectorGeneral:
         # Preserve the existing approval flow for completely unknown definitions.
         if question and question['aspect'] == 'definition' and not repaired_question:
             from runtime5.TECHNIC import _edges
+            from .topic_resolution import has_alias_edge
             try:
-                matches = find_question_topics(question['topic'], knowledge_view(graph, language), _edges(graph), language)[0]
+                edges = _edges(graph)
+                matches = find_question_topics(question['topic'], knowledge_view(graph, language), edges, language)[0]
+                known_alias = has_alias_edge(question['topic'], edges, language)
             except (OSError, ValueError, TypeError, AttributeError):
                 # Allow _grounded to fail closed, not to trigger legacy ENVOY.
                 pass
             else:
-                if not matches:
+                if not matches and not known_alias:
                     question = None
         contextual = question is not None and question["topic"] is None
         self_intent = None if contextual else self.self_question(norm)
@@ -324,7 +327,7 @@ class InspectorGeneral:
 
         graph = self.runtime.kg_en if language == "EN" else self.runtime.kg_sk
         context_entity = session.answer.get("entity") if contextual else None
-        result = answer_question(graph, question, language, context_entity=context_entity)
+        result = answer_question(graph, question, language, context_entity=context_entity, raw_text=text)
         result["response"] = result["message"]
         result["inspektor"] = {"intent": "CONTEXT_FOLLOWUP" if contextual else "GROUNDED_QUESTION",
                                "language": language}

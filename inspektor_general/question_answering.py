@@ -301,8 +301,9 @@ def find_question_topics(topic, entities, edges, language):
     return matches, bool(matches)
 
 
-def answer_question(graph, question, language, *, context_entity=None):
+def answer_question(graph, question, language, *, context_entity=None, raw_text=None):
     from runtime5.TECHNIC import _edges
+    from .topic_resolution import build_resolution, has_alias_edge, nearby_graph_alias, original_term
 
     en = language == "EN"
     base = {"action": "QUESTION_ANSWER", "question": dict(question), "evidence": []}
@@ -316,7 +317,10 @@ def answer_question(graph, question, language, *, context_entity=None):
         return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
                 "message": message, "response": message}
     guessed = False
+    route = "name"
+    indirect_alias = False
     if topic is None:
+        route = "context"
         matches = [context_entity] if context_entity in entities else []
         if matches:
             base["question"]["topic"] = context_entity
@@ -324,14 +328,20 @@ def answer_question(graph, question, language, *, context_entity=None):
         aspect = (question["kind"], question["aspect"])
         if aspect in types.REFERENCE_PROPERTIES:
             from runtime5.chemistry_reference import reference_lookup
+            route = "reference"
             matches = reference_lookup(topic, en)
         elif aspect in types.NEW_ASPECTS:
             matches = resolve_topic(topic, entities, edges, language)
             if not matches and not en:
+                route = "inflection"
                 matches = types.inflected_topic(normalize(topic), entities, normalize)
+                indirect_alias = any(has_alias_edge(name, edges, language) for name in matches)
                 matches = sorted({key for match in matches for key in resolve_topic(match, entities, edges, language)})
         else:
             matches, guessed = find_question_topics(topic, entities, edges, language)
+            if guessed:
+                route = "typo"
+                indirect_alias = nearby_graph_alias(topic, edges, language)
     if len(matches) != 1:
         if matches:
             message = ("Ambiguous name. Please specify: " if en else "Nejednoznačný názov. Spresni: ") + ", ".join(matches) + "."
@@ -344,7 +354,20 @@ def answer_question(graph, question, language, *, context_entity=None):
 
     entity = matches[0]
     aspect = question["kind"], question["aspect"]
-    request = Request(language, entity, aspect)
+    requested = original_term(raw_text, topic) if topic else entity
+    requested = requested.strip(_QUOTES).strip()
+    resolution = build_resolution(requested, entity, language,
+                                  graph_alias=indirect_alias or bool(topic and route != "reference"
+                                                   and has_alias_edge(requested, edges, language)),
+                                  route=route)
+    request = Request(language, entity, aspect, resolution)
+    from .auditor import check_topic
+    if check_topic(request):
+        _, trace = general.run(request, ())
+        message = (f"SIRIUS: I cannot verify the topic ‘{requested}’. Please specify the term." if en else
+                   f"SIRIUS: Pojem „{requested}“ neviem spoľahlivo priradiť. Spresni, prosím, čo myslíš.")
+        return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
+                "message": message, "response": message, "audit_trace": trace}
     snapshot = _collect_evidence(request, entities, edges)
     lines, trace = general.run(request, snapshot, attribute_keys=ATTRIBUTES.get(aspect, ()),
                                relation_keys=RELATIONS.get(aspect, ()))
