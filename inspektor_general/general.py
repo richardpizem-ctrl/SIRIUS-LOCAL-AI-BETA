@@ -1,7 +1,8 @@
 """Orchestrate one independent audit and at most one bounded direct-only repair."""
 from pathlib import Path
 from . import analyst, auditor
-from .explanation_contract import TAXONOMY, LIMIT, Claim
+from .explanation_contract import RELATION, TAXONOMY, LIMIT, Claim, definition_relation, taxonomy_relation
+from .question_types import ATOMIC_NUMBER, SYMBOL, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, INGREDIENTS
 
 MAX_RETRIES = 1
 
@@ -59,6 +60,17 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         items = [indexed[eid] for eid in c.evidence_ids]
         if c.rule == TAXONOMY:
             text = f"{c.subject} — {'is a type of' if en else 'je druh'} → {c.value}."
+        elif (request.aspect == ("what", "definition") and c.rule == RELATION
+              and definition_relation(c.predicate, c.value, request.language) and not taxonomy_relation(c.predicate)):
+            subject = c.subject[:1].upper() + c.subject[1:]
+            text = f"{subject} is a chemical element." if en else f"{subject} je chemický prvok."
+        elif c.rule == RELATION and request.aspect in {ATOMIC_NUMBER, SYMBOL}:
+            subject = c.subject[:1].upper() + c.subject[1:]
+            text = f"{subject} {c.predicate} {c.value}."
+        elif c.rule == RELATION and request.aspect in {MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, INGREDIENTS}:
+            # Keep both ends visible, especially for inverse queries.
+            label = c.predicate.replace("_", " ")
+            text = f"{c.subject} — {label} → {c.value}."
         else:
             text = items[0].text()
         sources = list(dict.fromkeys(value for item in items for _, value in item.sources))

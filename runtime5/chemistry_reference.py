@@ -39,6 +39,19 @@ def element_name(query, english=False):
     return None
 
 
+def reference_lookup(topic, english=False):
+    """Use names from the local table, with a conservative Slovak inflection fallback."""
+    from inspektor_general.question_types import inflected_topic
+
+    field = "name_en" if english else "nazov"
+    names = [row[field] for row in _elements().values()]
+    exact = [name for name in names if _key(name) == _key(topic)]
+    if not exact and english:
+        name = element_name(topic, True)
+        return [name] if name else []
+    return exact or inflected_topic(_key(topic), names, _key)
+
+
 def element_facts(entity, english=False, *, reference_name=None):
     name = reference_name or element_name(entity, english)
     if name is None:
