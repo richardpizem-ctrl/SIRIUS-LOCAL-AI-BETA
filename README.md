@@ -96,7 +96,7 @@ flowchart TD
     Panel --> Demo["DELTA-MEDIC demo"]
 ```
 
-Ordinary answers and TECHNIC diagnostics serve different purposes. Reading a stored text attribute is not the same as deriving a new relationship. Professor can save supported explanations; a proposal log alone does not establish a graph write.
+Ordinary answers and TECHNIC diagnostics serve different purposes. Reading a stored text attribute is not the same as deriving a new relationship. Professor checks well-supported topics first during idle time, separately for Slovak and English. Lower-priority topics are still checked later in the scan. The rules for saving are unchanged: `saved=0` means that no new, supported explanation was written in that batch. A proposal log alone does not establish a graph write.
 
 The Source Preview keeps the active graphs in the application folder as `autosave_kg.json` and `autosave_kg_en.json`. The starter selects the package-local `private-data` folder for operational IPC and file-workflow data. Back up your working graphs before replacing a distribution. Use [installation](INSTALLATION.md) for details.
 

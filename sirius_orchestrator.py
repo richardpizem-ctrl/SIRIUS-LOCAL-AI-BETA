@@ -536,8 +536,8 @@ class SiriusOrchestrator:
     def _professor_idle_batch(self):
         from tempfile import NamedTemporaryFile
         from runtime5.kg_export_import_5 import KGExportImport5
-        from runtime5.TECHNIC import explore, topics_with_facts
-        from professor.technic_explanation import enrich_explanation, explanation, related_topics, topic_index
+        from runtime5.TECHNIC import explore, topic_fact_inventory
+        from professor.technic_explanation import enrich_explanation, explanation, idle_topic_priority, related_topics, topic_index
         from professor.technic_explanation import formation_proposal, is_incomplete_target, protected_topics, topic_aliases
         from runtime5.deterministic_synthesis import rephrase_explanation
         from runtime5.diagnostics import professor_decision
@@ -553,7 +553,8 @@ class SiriusOrchestrator:
         def target_filter(target):
             return not is_incomplete_target(target, language)
 
-        supported = topics_with_facts(kg, language, target_filter) | protected
+        inventory = topic_fact_inventory(kg, language, target_filter)
+        supported = inventory.keys() | protected
         candidate = formation_proposal("rosa", kg.get_attributes("rosa") or {}, language)
         proposal_signature = tuple(candidate.values()) if candidate else None
         reported = getattr(self, "_reported_formation_proposal", None)
@@ -567,7 +568,9 @@ class SiriusOrchestrator:
             self._reported_formation_proposal = proposal_signature
         index = {phrase: keys & supported for phrase, keys in index.items() if keys & supported}
         named_topics = {key for keys in index.values() for key in keys}
-        ordered = tuple(sorted(named_topics))
+        priorities = {key: idle_topic_priority(key, language, inventory.get(key, ()))
+                      for key in named_topics}
+        ordered = tuple(sorted(named_topics, key=lambda key: (priorities[key], key)))
         previous_entities, start = self._professor_scan.get(language, (None, 0))
         topic_state = getattr(self, "_professor_topics", {})
         cursor = start if ordered == previous_entities else 0
@@ -597,14 +600,19 @@ class SiriusOrchestrator:
                 if shutdown_requested.is_set() or os.path.exists(REQ_FILE):
                     break
                 parent = None
-                if pending:
-                    subject = next(iter(pending))
+                while ordered[cursor] in visited:
+                    cursor += 1
+                next_topic = ordered[cursor]
+                # Related topics may jump the queue, but never outrank stronger evidence.
+                related = next((topic for topic in pending
+                                if priorities[topic] == priorities[next_topic]), None)
+                if related is not None:
+                    subject = related
                     parent = pending.pop(subject)
                     print(f"[PROFESSOR IDLE] {language}: related topic {parent} -> {subject}")
                 else:
-                    while ordered[cursor] in visited:
-                        cursor += 1
-                    subject = ordered[cursor]
+                    subject = next_topic
+                    pending.pop(subject, None)
                     cursor += 1
                 visited.add(subject)
                 scanned += 1
