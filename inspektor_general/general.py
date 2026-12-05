@@ -1,0 +1,98 @@
+"""Orchestrate one independent audit and at most one bounded direct-only repair."""
+from pathlib import Path
+from . import analyst, auditor
+from .explanation_contract import TAXONOMY, LIMIT, Claim
+
+MAX_RETRIES = 1
+
+RULE_NAMES = {
+    "stored_attribute": ("uložený podklad", "stored attribute"),
+    "stored_relation": ("uložený vzťah", "stored relation"),
+    TAXONOMY: ("dva kroky typu „je druh“", "two explicit type-of links"),
+}
+
+REASON_NAMES = {
+    "missing_evidence": ("chýba podklad", "missing evidence"),
+    "denied_by_anti_graph": ("zamietnuté v Anti-Grafe", "denied in Anti-Graph"),
+    "contradictory_evidence": ("výslovný rozpor v podkladoch", "explicitly contradictory evidence"),
+    "anti_graph_unavailable": ("register zamietnutí sa nedá bezpečne načítať", "denials registry could not be read safely"),
+}
+
+
+def run(request, evidence, *, attribute_keys=(), relation_keys=(), anti_graph_path=None):
+    """Return only audited claims. A failure is never routed to ENVOY."""
+    if len(evidence) > LIMIT:
+        return _result(request, (), (), "rejected", 0, ("evidence_limit",))
+    if anti_graph_path is None:
+        from sirius_paths import DATA_ROOT
+        anti_graph_path = DATA_ROOT / "anti_graph.json"
+    try:
+        denials = auditor.read_anti_graph(Path(anti_graph_path))
+    except (OSError, ValueError):
+        return _result(request, evidence, (), "rejected", 0, ("anti_graph_unavailable",))
+    reasons, excluded = (), ()
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            draft = analyst.propose(request, evidence, excluded=excluded, direct_only=bool(attempt))
+            verdict = auditor.inspect(request, evidence, draft, denials,
+                                      attribute_keys=attribute_keys, relation_keys=relation_keys)
+        except (ValueError, KeyError, TypeError, AttributeError, RuntimeError):
+            return _result(request, evidence, (), "rejected", attempt, reasons + ("internal_audit_error",))
+        if verdict.status == "audited":
+            return _result(request, evidence, verdict.claims, "audited", attempt, reasons)
+        if verdict.status == "gap":
+            status = "rejected" if reasons else "gap"
+            return _result(request, evidence, (), status, attempt, reasons or verdict.reasons)
+        reasons = tuple(dict.fromkeys(reasons + verdict.reasons))
+        # Keep malformed values outside the next proposal's membership checks.
+        excluded = tuple(c for c in verdict.rejected if isinstance(c, Claim))
+    return _result(request, evidence, (), "rejected", MAX_RETRIES, reasons)
+
+
+def _result(request, snapshot, claims, verdict, retries, reasons):
+    indexed = {item.id: item for item in snapshot}
+    used = tuple(indexed[eid] for eid in dict.fromkeys(eid for c in claims for eid in c.evidence_ids))
+    evidence = [item.as_record() for item in used]
+    en = request.language == "EN"
+    lines = []
+    for c in claims:
+        items = [indexed[eid] for eid in c.evidence_ids]
+        if c.rule == TAXONOMY:
+            text = f"{c.subject} — {'is a type of' if en else 'je druh'} → {c.value}."
+        else:
+            text = items[0].text()
+        sources = list(dict.fromkeys(value for item in items for _, value in item.sources))
+        sources = ["unknown source" if en and s == "neznámy" else s for s in sources]
+        line = f"{text} [{', '.join(sources)}]"
+        if line not in lines:
+            lines.append(line)
+    trace = {
+        "language": request.language, "entity": request.entity,
+        "aspect": list(request.aspect), "verdict": verdict, "retries": retries,
+        "claims": [claim.as_record(f"C{i}") for i, claim in enumerate(claims, 1)],
+        "evidence": evidence, "rules_applied": list(dict.fromkeys(c.rule for c in claims)),
+        "gaps": list(reasons),
+    }
+    return lines, trace
+
+
+def explain_trace(trace, language):
+    en = language == "EN"
+    if trace["verdict"] != "audited":
+        reasons = [
+            REASON_NAMES.get(code, ("podklad sa nedal schváliť", "evidence could not be approved"))[int(en)]
+            for code in trace["gaps"]
+        ]
+        prefix = "No claim was released. " if en else "Žiadne tvrdenie som neodovzdal. "
+        return prefix + "; ".join(dict.fromkeys(reasons)) + "."
+    items = {e["evidence_id"]: e for e in trace["evidence"]}
+    lines = [("Audited claims for: " if en else "Skontrolované tvrdenia k pojmu: ") + trace["entity"]]
+    for claim in trace["claims"]:
+        rule = RULE_NAMES[claim["rule_id"]][int(en)]
+        lines.append(f"{claim['claim_id']}: {claim['value']} ({rule})")
+        for eid in claim["evidence_ids"]:
+            evidence = items[eid]
+            sources = ["unknown source" if en and s == "neznámy" else s
+                       for s in dict.fromkeys(evidence["provenance"].values())]
+            lines.append(f"  {eid}: {evidence['text']} [{', '.join(sources)}]")
+    return "\n".join(lines)

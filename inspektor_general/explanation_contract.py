@@ -1,0 +1,80 @@
+"""Immutable contract for BETA's read-only explanation path."""
+from dataclasses import dataclass
+import unicodedata
+
+
+ATTRIBUTE = "stored_attribute"
+RELATION = "stored_relation"
+TAXONOMY = "taxonomy_two_steps"
+CLASSIFICATION = ("what", "classification")
+LIMIT = 64
+
+
+def key(text):
+    return " ".join("".join(c for c in unicodedata.normalize("NFKD", text.casefold())
+                           if not unicodedata.combining(c)).split())
+
+
+@dataclass(frozen=True)
+class Evidence:
+    id: str
+    language: str
+    subject: str
+    kind: str
+    predicate: str
+    value: str
+    sources: tuple
+    negative: bool = False
+
+    def text(self):
+        if self.kind == "attribute":
+            return self.value
+        return f"{self.subject} — {self.predicate} → {self.value}."
+
+    def as_record(self):
+        common = {"evidence_id": self.id, "text": self.text(), "provenance": dict(self.sources)}
+        if self.kind == "attribute":
+            return {**common, "attribute": self.predicate}
+        return {**common, "relation": {"source": self.subject, "relation": self.predicate,
+                                      "target": self.value}}
+
+
+@dataclass(frozen=True)
+class Claim:
+    rule: str
+    subject: str
+    predicate: str
+    value: str
+    evidence_ids: tuple
+
+    def as_record(self, claim_id):
+        return {"claim_id": claim_id, "subject": self.subject, "predicate": self.predicate,
+                "value": self.value, "rule_id": self.rule, "evidence_ids": list(self.evidence_ids)}
+
+
+@dataclass(frozen=True)
+class Request:
+    language: str
+    entity: str
+    aspect: tuple
+
+
+@dataclass(frozen=True)
+class Draft:
+    request: Request
+    claims: tuple
+    gaps: tuple = ()
+
+
+def taxonomy_relation(predicate):
+    # Narrower than TECHNIC's generic membership exploration: "belongs to"
+    # might describe a group, owner or place, not a subclass.
+    from runtime5.TECHNIC import membership_claim
+    if key(predicate) not in {"je druh", "is a type of", "is a kind of", "is_a"}:
+        return False
+    return membership_claim({"source": "a", "relation": predicate, "target": "b"}) is not None
+
+
+def assertion(language, subject, predicate, value):
+    semantic_predicate = "taxonomy" if predicate == "taxonomy" or taxonomy_relation(predicate) else key(predicate)
+    return (language, key(subject), semantic_predicate, key(value))

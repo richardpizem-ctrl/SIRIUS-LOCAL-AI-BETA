@@ -159,7 +159,7 @@ class InspectorGeneral:
                 self._save(session)
 
     def _process(self, data, text, norm, language, session):
-        from .question_answering import parse_question, knowledge_view, resolve_topic
+        from .question_answering import parse_input_question, knowledge_view, find_question_topics
 
         en = language == "EN"
         if not text:
@@ -175,13 +175,19 @@ class InspectorGeneral:
                 ("Viem odpovedať z uložených poznatkov, porovnávať pojmy, spracovať existujúce potvrdenia učenia a použiť nástroje terminálu. "
                  "Skús: vypíš súbory; prečítaj názov.py; skontroluj syntax názov.py; terminál: help. "
                  "Všeobecné samostatné programovanie zatiaľ nie je implementované."), language, "CAPABILITIES")
-        question = parse_question(text, language)
+        question, repaired_question = parse_input_question(text, language)
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
         # Preserve the existing approval flow for completely unknown definitions.
-        if question and question['aspect'] == 'definition':
+        if question and question['aspect'] == 'definition' and not repaired_question:
             from runtime5.TECHNIC import _edges
-            if not resolve_topic(question['topic'], knowledge_view(graph, language), _edges(graph), language):
-                question = None
+            try:
+                matches = find_question_topics(question['topic'], knowledge_view(graph, language), _edges(graph), language)[0]
+            except (OSError, ValueError, TypeError, AttributeError):
+                # Allow _grounded to fail closed, not to trigger legacy ENVOY.
+                pass
+            else:
+                if not matches:
+                    question = None
         contextual = question is not None and question["topic"] is None
         self_intent = None if contextual else self.self_question(norm)
         if self_intent:
@@ -209,7 +215,12 @@ class InspectorGeneral:
             if not session.answer:
                 return self.reply("No previous answer in this session." if en else "V tejto relácii ešte nemám predchádzajúcu odpoveď.", language, "PROVENANCE")
             a = session.answer
-            # This is dispatch evidence, not an invented chain of reasoning.
+            if trace := a.get("audit_trace"):
+                from .general import explain_trace
+
+                return self.reply(explain_trace(trace, language), language, "PROVENANCE",
+                                  audit_trace=deepcopy(trace))
+            # Legacy routes have dispatch evidence only, not a proof trace.
             return self.reply(("Recorded request: " if en else "Zaznamenaná otázka: ") + a["input"] +
                               ("\nReturned by: RuntimeCore. Topic: " if en else "\nVrátilo jadro RuntimeCore. Téma: ") +
                               str(a.get("entity") or "—") +
@@ -217,7 +228,7 @@ class InspectorGeneral:
                                "\nPodrobný zoznam použitých zdrojov táto vetva zatiaľ neposkytuje."),
                               language, "PROVENANCE", evidence=deepcopy(a))
         if norm in self.FOLLOW:
-            return self._follow(self.FOLLOW[norm], language, session)
+            return self._follow(self.FOLLOW[norm], language, session, text)
 
         if contextual:
             session.pending_tool = None
@@ -318,23 +329,17 @@ class InspectorGeneral:
         result["inspektor"] = {"intent": "CONTEXT_FOLLOWUP" if contextual else "GROUNDED_QUESTION",
                                "language": language}
         session.answer = ({"input": text, "entity": result["entity"], "message": result["message"],
-                           "question": result["question"], "evidence": result["evidence"]}
+                           "question": result["question"], "evidence": result["evidence"],
+                           "audit_trace": deepcopy(result.get("audit_trace"))}
                           if result.get("entity") else {})
         return result
 
-    def _follow(self, intent, language, session):
+    def _follow(self, intent, language, session, text):
         en = language == "EN"
         entity = session.answer.get("entity")
         if not entity:
             return self.reply("Which topic do you mean? Please name it." if en else "O ktorej téme hovoríme? Napíš prosím pojem.", language, "CONTEXT_FOLLOWUP")
-        graph = self.runtime.kg_en if en else self.runtime.kg_sk
-        attrs = graph.entities.get(entity, {}).get("attributes", {})
-        keys = {"simplify": ("simple_explanation",), "example": ("examples", "example", "priklad"),
-                "more": ("zhrnutie", "definition", "text")}[intent]
-        value = next((attrs[k] for k in keys if isinstance(attrs.get(k), (str, list)) and attrs[k]), None)
-        if isinstance(value, list):
-            value = "; ".join(x for x in value if isinstance(x, str))
-        if not value:
-            value = ("I have no separate stored evidence for this follow-up." if en else
-                     "Pre túto nadväzujúcu otázku nemám samostatný uložený podklad.")
-        return self.reply(str(value), language, "CONTEXT_FOLLOWUP", entity=entity)
+        aspect = {"simplify": "simple", "example": "examples", "more": "overview"}[intent]
+        self._clear_pending()
+        return self._grounded({"topic": None, "kind": "what", "aspect": aspect}, text,
+                              language, session, contextual=True)

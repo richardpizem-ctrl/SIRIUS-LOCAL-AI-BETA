@@ -12,6 +12,23 @@
           "formation_process": {"text": "Magma stúpa cez trhliny a pri erupcii vystupuje na povrch ako láva alebo vyvrhnutý materiál. Postupným ukladaním a tuhnutím lávy a hromadením ďalšieho sopečného materiálu rastie sopečný útvar.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
           "overview": {"text": "Sopka je otvor, ktorým na povrch vystupuje magma, sopečné plyny a úlomky hornín, aj útvar vybudovaný erupciami. Erupcie môžu vytvárať lávové prúdy alebo vyvrhovať popol a ďalší materiál. Opakované ukladanie sopečného materiálu postupne buduje sopečný útvar.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"}
         }
+      },
+      "fotosyntéza": {
+        "attributes": {
+          "aliases": ["fotosyntézy", "fotosyntézu"],
+          "definition_brief": {"text": "Fotosyntéza je proces, pri ktorom rastliny premieňajú energiu svetla na chemickú energiu.", "source_url": "https://www.monash.edu/student-academic-success/biology/photosynthesis"},
+          "operation_mechanism": {"text": "Chlorofyl zachytí svetlo. Jeho energia umožní rastline vytvárať z oxidu uhličitého a vody organické látky, napríklad cukry. Pri tomto procese sa uvoľňuje kyslík.", "source_url": "https://www.monash.edu/student-academic-success/biology/photosynthesis"},
+          "operation_causes": {"text": "Proces je možný vďaka energii svetla zachytenej fotosyntetickými farbivami. Rastlina túto energiu využije na tvorbu organických látok.", "source_url": "https://www.monash.edu/student-academic-success/biology/photosynthesis"},
+          "products": {"text": "Pri fotosyntéze rastlín vznikajú organické látky, napríklad cukry, a uvoľňuje sa kyslík.", "source_url": "https://www.monash.edu/student-academic-success/biology/photosynthesis"}
+        }
+      },
+      "odstredivé čerpadlo": {
+        "attributes": {
+          "aliases": ["odstredivého čerpadla", "odstredivé čerpadlá"],
+          "definition_brief": {"text": "Odstredivé čerpadlo je zariadenie, ktoré poháňa kvapalinu rotujúcim obežným kolesom.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"},
+          "operation_mechanism": {"text": "Kvapalina vstupuje do stredu obežného kolesa. Rotujúce lopatky ju zrýchľujú smerom k okraju. V rozširujúcej sa výtlačnej časti sa časť energie prúdenia premieňa na tlak.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"},
+          "operation_causes": {"text": "Obežné koleso prenáša energiu z hnacieho hriadeľa na kvapalinu. Časť získanej energie sa premení na vyšší tlak, ktorý umožňuje kvapalinu dopravovať.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"}
+        }
       }
     },
     "EN": {
@@ -24,6 +41,23 @@
           "formation_causes": {"text": "Volcanoes form where magma can reach the surface through weak areas in Earth's crust. Buoyancy and the pressure of gas within the magma drive it upward.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
           "formation_process": {"text": "Magma rises through cracks and erupts at the surface as lava or fragmented material. Repeated deposition and solidification of lava, together with the accumulation of other erupted material, gradually build the volcano.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"},
           "overview": {"text": "A volcano is an opening where magma, gases and rock fragments reach the surface, and a landform built by eruptions. Eruptions can produce lava flows or eject ash and other material. Repeated deposition of erupted material gradually builds volcanic terrain.", "source_url": "https://www.usgs.gov/programs/vhp/about-volcanoes"}
+        }
+      },
+      "photosynthesis": {
+        "attributes": {
+          "aliases": [],
+          "definition_brief": {"text": "Photosynthesis is the process by which plants convert light energy into chemical energy.", "source_url": "https://www.monash.edu/student-academic-success/biology/photosynthesis"},
+          "operation_mechanism": {"text": "Chlorophyll captures light. That energy allows the plant to make organic compounds such as sugars from carbon dioxide and water, releasing oxygen in the process.", "source_url": "https://www.monash.edu/student-academic-success/biology/photosynthesis"},
+          "operation_causes": {"text": "Photosynthetic pigments capture the light energy that powers the reactions used to make organic compounds.", "source_url": "https://www.monash.edu/student-academic-success/biology/photosynthesis"},
+          "products": {"text": "Plant photosynthesis produces organic compounds such as sugars and releases oxygen.", "source_url": "https://www.monash.edu/student-academic-success/biology/photosynthesis"}
+        }
+      },
+      "centrifugal pump": {
+        "attributes": {
+          "aliases": ["centrifugal pumps"],
+          "definition_brief": {"text": "A centrifugal pump moves liquid using a rotating impeller.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"},
+          "operation_mechanism": {"text": "Liquid enters at the centre of the impeller. The rotating vanes accelerate it outwards. In the widening discharge passage, some of the flow energy becomes pressure.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"},
+          "operation_causes": {"text": "The impeller transfers energy from the drive shaft to the liquid. Some of that energy becomes higher pressure, which enables the pump to move the liquid.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"}
         }
       }
     }
