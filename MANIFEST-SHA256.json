@@ -113,7 +113,7 @@
   "COLNIK-6.x/workflow_engine_test.py": "0dec4fc80c85bc5d46c699c3b219cb1918fa7982ca9fc3895a29a56b16fb4624",
   "GAMA-BETA-SUHLAS-SK.md": "472ab304f06933efcef57e660fd4c4d0d62ce5eb2b3784717f4746715e64c8d5",
   "PRECITAJ-MA.txt": "2110929e40e0dd351edcbd19ae5d032b9a46a8f91e6fea7588e9169f2f1bf0c8",
-  "README.md": "c8b9cf32629175d950612a49004e257088d33578f10465587ec95810f3ab5e13",
+  "README.md": "eae483b81e2bedd09e6100cf9cc0fe5a871513feddb9dcd15dea08be35d01c46",
   "SIRIUS_PROTOCOL/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "SIRIUS_PROTOCOL/schemas/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "SOURCE_MIGRATION_20261128.md": "992f888280466d73254d36b935026caa854c96e886f34e674742ab0f48c17221",
@@ -167,7 +167,7 @@
   "knowledge_packs/astronomy/metadata.json": "de1cb60237feafe6c343b8c2395bdeca786d442cd639735e2de748fda7057767",
   "knowledge_packs/astronomy/relations.json": "f12c6a3e5e9b6efd86a49202cc3ad521139238d48160c4da68ec151fbb15324e",
   "knowledge_packs/chemistry/iupac_sk.csv": "c978b4c397319a09824f9fffeb4ede5324a685a64d09ddc2c768a21abf860dbd",
-  "knowledge_packs/question_aspects_v1.json": "d5c62d7af6d5ded4c22d1efb7c3b3895dbd7be2be7eeadc22628691d58482f51",
+  "knowledge_packs/question_aspects_v1.json": "462d129531b0ca975d67b00f52b96b9971a6d5aba388bfeed654e5cec7b66fe9",
   "language_module/__init__.py": "c64287f7c9b76e4513be04e100f9e01d31f71a9887f3ca9f1ab2b23d7f65cc3e",
   "language_module/language_classifier.py": "5b23b424828c1b5b2a1efa8b4d3cdbc0598b55678d74c7da7d2662ddad8d4a64",
   "language_module/language_normalizer.py": "e1ecbe4e0892499bf452b2f27007002cc1cdae661ae1a87da3ae7e2b98b32765",
@@ -406,8 +406,8 @@
   "tests/test_professor_idle_priority.py": "1e791350e562dc6035c6be47b7e3459bb4e5267c30a9b0c191e4e05f6664f426",
   "tests/test_question_aspects.py": "7503bb63505527e4bbca6217dc333aa16f0983edf716a4fd33b6f7aadedbb649",
   "tests/test_question_typos.py": "1641b99852b31ca4a330169031047f068c2126bed0198f3f8f729b09e1341b47",
-  "tests/test_shared_question_routing.py": "5c903b36b2527a9cd3b8eb5a0862c967634f2e4db484e17f9fafbdda9e3ee3ec",
-  "tests/test_source_preview.py": "d9f1c61b4deffc761f061be949a4a855e37d3bcfc24a6aa26c4c35a1b462ea39",
+  "tests/test_shared_question_routing.py": "a213cb04bd8e90cb0271c42523dd350d5ce15b413f09ea1e3d40f6c892b50b88",
+  "tests/test_source_preview.py": "d98886e3faed344bd647a8c16643bc2329c3002ebacfd1c76a3f8903530b7e2b",
   "tests/volcano_acceptance.py": "e8c612e74535fa759771a3e290fd7245316c54b63b8877d5007c94c38fc80c85",
   "trash_approval.py": "9dc0c2995096fc11cd006710e24fe16cfaea1f7746b3434e8619675b76e00c2d"
 }

@@ -145,6 +145,21 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 answer=payload['dispatcher_result']['data']
                 assert response.status==200 and answer['audit_trace']['verdict']=='gap',payload
                 assert not answer['audit_trace']['claims'] and not answer['evidence'],payload
+            for language,text,aspect in [
+                    ('SK','Ako vzniká vzduch?','formation'), ('SK','Čo je vzduch?','definition'),
+                    ('SK','Ako vznikla zemská atmosféra?','formation'), ('SK','Z čoho sa skladá vzduch?','ingredients'),
+                    ('EN','How does air form?','formation'), ('EN','What is air?','definition'),
+                    ('EN','How did Earth’s atmosphere form?','formation'), ('EN','What does air consist of?','ingredients')]:
+                c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
+                response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                answer=payload['dispatcher_result']['data']
+                assert response.status==200 and answer['audit_trace']['verdict']=='audited',payload
+                assert answer['audit_trace']['aspect'][1]==aspect,payload
+                if aspect=='formation':
+                    assert len(answer['audit_trace']['claims'])==2,payload
+                    assert 'earth-right-after-it-formed' in answer['source_details'],payload
+                    assert 'signs-of-earths-oxygen-history-in-proteins' in answer['source_details'],payload
             self_questions=[
                 ('SK','AKE SU TVOJE LINGVISTICKE SCHOPNOSTI?','language'),
                 ('SK','Cim ta mam prekvapit?',None),
