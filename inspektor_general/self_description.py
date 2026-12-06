@@ -147,6 +147,10 @@ def classify(norm, language, pending=False, raw=""):
     if re.fullmatch(r"(?:co|kto) (?:vlastne )?si(?: ty)?|what are you|who are you|"
                     r"(?:povedz mi o sebe|tell me about yourself)|(?:co|kto) je sirius(?: local ai(?: beta)?)?|(?:what|who) is sirius(?: local ai(?: beta)?)?", norm):
         return "identity"
+    product_name = r"sirius(?:e|u)?(?: local ai(?: beta)?)?"
+    if re.fullmatch(rf"(?:co vies(?: povedat)? o|co mi povies o|povedz mi o) (?:sebe|tebe|{product_name})|"
+                    rf"(?:what do you know about|what can you tell me about|tell me about) (?:you|yourself|{product_name})", norm):
+        return "identity"
     # LLM comparisons are more specific than the generic word "language".
     if re.search(r"\b(?:llm|large language model|jazykovy model|chatgpt|codex)\b", norm):
         return "comparison"

@@ -1,7 +1,7 @@
 """Check claims against the original evidence snapshot, not an analyst's text."""
 from dataclasses import dataclass
 from .explanation_contract import (
-    ATTRIBUTE, RELATION, TAXONOMY, CLASSIFICATION, LIMIT, Claim, Draft, assertion, definition_relation, key, taxonomy_relation,
+    ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, LIMIT, Claim, Draft, assertion, definition_relation, key, taxonomy_relation,
 )
 
 from .question_types import PRODUCTS_FROM, MILK_TYPE, milk_value
@@ -66,7 +66,12 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         premises = tuple(indexed.get(eid) for eid in claim.evidence_ids)
         if any(item is None for item in premises):
             return "missing_premise"
-        topic = claim.value if request.aspect == PRODUCTS_FROM and claim.rule == RELATION else claim.subject
+        inverse_type = (request.aspect == ("what", "overview") and claim.rule == RELATION
+                        and taxonomy_relation(claim.predicate) and key(claim.value) == key(request.entity))
+        if claim.rule == RELATED_DESCRIPTION and len(premises) == 2:
+            topic = premises[0].value
+        else:
+            topic = claim.value if inverse_type or (request.aspect == PRODUCTS_FROM and claim.rule == RELATION) else claim.subject
         if key(topic) != key(request.entity) or any(p.language != request.language for p in premises):
             return "wrong_topic_or_language"
         if any(p.negative for p in premises):
@@ -78,6 +83,17 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 return "denied_by_anti_graph"
             if ident in blocked:
                 return "contradictory_evidence"
+        if claim.rule == RELATED_DESCRIPTION:
+            if request.aspect != ("what", "overview") or len(premises) != 2:
+                return "wrong_question_aspect"
+            link, desc = premises
+            if (link.kind != "relation" or not taxonomy_relation(link.predicate)
+                    or desc.kind != "attribute" or link.subject != desc.subject
+                    or key(link.subject) == key(request.entity)
+                    or key(desc.predicate) not in {"definition_brief", "definition", "zhrnutie", "text"}
+                    or (claim.subject, claim.predicate, claim.value) != (desc.subject, desc.predicate, desc.value)):
+                return "invalid_related_description"
+            return None
         if claim.rule in (ATTRIBUTE, RELATION):
             if len(premises) != 1:
                 return "wrong_number_of_premises"
@@ -89,7 +105,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             if request.aspect == CLASSIFICATION:
                 if p.kind != "relation" or not taxonomy_relation(p.predicate):
                     return "wrong_question_aspect"
-            elif request.aspect == ("what", "definition") and p.kind == "relation":
+            elif request.aspect in {("what", "definition"), ("what", "overview")} and p.kind == "relation":
                 if not definition_relation(p.predicate, p.value, request.language):
                     return "wrong_question_aspect"
             else:

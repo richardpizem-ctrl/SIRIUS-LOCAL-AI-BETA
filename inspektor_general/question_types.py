@@ -93,6 +93,8 @@ def inflected_topic(topic, names, normalize):
             variants.update((word[:-1], word[:-1] + "o", word[:-1] + "a"))
     if len(word) >= 5 and word.endswith("ia"):
         variants.add(word[:-2] + "ie")
+    if len(word) >= 5 and word.endswith("ii"):
+        variants.add(word[:-1] + "a")
     candidates = {f"{prefix} {variant}".strip() for variant in variants} - {topic}
     return sorted({name for name in names if normalize(name) in candidates})
 

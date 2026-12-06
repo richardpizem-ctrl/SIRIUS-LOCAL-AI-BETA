@@ -1,7 +1,7 @@
 """Orchestrate one independent audit and at most one bounded direct-only repair."""
 from pathlib import Path
 from . import analyst, auditor
-from .explanation_contract import RELATION, TAXONOMY, LIMIT, Claim, definition_relation, taxonomy_relation
+from .explanation_contract import RELATION, TAXONOMY, RELATED_DESCRIPTION, LIMIT, Claim, definition_relation, taxonomy_relation
 from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, INGREDIENTS
 
 MAX_RETRIES = 1
@@ -10,6 +10,7 @@ RULE_NAMES = {
     "stored_attribute": ("uložený podklad", "stored attribute"),
     "stored_relation": ("uložený vzťah", "stored relation"),
     TAXONOMY: ("dva kroky typu „je druh“", "two explicit type-of links"),
+    RELATED_DESCRIPTION: ("opis súvisiaceho pojmu", "related topic description"),
 }
 
 REASON_NAMES = {
@@ -63,6 +64,8 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         items = [indexed[eid] for eid in c.evidence_ids]
         if c.rule == TAXONOMY:
             text = f"{c.subject} — {'is a type of' if en else 'je druh'} → {c.value}."
+        elif c.rule == RELATED_DESCRIPTION:
+            text = f"{c.subject}: {c.value}"
         elif (request.aspect == ("what", "definition") and c.rule == RELATION
               and definition_relation(c.predicate, c.value, request.language) and not taxonomy_relation(c.predicate)):
             subject = c.subject[:1].upper() + c.subject[1:]

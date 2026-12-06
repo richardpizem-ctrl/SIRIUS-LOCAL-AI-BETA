@@ -6,6 +6,7 @@ import unicodedata
 ATTRIBUTE = "stored_attribute"
 RELATION = "stored_relation"
 TAXONOMY = "taxonomy_two_steps"
+RELATED_DESCRIPTION = "related_topic_description"
 CLASSIFICATION = ("what", "classification")
 LIMIT = 64
 

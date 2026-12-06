@@ -1,6 +1,6 @@
 """Propose structured claims, without side effects or rendering."""
 from .explanation_contract import (
-    ATTRIBUTE, RELATION, TAXONOMY, CLASSIFICATION, LIMIT, Claim, Draft, key, taxonomy_relation,
+    ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, LIMIT, Claim, Draft, key, taxonomy_relation,
 )
 
 from .question_types import PRODUCTS_FROM
@@ -11,7 +11,9 @@ def propose(request, evidence, *, excluded=(), direct_only=False):
     if request.aspect == PRODUCTS_FROM:
         direct = [item for item in positive if item.kind == "relation" and key(item.value) == key(request.entity)]
     else:
-        direct = [item for item in positive if key(item.subject) == key(request.entity)]
+        direct = [item for item in positive if key(item.subject) == key(request.entity)
+                  or (request.aspect == ("what", "overview") and item.kind == "relation"
+                      and key(item.value) == key(request.entity) and taxonomy_relation(item.predicate))]
     claims = []
 
     def add(claim):
@@ -22,6 +24,17 @@ def propose(request, evidence, *, excluded=(), direct_only=False):
         if request.aspect != CLASSIFICATION or (item.kind == "relation" and taxonomy_relation(item.predicate)):
             add(Claim(ATTRIBUTE if item.kind == "attribute" else RELATION,
                       item.subject, item.predicate, item.value, (item.id,)))
+    if request.aspect == ("what", "overview"):
+        for link in direct:
+            if (link.kind != "relation" or not taxonomy_relation(link.predicate)
+                    or key(link.value) != key(request.entity) or key(link.subject) == key(request.entity)):
+                continue
+            relation_claim = Claim(RELATION, link.subject, link.predicate, link.value, (link.id,))
+            if relation_claim not in claims:
+                continue
+            for desc in positive:
+                if desc.kind == "attribute" and desc.subject == link.subject:
+                    add(Claim(RELATED_DESCRIPTION, desc.subject, desc.predicate, desc.value, (link.id, desc.id)))
     if request.aspect == CLASSIFICATION and not direct_only:
         for first in direct:
             if not taxonomy_relation(first.predicate):
