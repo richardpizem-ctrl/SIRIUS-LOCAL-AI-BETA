@@ -51,6 +51,88 @@ class SharedRouting(unittest.TestCase):
         self.assertTrue(result["evidence"])
 
 
+    def test_bilingual_local_self_description(self):
+        app = self.app()
+        rows = {
+            "SK": {
+                "identity": ("Kto si?", "Čo je SIRIUS LOCAL AI BETA?", "Čo vlastne si ty?"),
+                "abilities": ("Čo dokážeš?", "Čo vieš robiť?", "Aké sú tvoje schopnosti?",
+                              "ÁNO TVOJE SCHOPNOSTI", "Aké máš obmedzenia?"),
+                "language": ("AKE SU TVOJE LINGVISTICKE SCHOPNOSTI?", "Aké jazyky podporuješ?",
+                             "Vieš po slovensky?", "Rozumieš mi?", "SIRIUS, vieš po anglicky?"),
+                "operation": ("Ako funguješ?", "Ako odpovedáš?", "Ako funguje Audítor v SIRIUS-e?"),
+                "memory": ("Čo si pamätáš?", "Ako funguje tvoja pamäť?"),
+                "learning": ("Ako sa učíš?", "Ako sa SIRIUS učí?"),
+                "network": ("Funguješ offline?", "Vieš pracovať bez internetu?"),
+                "comparison": ("S čím sa dáš prirovnať?", "Čomu sa podobáš?", "Si veľký jazykový model?"),
+            },
+            "EN": {
+                "identity": ("Who are you?", "What is SIRIUS LOCAL AI?", "What are you?"),
+                "abilities": ("What can you do?", "What are your abilities?", "Yes, your abilities", "What are your limitations?"),
+                "language": ("What are your linguistic capabilities?", "Do you understand Slovak?",
+                             "What languages do you support?", "SIRIUS, can you speak English?"),
+                "operation": ("How do you operate?", "How does SIRIUS work?", "How do you reason?"),
+                "memory": ("What do you remember?", "How does your memory work?"),
+                "learning": ("How do you learn?", "How does SIRIUS learn?"),
+                "network": ("Can you work offline?", "Do you need the internet?"),
+                "comparison": ("What are you comparable to?", "Are you a large language model?"),
+            },
+        }
+        for lang, topics in rows.items():
+            for topic, questions in topics.items():
+                for q in questions:
+                    with self.subTest(q=q):
+                        answer = self.ask(app, q, lang)
+                        self.assertEqual(topic, answer.get("self_topic"), answer)
+                        self.assertEqual("SELF_DESCRIPTION", answer["inspektor"]["intent"])
+                        self.assertIn("built-in SIRIUS" if lang == "EN" else "zabudovaný opis", answer["source_details"])
+        self.assertEqual([], self.legacy)
+
+    def test_self_clarification_options_and_cancel_are_local(self):
+        app = self.app()
+        for lang, unknown, yes, option, no in (
+            ("SK", "Čím ťa mám prekvapiť?", "ÁNO", "Áno, tvoje schopnosti", "NIE"),
+            ("EN", "What do I call you on Tuesdays?", "YES", "Yes, your capabilities", "NO"),
+        ):
+            with self.subTest(lang=lang):
+                for answer in (self.ask(app, unknown, lang), self.ask(app, yes, lang)):
+                    self.assertEqual("SELF_CLARIFY", answer["inspektor"]["intent"], answer)
+                    self.assertEqual("NEEDS_CLARIFICATION", answer["status"])
+                self.assertEqual("abilities", self.ask(app, option, lang)["self_topic"])
+                self.assertEqual("NO_PENDING_REQUEST", self.ask(app, yes, lang)["inspektor"]["intent"])
+                self.ask(app, unknown, lang)
+                self.assertEqual("SELF_CANCELLED", self.ask(app, no, lang)["inspektor"]["intent"])
+        self.assertFalse(app.runtime._awaiting_envoy_confirmation)
+        self.assertEqual([], self.legacy)
+
+    def test_self_turn_clears_old_approval_and_never_executes_tools(self):
+        app = self.app()
+        app._directory = lambda: "fixture-directory"
+        with patch.object(app, "_tool", side_effect=AssertionError("unexpected tool")):
+            self.assertEqual("pending_confirmation", self.ask(app, "terminal: mkdir fixture")["status"])
+            session = app.sessions[("test", "chat", "SK")]
+            session.state["_awaiting_envoy_confirmation"] = True
+            session.state["last_queried_entity"] = "unused web intent"
+            for q in ("Čím ťa mám prekvapiť?", "Áno, tvoje schopnosti"):
+                self.assertEqual(False, bool(self.ask(app, q).get("evidence")))
+            self.assertEqual("NO_PENDING_REQUEST", self.ask(app, "ÁNO")["inspektor"]["intent"])
+            self.assertIsNone(session.pending_tool)
+            self.assertFalse(app.runtime._awaiting_envoy_confirmation)
+        self.assertEqual([], self.legacy)
+
+    def test_self_menu_does_not_consume_new_topic_or_other_session(self):
+        app = self.app(sk=SimpleNamespace(entities={"sírius": {"definition": "Hviezda."},
+                                                  "sneh": {"definition": "Ľadové kryštály."}}, relations=[]),
+                       en=SimpleNamespace(entities={"sirius": {"definition": "A star."}}, relations=[]))
+        self.ask(app, "Čím ťa mám prekvapiť?")
+        self.assertEqual("NO_PENDING_REQUEST", self.ask(app, "ÁNO", session="other")["inspektor"]["intent"])
+        self.assertEqual("NO_PENDING_REQUEST", self.ask(app, "YES", "EN")["inspektor"]["intent"])
+        self.assert_answer(self.ask(app, "Čo je sneh?"), "sneh", "definition", "Ľadové kryštály.")
+        self.assertEqual("NO_PENDING_REQUEST", self.ask(app, "ÁNO")["inspektor"]["intent"])
+        self.assert_answer(self.ask(app, "Čo je Sírius?"), "sírius", "definition", "Hviezda.")
+        self.assertEqual("RUNTIME", self.ask(app, "What kind of star is Sirius?", "EN")["inspektor"]["intent"])
+        self.assertEqual("RUNTIME", self.ask(app, "Vieš mi povedať, čo je pomaranč?")["inspektor"]["intent"])
+
     def test_latin_element_names_bilingual(self):
         app = self.app()
         rows = (

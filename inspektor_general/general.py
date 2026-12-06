@@ -107,6 +107,9 @@ def describe_response(result, language):
                 details += ("\nSome supporting information is stored in the graph without a recorded source." if en else
                             "\nČasť podkladov mám uloženú v grafe, ale nemám pri nich uvedený zdroj.")
         return details
+    if result.get("response_source") == "sirius_local_profile":
+        return ("Source: built-in SIRIUS capability description; no web lookup." if en else
+                "Zdroj: zabudovaný opis SIRIUS-u; bez webového vyhľadávania.")
     if result.get("response_source") == "wikipedia_envoy":
         article = result.get("article_provenance") or {}
         if article.get("article_title") and article.get("source_url"):
