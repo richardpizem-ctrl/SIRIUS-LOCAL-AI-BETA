@@ -95,6 +95,23 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 trace=proof['dispatcher_result']['data']
                 assert trace['inspektor']['intent']=='PROVENANCE',proof
                 assert trace['source_details']==answer['source_details'],proof
+            self_questions=[
+                ('SK','AKE SU TVOJE LINGVISTICKE SCHOPNOSTI?','language'),
+                ('SK','Cim ta mam prekvapit?',None),
+                ('SK','Áno, tvoje schopnosti','abilities'),
+                ('EN','What languages do you support?','language'),
+                ('EN','What do I call you on Tuesdays?',None),
+                ('EN','Yes, your capabilities','abilities'),
+            ]
+            for language,text,topic in self_questions:
+                c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
+                response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                answer=payload['dispatcher_result']['data']
+                assert response.status==200 and answer.get('self_topic')==topic,payload
+                assert answer['inspektor']['intent']==('SELF_DESCRIPTION' if topic else 'SELF_CLARIFY'),payload
+                if topic:
+                    assert answer.get('response_source')=='sirius_local_profile',payload
         finally:
             orch.shutdown_requested.set();worker.join(timeout=25)
             orch.httpd_server.shutdown();orch.httpd_server.server_close()

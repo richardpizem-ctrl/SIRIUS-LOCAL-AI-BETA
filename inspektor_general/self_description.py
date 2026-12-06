@@ -1,0 +1,156 @@
+"""Local, bilingual self-description. This is not a knowledge or tool lookup."""
+import re
+
+PROFILE = {
+    "identity": (
+        "Som SIRIUS LOCAL AI BETA, lokálny znalostný a nástrojový asistent. "
+        "Pracujem so znalostným grafom, pravidlami a podporovanými funkciami.",
+        "I am SIRIUS LOCAL AI BETA, a local knowledge and tool assistant. "
+        "I work with a knowledge graph, rules, and supported functions.",
+    ),
+    "abilities": (
+        "Viem odpovedať z uložených poznatkov, porovnávať pojmy a nadviazať na tému. "
+        "Podporujem slovenčinu, angličtinu a vybrané nástroje. "
+        "Samostatné programovanie ani všeobecné porozumenie ako veľký jazykový model nemám.",
+        "I can answer from stored knowledge, compare terms, and follow up on a topic. "
+        "I support Slovak, English, and selected tools. "
+        "I do not have general language-model understanding or autonomous programming.",
+    ),
+    "language": (
+        "Spracúvam podporované otázky v slovenčine aj angličtine. Rozpoznávam niektoré "
+        "skloňované tvary a pri nadväzujúcej otázke viem použiť tému z rozhovoru. "
+        "Keď formuláciu neviem spoľahlivo priradiť, potrebujem spresnenie.",
+        "I handle supported questions in Slovak and English. I recognize some inflected "
+        "forms and can use the current topic for follow-ups. "
+        "If I cannot interpret the wording reliably, I need clarification.",
+    ),
+    "operation": (
+        "Otázku spracujem lokálne. Inšpektor rozpoznáva jej zámer, Analytik vyberá podklady "
+        "a Audítor pri odpovediach s podkladmi kontroluje, či z nich tvrdenie vyplýva. "
+        "Podklad nie je nezávislé overenie pravdivosti.",
+        "I process the question locally. The Inspector identifies the intent, the Analyst "
+        "selects evidence, and the Auditor checks whether grounded claims follow from it. "
+        "Supporting evidence is not independent verification.",
+    ),
+    "memory": (
+        "Pri nadväzujúcej otázke si v tejto relácii držím tému. Trvalé poznatky čítam "
+        "z lokálneho slovenského alebo anglického grafu. Z toho nevyplýva, že si pamätám celý rozhovor.",
+        "I keep the current topic for follow-ups in this session. I read lasting knowledge "
+        "from the local Slovak or English graph. That does not mean I remember the whole conversation.",
+    ),
+    "learning": (
+        "Professor môže navrhovať podložené vzťahy. Pri podporovanom učení od používateľa "
+        "alebo vyhľadávaní cez Envoy si pýtam potvrdenie, keď je potrebné. Nie každá veta končí v grafe.",
+        "Professor can propose supported relationships. For supported learning from the user "
+        "or Envoy lookup, I request confirmation when required. Not every sentence is stored.",
+    ),
+    "network": (
+        "Bežné odpovede z lokálnych poznatkov fungujú bez internetu. "
+        "Voliteľné vyhľadávanie cez Envoy sa spustí len po schválení príslušnej požiadavky.",
+        "Answers backed by local knowledge work offline. Optional Envoy lookup runs "
+        "only after approval of the specific request.",
+    ),
+    "comparison": (
+        "Môžeš ma prirovnať k lokálnemu znalostnému a nástrojovému asistentovi. "
+        "Používam graf a pravidlá, nie veľký jazykový model na voľnú konverzáciu.",
+        "You can compare me to a local knowledge and tool assistant. "
+        "I use a graph and rules, not a large language model for open conversation.",
+    ),
+}
+CLARIFY = (
+    "Pýtaš sa na mňa, ale tejto formulácii ešte nerozumiem. "
+    "Myslíš moje schopnosti, jazyky, spôsob fungovania, pamäť alebo porovnanie s iným asistentom?",
+    "You are asking about me, but I do not understand this wording yet. "
+    "Do you mean my abilities, languages, operation, memory, or comparison with another assistant?",
+)
+OPTIONS = {
+    "SK": {
+        "abilities": r"(?:tvoje |moje )?(?:schopnosti|moznosti|co dokazes)",
+        "language": r"(?:tvoje |moje )?(?:jazykove schopnosti|lingvisticke schopnosti|jazyky|slovencina a anglictina)",
+        "operation": r"(?:tvoj |moj )?(?:sposob fungovania|fungovanie|ako fungujes)",
+        "memory": r"(?:tvoja |moja )?(?:pamat|co si pamatas)",
+        "comparison": r"(?:tvoje |moje )?(?:porovnanie(?: s inym asistentom)?|prirovnanie)",
+    },
+    "EN": {
+        "abilities": r"(?:your |my )?(?:abilities|skills|capabilities|what you can do)",
+        "language": r"(?:your |my )?(?:languages|language skills|linguistic abilities|linguistic capabilities)",
+        "operation": r"(?:your |my )?(?:operation|how you work)",
+        "memory": r"(?:your |my )?(?:memory|what you remember)",
+        "comparison": r"(?:your |my )?(?:comparison(?: with another assistant)?)",
+    },
+}
+
+QUESTION = {
+    "SK": r"^(?:co|kto|ako|ake|aka|aky|ktore|ktory|ktora|preco|kde|kedy|kolko|k comu|ku comu|comu|s cim|cim|z coho|odkial|si|mas|vies|fungujes|rozumies|pouzivas|dokazes|pamatas|ucis|porovnaj|povedz)\b",
+    "EN": r"^(?:what|which|who|how|why|where|when|are|is|do|does|did|can|could|will|would|tell|compare)\b",
+}
+ADDRESS = {
+    "SK": r"\b(?:ta|teba|ty|ti|tvoj(?:a|e|u|ej|om|ich|imi)?|tebe|o sebe|mas|podporujes|dokazes|fungujes|rozumies|pouzivas|pamatas|ucis|vies|odpovedas|spracujes)\b|^(?:co|kto) (?:vlastne )?si\b|^(?:si|mas)\s+\S",
+    "EN": r"\b(?:you|your|yours|yourself)\b",
+}
+TOPICS = {
+    "SK": (
+        ("language", r"\b(?:lingvist\w*|jazyk\w*|slovensk\w*|slovencin\w*|anglick\w*|anglictin\w*|gramatik\w*|rozumies mi|diakritik\w*|preklep\w*)\b"),
+        ("comparison", r"\b(?:porov\w*|prirovn\w*|podobas|llm|jazykovy model|chatgpt|codex)\b"),
+        ("network", r"\b(?:internet\w*|offline|online|siet\w*|envoy)\b"),
+        ("learning", r"\b(?:ucis|uci|ucenie|naucis|professor)\b"),
+        ("memory", r"\b(?:pamat\w*|zapam\w*|kontext\w*|uklad\w*)\b"),
+        ("operation", r"\b(?:fungujes|fungovanie|odpovedas|spracujes|odvodz\w*|uvazujes|rozmyslas|mechanizm\w*|audit\w*|architektur\w*)\b"),
+        ("abilities", r"\b(?:schopnost\w*|moznost\w*|dokazes|robit|zvlad\w*|nevies|obmedzen\w*|podporu\w*)\b"),
+    ),
+    "EN": (
+        ("language", r"\b(?:linguistic\w*|language\w*|slovak|english|grammar|typos?|inflections?)\b"),
+        ("comparison", r"\b(?:compar\w*|similar|llm|large language model|chatgpt|codex)\b"),
+        ("network", r"\b(?:internet|offline|online|network|envoy)\b"),
+        ("learning", r"\b(?:learn\w*|professor)\b"),
+        ("memory", r"\b(?:memory|remember\w*|context|store\w*)\b"),
+        ("operation", r"\b(?:work|operate|operation|reason\w*|audit\w*|architecture)\b"),
+        ("abilities", r"\b(?:abilities|skills|capabilit\w*|limits?|limitations?|what can you do|what do you do|what can sirius do)\b"),
+    ),
+}
+
+
+def classify(norm, language, pending=False, raw=""):
+    """Return a known local topic, a safe clarification, cancellation, or no match."""
+    norm = norm.replace("’", "'")
+    norm = re.sub(r"^(?:sirius(?: local ai(?: beta)?)?)[,:]\s*", "", norm)
+    norm = re.sub(r"^(?:prosim(?: ta)?[, ]+|please[, ]+)", "", norm)
+    choice = re.sub(r"^(?:ano|yes|jasne|sure)[, ]+", "", norm)
+    possessive = r"^tvoj(?:a|e)?\b" if language == "SK" else r"^your\b"
+    if pending or re.match(possessive, choice):
+        for topic, pattern in OPTIONS[language].items():
+            if re.fullmatch(pattern, choice):
+                return topic
+    if pending and norm in ({"ano", "jasne", "ok"} if language == "SK" else {"yes", "sure", "ok"}):
+        return "clarify"
+    if pending and norm == ("nie" if language == "SK" else "no"):
+        return "cancel"
+    if norm in {"inspektor", "inspektor general"}:
+        return "abilities"
+
+    if norm in {"si", "mas"}:
+        return None
+    if not re.search(QUESTION[language], norm):
+        return None
+    # Ignore the conversational wrapper; classify the question inside it.
+    norm = re.sub(r"^(?:vies mi (?:povedat|vysvetlit)|can you (?:tell me|explain))[, ]+"
+                  r"(?=(?:co|kto|ako|preco|ake|ktore|what|which|who|how|why)\b)", "", norm)
+    vocative = bool(re.match(r"^\s*sirius(?: local ai(?: beta)?)?[,:]", raw, re.I))
+    named = bool(re.search(r"\bsirius(?:u|om|e)?(?: local ai(?: beta)?)?\b", norm))
+    astronomy = re.search(r"\b(?:hviezd\w*|suhvezd\w*|astronom\w*|star|constellation|sirius [ab])\b", norm)
+    explicit_program = "sirius local ai" in norm
+    if named and not explicit_program and not vocative and (astronomy or "sírius" in raw.casefold()):
+        named = False
+    if not (named or vocative or re.search(ADDRESS[language], norm)
+            or norm in {"co vies robit", "s cim sa das porovnat", "s cim sa das prirovnat", "comu sa podobas"}):
+        return None
+    if re.fullmatch(r"(?:co|kto) (?:vlastne )?si(?: ty)?|what are you|who are you|"
+                    r"(?:povedz mi o sebe|tell me about yourself)|(?:co|kto) je sirius(?: local ai(?: beta)?)?|(?:what|who) is sirius(?: local ai(?: beta)?)?", norm):
+        return "identity"
+    # LLM comparisons are more specific than the generic word "language".
+    if re.search(r"\b(?:llm|large language model|jazykovy model|chatgpt|codex)\b", norm):
+        return "comparison"
+    for topic, pattern in TOPICS[language]:
+        if re.search(pattern, norm):
+            return topic
+    return "clarify"

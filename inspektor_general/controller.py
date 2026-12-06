@@ -19,6 +19,7 @@ class ConversationSession:
     last_source_trace: dict | None = None
     pending_tool: str | None = None
     pending_directory: str | None = None
+    pending_self: bool = False
 
 
 class InspectorGeneral:
@@ -87,26 +88,23 @@ class InspectorGeneral:
                 if key[0] == session_id:
                     del self.sessions[key]
 
-    @staticmethod
-    def self_question(norm):
-        identity = (
-            r"(?:kto|co) (?:vlastne )?si(?: ty)?",
-            r"(?:k comu|ku comu|s cim) (?:ta|teba) (?:(?:mam|mozem|mozeme) )?(?:porovnat|prirovnat)",
-            r"s cim sa das (?:porovnat|prirovnat)",
-            r"comu sa podobas",
-            r"(?:who|what) are you",
-            r"what (?:can|should) i compare you (?:to|with)",
-            r"what are you comparable to",
-            r"(?:si|are you)(?: an?)? llm",
-        )
-        if any(re.fullmatch(pattern, norm) for pattern in identity):
-            return "SELF_DESCRIPTION"
-        # Recognize an unresolved question directed at the assistant, rather
-        # than inventing a KG entity out of its wording. Do not match 'si':
-        # it is also the chemical symbol for silicon.
-        question = re.match(r"^(?:co|kto|ako|aky|aka|ake|preco|k comu|s cim|what|who|how|why|are|do|can)\b", norm)
-        pronoun = re.search(r"\b(?:ta|teba|ty|ti|tvoj|tvoja|tvoje|you|your)\b", norm)
-        return "SELF_CLARIFY" if question and pronoun else None
+    def _self_answer(self, text, norm, language, session):
+        from .self_description import CLARIFY, PROFILE, classify
+
+        topic = classify(norm, language, session.pending_self, raw=text)
+        session.pending_self = topic == "clarify"
+        if topic is None:
+            return None
+        self._clear_pending()
+        session.pending_tool = session.pending_directory = None
+        session.answer = {}
+        en = language == "EN"
+        if topic == "clarify":
+            return self.reply(CLARIFY[int(en)], language, "SELF_CLARIFY", status="NEEDS_CLARIFICATION")
+        if topic == "cancel":
+            return self.reply("Cancelled." if en else "Zrušené.", language, "SELF_CANCELLED")
+        return self.reply(PROFILE[topic][int(en)], language, "SELF_DESCRIPTION",
+                          self_topic=topic, response_source="sirius_local_profile")
 
     def _tool(self, command, language):
         if self.terminal is None:
@@ -190,15 +188,11 @@ class InspectorGeneral:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
         social = self.ALIASES.get(norm, norm)
         if social in self.SOCIAL:
+            session.pending_self = False
             return self.reply(self.SOCIAL[social][int(en)], language, "SOCIAL_CHITCHAT")
-        if norm in {"co dokazes", "co vies robit", "what can you do", "inspektor", "inspektor general"}:
-            return self.reply(
-                ("I can discuss stored topics, compare them, handle existing learning confirmations, and use terminal tools. "
-                 "Try: list files; read file name.py; check syntax name.py; terminal: help. "
-                 "General autonomous programming is not implemented.") if en else
-                ("Viem odpovedať z uložených poznatkov, porovnávať pojmy, spracovať existujúce potvrdenia učenia a použiť nástroje terminálu. "
-                 "Skús: vypíš súbory; prečítaj názov.py; skontroluj syntax názov.py; terminál: help. "
-                 "Všeobecné samostatné programovanie zatiaľ nie je implementované."), language, "CAPABILITIES")
+        own = self._self_answer(text, norm, language, session)
+        if own is not None:
+            return own
         question, repaired_question = parse_input_question(text, language)
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
         # Preserve the existing approval flow for completely unknown definitions.
@@ -216,28 +210,6 @@ class InspectorGeneral:
                 if not matches and not known_alias:
                     question = None
         contextual = question is not None and question["topic"] is None
-        self_intent = None if contextual else self.self_question(norm)
-        if self_intent:
-            session.answer = {}
-            self.runtime._awaiting_envoy_confirmation = False
-            self.runtime.last_queried_entity = None
-            self.runtime.last_queried_raw_input = None
-            self.runtime.last_queried_attribute = None
-            if self_intent == "SELF_DESCRIPTION":
-                message = ("You can compare me to a local knowledge and tool assistant. "
-                           "I use a knowledge graph, rules and supported commands. "
-                           "Inspector General coordinates these functions. I do not yet have "
-                           "the general conversational understanding of an LLM or autonomous programming abilities like Codex.") if en else (
-                           "Môžeš ma prirovnať k lokálnemu znalostnému a nástrojovému asistentovi. "
-                           "Pracujem so znalostným grafom, pravidlami a podporovanými príkazmi. "
-                           "INŠPEKTOR GENERÁL tieto funkcie koordinuje. Všeobecné porozumenie rozhovoru "
-                           "ako pri LLM ani samostatné programovanie ako Codex zatiaľ nemám.")
-            else:
-                message = ("You are asking about me, but I do not yet understand this wording. "
-                           "Do you mean my abilities, my operation, or a comparison with another assistant?") if en else (
-                           "Pýtaš sa na mňa, ale tejto formulácii ešte nerozumiem. "
-                           "Myslíš moje schopnosti, spôsob fungovania alebo porovnanie s iným asistentom?")
-            return self.reply(message, language, self_intent)
         if norm in self.FOLLOW:
             return self._follow(self.FOLLOW[norm], language, session, text)
 
