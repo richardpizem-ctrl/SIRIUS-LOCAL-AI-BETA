@@ -147,4 +147,7 @@ The named release asset is the tested distribution. Repository source snapshots 
 
 Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovakia
 
+### Topic questions vs. questions about SIRIUS (SK / EN)
 
+- `Čo vieš o energii?` / `What do you know about energy?` requests a local knowledge-graph overview. SIRIUS can show definitions of explicitly linked types when the graph contains them; matching words alone do not link two topics.
+- `Čo vieš o sebe?` / `What do you know about yourself?` requests the built-in profile. The source panel distinguishes that profile from graph evidence. Topic overviews do not start an Envoy lookup.

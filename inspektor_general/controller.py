@@ -181,7 +181,7 @@ class InspectorGeneral:
                 self._save(session)
 
     def _process(self, data, text, norm, language, session):
-        from .question_answering import parse_input_question, knowledge_view, find_question_topics
+        from .question_answering import route_question, knowledge_view, find_question_topics
 
         en = language == "EN"
         if not text:
@@ -190,13 +190,18 @@ class InspectorGeneral:
         if social in self.SOCIAL:
             session.pending_self = False
             return self.reply(self.SOCIAL[social][int(en)], language, "SOCIAL_CHITCHAT")
-        own = self._self_answer(text, norm, language, session)
-        if own is not None:
-            return own
-        question, repaired_question = parse_input_question(text, language)
+        question, repaired_question, thematic = route_question(text, language)
+        if thematic:
+            # A thematic question is not a request about the addressee; it
+            # replaces any earlier self-description clarification.
+            session.pending_self = False
+        else:
+            own = self._self_answer(text, norm, language, session)
+            if own is not None:
+                return own
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
         # Preserve the existing approval flow for completely unknown definitions.
-        if question and question['aspect'] == 'definition' and not repaired_question:
+        if question and question['aspect'] == 'definition' and not repaired_question and not thematic:
             from runtime5.TECHNIC import _edges
             from .topic_resolution import has_alias_edge
             try:

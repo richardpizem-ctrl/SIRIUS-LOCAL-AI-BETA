@@ -95,6 +95,16 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 trace=proof['dispatcher_result']['data']
                 assert trace['inspektor']['intent']=='PROVENANCE',proof
                 assert trace['source_details']==answer['source_details'],proof
+            for language,text,entity in [('SK','Čo vieš o energii?','energia'),
+                                         ('EN','What do you know about electromagnetic field?','electromagnetic field')]:
+                c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
+                response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                answer=payload['dispatcher_result']['data']
+                assert response.status==200 and answer['entity']==entity,payload
+                assert answer['inspektor']['intent']=='GROUNDED_QUESTION',payload
+                assert answer['audit_trace']['verdict']=='audited',payload
+                assert answer['audit_trace']['aspect']==['what','overview'],payload
             self_questions=[
                 ('SK','AKE SU TVOJE LINGVISTICKE SCHOPNOSTI?','language'),
                 ('SK','Cim ta mam prekvapit?',None),

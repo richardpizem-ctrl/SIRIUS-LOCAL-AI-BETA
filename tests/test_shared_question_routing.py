@@ -55,7 +55,7 @@ class SharedRouting(unittest.TestCase):
         app = self.app()
         rows = {
             "SK": {
-                "identity": ("Kto si?", "Čo je SIRIUS LOCAL AI BETA?", "Čo vlastne si ty?"),
+                "identity": ("Kto si?", "Čo je SIRIUS LOCAL AI BETA?", "Čo vlastne si ty?", "Čo vieš o SIRIUSe?"),
                 "abilities": ("Čo dokážeš?", "Čo vieš robiť?", "Aké sú tvoje schopnosti?",
                               "ÁNO TVOJE SCHOPNOSTI", "Aké máš obmedzenia?"),
                 "language": ("AKE SU TVOJE LINGVISTICKE SCHOPNOSTI?", "Aké jazyky podporuješ?",
@@ -67,7 +67,7 @@ class SharedRouting(unittest.TestCase):
                 "comparison": ("S čím sa dáš prirovnať?", "Čomu sa podobáš?", "Si veľký jazykový model?"),
             },
             "EN": {
-                "identity": ("Who are you?", "What is SIRIUS LOCAL AI?", "What are you?"),
+                "identity": ("Who are you?", "What is SIRIUS LOCAL AI?", "What are you?", "What do you know about SIRIUS?"),
                 "abilities": ("What can you do?", "What are your abilities?", "Yes, your abilities", "What are your limitations?"),
                 "language": ("What are your linguistic capabilities?", "Do you understand Slovak?",
                              "What languages do you support?", "SIRIUS, can you speak English?"),
@@ -130,8 +130,74 @@ class SharedRouting(unittest.TestCase):
         self.assert_answer(self.ask(app, "Čo je sneh?"), "sneh", "definition", "Ľadové kryštály.")
         self.assertEqual("NO_PENDING_REQUEST", self.ask(app, "ÁNO")["inspektor"]["intent"])
         self.assert_answer(self.ask(app, "Čo je Sírius?"), "sírius", "definition", "Hviezda.")
+        self.assert_answer(self.ask(app, "Čo vieš o Síriuse?"), "sírius", "overview", "Hviezda.")
         self.assertEqual("RUNTIME", self.ask(app, "What kind of star is Sirius?", "EN")["inspektor"]["intent"])
         self.assertEqual("RUNTIME", self.ask(app, "Vieš mi povedať, čo je pomaranč?")["inspektor"]["intent"])
+
+    def test_topic_overview_routes_live_regression_without_self_profile(self):
+        app = self.app(sk=public_graph("autosave_kg.json"))
+        for q in ("Čo vieš o energii?", "CO VIES O ENERGII", "SIRIUS, čo vieš o energii?",
+                  "„Čo mi povieš o energii?“", "Povedz mi o energii."):
+            with self.subTest(q=q):
+                self.ask(app, "Čím ťa mám prekvapiť?")
+                answer = self.ask(app, q)
+                self.assertEqual("GROUNDED_QUESTION", answer["inspektor"]["intent"], answer)
+                self.assertEqual("energia", answer["entity"])
+                self.assertIn("fyzikálna veličina", answer["message"])
+                self.assertIn("Skontrolované tvrdenia k pojmu: energia", answer["source_details"])
+                self.assertEqual("NO_PENDING_REQUEST", self.ask(app, "ÁNO")["inspektor"]["intent"])
+        self.assertEqual([], self.legacy)
+
+    def test_overview_lists_only_explicitly_linked_topics_and_audits_descriptions(self):
+        for lang, root, child, noise, blocked, question, relation, desc in (
+            ("SK", "energia", "magnetická energia", "slnečná energia", "temná energia",
+             "Čo vieš o energii?", "je druh", "Energia spojená s magnetickým poľom."),
+            ("EN", "energy", "magnetic energy", "solar energy", "dark energy",
+             "What do you know about energy?", "is a type of", "Energy associated with a magnetic field."),
+        ):
+            with self.subTest(lang=lang):
+                graph = SimpleNamespace(entities={root: {"definition": "Root description."},
+                    child: {"definition": desc}, noise: {"definition": "Unlinked description."},
+                    blocked: {"definition": "Rejected description."}}, relations=[
+                        {"source": child, "relation": relation, "target": root},
+                        {"source": blocked, "relation": relation, "target": root},
+                        {"source": blocked, "relation": relation, "target": root, "negated": True},
+                    ])
+                before = deepcopy(graph)
+                app = self.app(**{lang.lower(): graph})
+                answer = self.ask(app, question, lang)
+                self.assertIn(desc, answer["message"], answer)
+                self.assertIn(child, answer["source_details"])
+                self.assertNotIn(noise, answer["message"])
+                self.assertNotIn("Rejected description", answer["message"])
+                self.assertNotIn(blocked, answer["message"])
+                claims = answer["audit_trace"]["claims"]
+                link = next(c for c in claims if c["rule_id"] == "related_topic_description")
+                self.assertEqual(2, len(link["evidence_ids"]))
+                self.assertEqual(graph, before)
+        self.assertEqual([], self.legacy)
+
+    def test_topic_self_and_missing_evidence_are_distinct(self):
+        app = self.app(sk=SimpleNamespace(entities={"energia": {"definition": "Opis."}}, relations=[]),
+                       en=SimpleNamespace(entities={"energy": {"definition": "Description."}}, relations=[]))
+        for lang, profile, missing, implicit, calls, follow in (
+            ("SK", "Čo vieš o sebe?", "Čo vieš o zxq?", "Čo vieš o tom?",
+             "SIRIUS, čo vieš o energii?", "Čo vieš o tom?"),
+            ("EN", "What do you know about yourself?", "What do you know about zxq?",
+             "What do you know about it?", "SIRIUS, what can you tell me about energy?",
+             "What do you know about it?"),
+        ):
+            with self.subTest(lang=lang):
+                self.assertEqual("SELF_DESCRIPTION", self.ask(app, profile, lang)["inspektor"]["intent"])
+                answer = self.ask(app, missing, lang)
+                self.assertEqual("GROUNDED_QUESTION", answer["inspektor"]["intent"])
+                self.assertEqual("NEEDS_CLARIFICATION", answer["status"])
+                self.assertEqual("NEEDS_CLARIFICATION", self.ask(app, implicit, lang)["status"])
+                self.assertEqual("OK", self.ask(app, calls, lang)["status"])
+                answer = self.ask(app, follow, lang)
+                self.assertEqual("CONTEXT_FOLLOWUP", answer["inspektor"]["intent"])
+                self.assertEqual("energia" if lang == "SK" else "energy", answer["entity"])
+        self.assertEqual([], self.legacy)
 
     def test_latin_element_names_bilingual(self):
         app = self.app()

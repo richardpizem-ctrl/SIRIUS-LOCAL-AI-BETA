@@ -55,12 +55,12 @@ def parse_question(text, language):
     # Keep WHAT, products, existence, cause and mechanism as separate contracts.
     aspects = (
         (r'(?:what is|what are|who is|who are) (.+)', 'what', 'definition'),
-        (r'(?:tell me about|general overview of) (.+)', 'what', 'overview'),
+        (r'(?:tell me about|general overview of|what do you know about|what can you tell me about) (.+)', 'what', 'overview'),
         (r'what (?:do|does) (.+?) (?:produce|release)', 'what', 'products'),
         (r'why (?:do|does|did) (.+?) exist', 'why', 'existence'),
     ) if en else (
         (r'(?:co je|co su|kto je|kto su) (.+)', 'what', 'definition'),
-        (r'(?:povedz mi o|vseobecny prehlad o) (.+)', 'what', 'overview'),
+        (r'(?:povedz mi o|vseobecny prehlad o|co (?:vies(?: povedat)? o|mi povies o)) (.+)', 'what', 'overview'),
         (r'co sa (?:zo|z) (.+?) (?:vytvara|uvolnuje)', 'what', 'products'),
         (r'co (?:vytvara|uvolnuje) (.+)', 'what', 'products'),
         (r'co (.+?) (?:vytvara|uvolnuje)', 'what', 'products'),
@@ -68,9 +68,11 @@ def parse_question(text, language):
         (r'preco (.+?) (?:existuje|existuju)', 'why', 'existence'),
     )
     contextual_aspects = (
+        (r'(?:tell me about|what do you know about|what can you tell me about) (?:it|that|this)', 'what', 'overview'),
         (r'what (?:do|does) (?:it|they|this|that) (?:produce|release)', 'what', 'products'),
         (r'why (?:do|does|did) (?:it|they|this|that) exist', 'why', 'existence'),
     ) if en else (
+        (r'(?:povedz mi o|co vies(?: povedat)? o|co mi povies o) (?:tom|nom|nej)', 'what', 'overview'),
         (r'co (?:vytvara|uvolnuje)', 'what', 'products'),
         (r'co sa (?:z nej|z neho|z toho|z nich) (?:vytvara|uvolnuje)', 'what', 'products'),
         (r'preco (?:existuje|existuju)(?: (?:ona|on|ono|to|tie))?', 'why', 'existence'),
@@ -174,6 +176,31 @@ def _one_edit(a, b):
     positions = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
     return (len(positions) == 1 or (len(positions) == 2 and positions[1] == positions[0] + 1
             and a[positions[0]] == b[positions[1]] and a[positions[1]] == b[positions[0]]))
+
+
+_VOCATIVE = re.compile(r'^sirius(?: local ai(?: beta)?)?\s*[:,]\s*', re.I)
+_SELF_OBJECTS = {
+    "SK": r"(?:sebe|tebe|sirius(?:e|u)?(?: local ai(?: beta)?)?|tvoj\w+ .+)",
+    "EN": r"(?:you|yourself|sirius(?: local ai(?: beta)?)?|your .+)",
+}
+
+
+def route_question(text, language):
+    """Distinguish a named subject from addressing SIRIUS by name."""
+    cleaned = _unwrap_question(text)
+    inner = _VOCATIVE.sub("", cleaned, count=1)
+    question, repaired = parse_input_question(inner if inner != cleaned else text, language)
+    topic = question.get("topic") if question else None
+    if question and question["aspect"] == "overview" and topic is None:
+        return question, repaired, True
+    # An accented astronomical name is not the local product name.
+    astronomical_name = bool(topic and re.fullmatch(r"sirius(?:e|u)?", topic)
+                             and re.search(r"\bsírius(?:e|u)?\b", inner.casefold()))
+    explicit = bool(topic and (question["aspect"] == "overview" or inner != cleaned)
+                    and (astronomical_name or not re.fullmatch(_SELF_OBJECTS[language], topic))
+                    and not (language == "EN" and topic in {"it", "that", "this"})
+                    and not (language == "SK" and topic in {"tom", "nom", "nej"}))
+    return question, repaired, explicit
 
 
 def parse_input_question(text, language):
@@ -338,10 +365,22 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                 indirect_alias = any(has_alias_edge(name, edges, language) for name in matches)
                 matches = sorted({key for match in matches for key in resolve_topic(match, entities, edges, language)})
         else:
-            matches, guessed = find_question_topics(topic, entities, edges, language)
-            if guessed:
-                route = "typo"
-                indirect_alias = nearby_graph_alias(topic, edges, language)
+            matches = []
+            if aspect == ("what", "overview") and not en:
+                asked = topic.strip(_QUOTES).strip()
+                matches = resolve_topic(asked, entities, edges, language)
+                if not matches:
+                    forms = types.inflected_topic(normalize(asked), entities, normalize)
+                    if forms:
+                        route = "inflection"
+                        indirect_alias = any(has_alias_edge(name, edges, language) for name in forms)
+                        matches = sorted({key for form in forms
+                                          for key in resolve_topic(form, entities, edges, language)})
+            if not matches:
+                matches, guessed = find_question_topics(topic, entities, edges, language)
+                if guessed:
+                    route = "typo"
+                    indirect_alias = nearby_graph_alias(topic, edges, language)
     if len(matches) != 1:
         if matches:
             message = ("Ambiguous name. Please specify: " if en else "Nejednoznačný názov. Spresni: ") + ", ".join(matches) + "."
@@ -417,7 +456,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
 def _collect_evidence(request, entities, edges):
     """Build the evidence from the selected language graph before analysis."""
     from runtime5.TECHNIC import _attributes, _provenance
-    from .explanation_contract import CLASSIFICATION, Evidence, key, taxonomy_relation
+    from .explanation_contract import CLASSIFICATION, Evidence, Request, key, taxonomy_relation
 
     def voted_negative(record):
         return record.get("negated") is True or record.get("polarity") == "negative"
@@ -485,6 +524,15 @@ def _collect_evidence(request, entities, edges):
         roots = [e for e in typed if key(e["source"]) == key(entity)]
         intermediate = {key(e["target"]) for e in roots if not voted_negative(e)}
         selected = [e for e in typed if key(e["source"]) in intermediate | {key(entity)}]
+    elif aspect == ("what", "overview"):
+        from .explanation_contract import definition_relation
+        # The overview includes only relationships grounded in this graph;
+        # sharing a word in the label is not evidence that topics are related.
+        selected = [e for e in edges if final_record(e) and (
+            (not rows and e["source"] == entity
+             and definition_relation(e["relation"], e["target"], request.language))
+            or (e["target"] == entity and e["source"] in entities
+                and e["source"] != entity and taxonomy_relation(e["relation"])))]
     elif aspect == ("what", "definition") and not rows:
         from .explanation_contract import definition_relation
         selected = [e for e in edges if final_record(e) and e["source"] == entity
@@ -500,4 +548,13 @@ def _collect_evidence(request, entities, edges):
     for edge in selected:
         add(edge["source"], "relation", edge["relation"], edge["target"], _provenance(edge, entities),
             voted_negative(edge))
+    if aspect == ("what", "overview"):
+        children = sorted({e["source"] for e in selected if e["target"] == entity
+                           and taxonomy_relation(e["relation"]) and not voted_negative(e)})[:3]
+        for child in children:
+            definition = _collect_evidence(Request(request.language, child, ("what", "definition")),
+                                           entities, edges)
+            for item in definition:
+                if item.kind == "attribute":
+                    add(item.subject, item.kind, item.predicate, item.value, dict(item.sources), item.negative)
     return tuple(rows)
