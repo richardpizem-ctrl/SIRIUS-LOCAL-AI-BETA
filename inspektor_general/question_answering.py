@@ -453,6 +453,20 @@ def _collect_evidence(request, entities, edges):
             if not isinstance(text, str) or not text.strip() or not final_record(record):
                 continue
             provenance = _provenance(record, {})
+            if label == "zhrnutie" and attrs.get("stav") == "obohatené_cez_envoy":
+                from runtime5.envoy_normalizer_5 import complete_article_excerpt
+                from runtime5.envoy_normalizer_5 import article_lead
+                lead = article_lead(text)
+                text = complete_article_excerpt(lead, len(lead))
+                if not text:
+                    # Old data remains untouched; do not release navigation lists or fragments.
+                    continue
+                stored = attrs.get("zhrnutie_provenance")
+                if isinstance(stored, dict):
+                    recorded = {k: stored[k] for k in ("origin", "article_title", "source_url")
+                                if isinstance(stored.get(k), str) and stored[k].strip()}
+                    if recorded:
+                        provenance = recorded
             if provenance == {"origin": "neznámy"}:
                 provenance = _provenance({"source": entity}, entities)
                 # Old saved Envoy definitions retained this acquisition marker,

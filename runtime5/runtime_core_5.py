@@ -12,7 +12,7 @@ from .behavior_filter_5 import BehaviorFilter5
 from .contextual_behavior_engine_5 import ContextualBehaviorEngine5
 from .envoy_client_5 import EnvoyClient5
 from .envoy_execution_layer_5 import EnvoyExecutionLayer5
-from .envoy_normalizer_5 import EnvoyNormalizer5, strip_article_navigation
+from .envoy_normalizer_5 import EnvoyNormalizer5, complete_article_excerpt, strip_article_navigation
 from .envoy_permission_layer_5 import PermissionLayer5
 from .envoy_quarantine_5 import EnvoyQuarantine5
 from .health_monitor_5 import HealthMonitor5
@@ -1211,18 +1211,25 @@ class RuntimeCore:
                 return {"status": status, "entity": ent_name, "message": message, "response": message}
             summary = strip_article_navigation(normalized.get("summary") or normalized.get("content") or "")
             if envoy_result.get("status") == "envoy-success" and (
-                not summary.strip() or summary.count("(") > summary.count(")")
+                not summary or complete_article_excerpt(summary, len(summary)) != summary
             ):
-                envoy_result = {"status": "envoy-error", "error": "Incomplete Envoy definition"}
+                envoy_result = {"status": "envoy-incomplete", "error": (
+                    "The definition is incomplete; nothing was saved." if is_en else
+                    "Definícia je neúplná; nič som neuložil."
+                )}
             if envoy_result.get("status") == "envoy-success":
                 payload = envoy_result.get("normalized", {})
                 title = payload.get("title") or target_ent.capitalize()
-                canonical_node = title.strip().lower()
+                canonical_node = ent_name if payload.get("scoped") else title.strip().lower()
                 text_content = summary
+                article = payload.get("provenance") or {}
+                provenance = {k: article[k] for k in ("origin", "article_title", "source_url")
+                              if isinstance(article.get(k), str) and article[k].strip()}
 
                 self.kg.set_attribute(canonical_node, "stav", "obohatené_cez_envoy")
-                self.kg.set_attribute(canonical_node, "nazov", title)
+                self.kg.set_attribute(canonical_node, "nazov", canonical_node if payload.get("scoped") else title)
                 self.kg.set_attribute(canonical_node, "zhrnutie", text_content)
+                self.kg.set_attribute(canonical_node, "zhrnutie_provenance", provenance)
 
                 query_clean = ent_name.strip().lower()
                 if query_clean != canonical_node:
@@ -1265,6 +1272,7 @@ class RuntimeCore:
                     "message": res_line,
                     "response": res_line,
                     "response_source": "wikipedia_envoy" if text_content else None,
+                    "article_provenance": provenance,
                     "dispatcher_result": {"entity": canonical_node, "message": res_line}
                 }
             else:
@@ -1281,7 +1289,8 @@ class RuntimeCore:
                     )
                 msg = f"SIRIUS [Envoy]: {fail_err}"
                 self._color_log(msg)
-                return {"status": "NOT_FOUND", "entity": ent_name, "message": msg, "response": msg, "dispatcher_result": {"message": msg}}
+                status = "NEEDS_CLARIFICATION" if envoy_result.get("status") == "envoy-ambiguous" else "NOT_FOUND"
+                return {"status": status, "entity": ent_name, "message": msg, "response": msg, "dispatcher_result": {"message": msg}}
 
         if self._awaiting_envoy_confirmation:
             if clean_input in ("nie", "no", "n") or clean_input.startswith("nie ") or clean_input.startswith("no "):

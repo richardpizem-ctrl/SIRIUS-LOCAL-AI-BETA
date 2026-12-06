@@ -108,6 +108,11 @@ def describe_response(result, language):
                             "\nČasť podkladov mám uloženú v grafe, ale nemám pri nich uvedený zdroj.")
         return details
     if result.get("response_source") == "wikipedia_envoy":
+        article = result.get("article_provenance") or {}
+        if article.get("article_title") and article.get("source_url"):
+            return ("Source: " if en else "Zdroj: ") + ", ".join(
+                article[key] for key in ("origin", "article_title", "source_url") if article.get(key)
+            )
         return ("Source: Wikipedia, retrieved by Envoy." if en else
                 "Zdroj: Wikipédia, načítaná cez Envoy.")
     return ("Source details are not available for this response." if en else

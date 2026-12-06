@@ -23,6 +23,41 @@ def strip_article_navigation(text: str) -> str:
     ).strip()
 
 
+# Find boundaries on the original text, not on a cut buffer: a decimal
+# or an abbreviation at the cut cannot become a sentence terminator.
+_ABBREVIATION = re.compile(
+    r"(?i)(?:\b(?:resp|napr|tzv|tzn|t\. j|t\.j|č|ods|str|p|pp|fig|mr|mrs|ms|dr|prof|vs|etc|e\.g|i\.e)|\b[A-Z])\.$"
+)
+
+
+def disambiguation_intro(text):
+    return bool(re.match(
+        r"(?is)^\s*[^.!?\n:]{1,120}\s(?:môže\s+(?:byť|označovať)|may\s+(?:refer to|mean))\s*:",
+        text,
+    ))
+
+
+def article_lead(text):
+    return re.split(r"\s*=+[^=\n]{1,120}=+\s*", text, maxsplit=1)[0].strip()
+
+
+def complete_article_excerpt(text, max_chars=450):
+    text = " ".join(strip_article_navigation(text).split())
+    if not text or disambiguation_intro(text):
+        return ""
+    boundary = 0
+    for m in re.finditer(r"""[.!?]+["“”’»]?(?=\s|$)""", text):
+        end = m.end()
+        if end > max_chars:
+            break
+        prefix = text[:end]
+        if "..." in m.group() or _ABBREVIATION.search(prefix.rstrip('"“”’»')):
+            continue
+        if prefix.count("(") == prefix.count(")") and prefix.count("[") == prefix.count("]"):
+            boundary = end
+    return text[:boundary].strip()
+
+
 # ------------------------------------------------------------
 # HYBRID EN-SK CLEAN v3
 # ------------------------------------------------------------
