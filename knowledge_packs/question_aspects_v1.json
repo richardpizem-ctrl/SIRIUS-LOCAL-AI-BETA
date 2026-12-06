@@ -2,6 +2,46 @@
   "schema": "sirius.question-aspects.v1",
   "languages": {
     "SK": {
+      "ľad": {
+        "attributes": {
+          "causes_by_condition": {
+            "pláva": [
+              {
+                "text": "Ľad pláva na kvapalnej vode, pretože pri rovnakom objeme má menšiu hmotnosť než voda. Má teda menšiu hustotu.",
+                "origin": "USGS",
+                "source_url": "https://www.usgs.gov/special-topics/water-science-school/properties-water"
+              }
+            ],
+            "pláva na vode": [
+              {
+                "text": "Ľad pláva na kvapalnej vode, pretože pri rovnakom objeme má menšiu hmotnosť než voda. Má teda menšiu hustotu.",
+                "origin": "USGS",
+                "source_url": "https://www.usgs.gov/special-topics/water-science-school/properties-water"
+              }
+            ]
+          }
+        }
+      },
+      "obloha": {
+        "attributes": {
+          "causes_by_condition": {
+            "modrá": [
+              {
+                "text": "Jasná denná obloha je modrá, pretože molekuly v atmosfére rozptyľujú modré svetlo silnejšie než červené. Rozptýlené svetlo k nám potom prichádza z rôznych smerov.",
+                "origin": "NASA",
+                "source_url": "https://science.nasa.gov/ems/03_behaviors/"
+              }
+            ],
+            "cez deň modrá": [
+              {
+                "text": "Jasná denná obloha je modrá, pretože molekuly v atmosfére rozptyľujú modré svetlo silnejšie než červené. Rozptýlené svetlo k nám potom prichádza z rôznych smerov.",
+                "origin": "NASA",
+                "source_url": "https://science.nasa.gov/ems/03_behaviors/"
+              }
+            ]
+          }
+        }
+      },
       "energia": {
         "attributes": {
           "aliases": [
@@ -38,6 +78,44 @@
       },
       "čas": {
         "attributes": {
+          "causes_by_condition": {
+            "relatívny": [
+              {
+                "text": "Pri rôznom pohybe môžu hodiny medzi tými istými udalosťami namerať rozdielny čas. V svetelných hodinách vidí pozorovateľ, voči ktorému sa hodiny pohybujú, dlhšiu dráhu svetla medzi zrkadlami. Rýchlosť svetla je rovnaká, takže medzi tikmi nameria dlhší čas.",
+                "origin": "OpenStax",
+                "source_url": "https://openstax.org/books/university-physics-volume-3/pages/5-3-time-dilation"
+              },
+              {
+                "text": "Ďalší vplyv má gravitácia. Pri Zemi tikajú nižšie položené hodiny o niečo pomalšie než vyššie položené, keď sú voči Zemi v pokoji. Tento rozdiel sa dá zmerať atómovými hodinami.",
+                "origin": "NIST",
+                "source_url": "https://www.nist.gov/news-events/news/2022/02/jila-atomic-clocks-measure-einsteins-general-relativity-millimeter-scale"
+              }
+            ],
+            "nie je absolútny": [
+              {
+                "text": "Pri rôznom pohybe môžu hodiny medzi tými istými udalosťami namerať rozdielny čas. V svetelných hodinách vidí pozorovateľ, voči ktorému sa hodiny pohybujú, dlhšiu dráhu svetla medzi zrkadlami. Rýchlosť svetla je rovnaká, takže medzi tikmi nameria dlhší čas.",
+                "origin": "OpenStax",
+                "source_url": "https://openstax.org/books/university-physics-volume-3/pages/5-3-time-dilation"
+              },
+              {
+                "text": "Ďalší vplyv má gravitácia. Pri Zemi tikajú nižšie položené hodiny o niečo pomalšie než vyššie položené, keď sú voči Zemi v pokoji. Tento rozdiel sa dá zmerať atómovými hodinami.",
+                "origin": "NIST",
+                "source_url": "https://www.nist.gov/news-events/news/2022/02/jila-atomic-clocks-measure-einsteins-general-relativity-millimeter-scale"
+              }
+            ],
+            "závisí od pohybu": [
+              {
+                "text": "Pri rôznom pohybe môžu hodiny medzi tými istými udalosťami namerať rozdielny čas. V svetelných hodinách vidí pozorovateľ, voči ktorému sa hodiny pohybujú, dlhšiu dráhu svetla medzi zrkadlami. Rýchlosť svetla je rovnaká, takže medzi tikmi nameria dlhší čas.",
+                "origin": "OpenStax",
+                "source_url": "https://openstax.org/books/university-physics-volume-3/pages/5-3-time-dilation"
+              },
+              {
+                "text": "Ďalší vplyv má gravitácia. Pri Zemi tikajú nižšie položené hodiny o niečo pomalšie než vyššie položené, keď sú voči Zemi v pokoji. Tento rozdiel sa dá zmerať atómovými hodinami.",
+                "origin": "NIST",
+                "source_url": "https://www.nist.gov/news-events/news/2022/02/jila-atomic-clocks-measure-einsteins-general-relativity-millimeter-scale"
+              }
+            ]
+          },
           "aliases": [
             "čase"
           ],
@@ -126,6 +204,46 @@
       }
     },
     "EN": {
+      "ice": {
+        "attributes": {
+          "causes_by_condition": {
+            "float": [
+              {
+                "text": "Ice floats on liquid water because a given volume of ice has less mass than the same volume of liquid water. In other words, ice is less dense.",
+                "origin": "USGS",
+                "source_url": "https://www.usgs.gov/special-topics/water-science-school/properties-water"
+              }
+            ],
+            "float on water": [
+              {
+                "text": "Ice floats on liquid water because a given volume of ice has less mass than the same volume of liquid water. In other words, ice is less dense.",
+                "origin": "USGS",
+                "source_url": "https://www.usgs.gov/special-topics/water-science-school/properties-water"
+              }
+            ]
+          }
+        }
+      },
+      "sky": {
+        "attributes": {
+          "causes_by_condition": {
+            "blue": [
+              {
+                "text": "A clear daytime sky looks blue because molecules in the atmosphere scatter blue light more strongly than red light. The scattered light then reaches us from many directions.",
+                "origin": "NASA",
+                "source_url": "https://science.nasa.gov/ems/03_behaviors/"
+              }
+            ],
+            "blue during the day": [
+              {
+                "text": "A clear daytime sky looks blue because molecules in the atmosphere scatter blue light more strongly than red light. The scattered light then reaches us from many directions.",
+                "origin": "NASA",
+                "source_url": "https://science.nasa.gov/ems/03_behaviors/"
+              }
+            ]
+          }
+        }
+      },
       "energy": {
         "attributes": {
           "aliases": [],
@@ -160,6 +278,44 @@
       },
       "time": {
         "attributes": {
+          "causes_by_condition": {
+            "relative": [
+              {
+                "text": "Clocks in relative motion can measure different durations between the same events. An observer who sees a light clock moving sees the light travel farther between its mirrors. The speed of light is unchanged, so the observer measures a longer interval between ticks.",
+                "origin": "OpenStax",
+                "source_url": "https://openstax.org/books/university-physics-volume-3/pages/5-3-time-dilation"
+              },
+              {
+                "text": "Gravity also affects clock rates. Near Earth, a stationary clock at a lower elevation ticks slightly more slowly than a stationary one at a higher elevation. Atomic clocks can measure the difference.",
+                "origin": "NIST",
+                "source_url": "https://www.nist.gov/news-events/news/2022/02/jila-atomic-clocks-measure-einsteins-general-relativity-millimeter-scale"
+              }
+            ],
+            "not absolute": [
+              {
+                "text": "Clocks in relative motion can measure different durations between the same events. An observer who sees a light clock moving sees the light travel farther between its mirrors. The speed of light is unchanged, so the observer measures a longer interval between ticks.",
+                "origin": "OpenStax",
+                "source_url": "https://openstax.org/books/university-physics-volume-3/pages/5-3-time-dilation"
+              },
+              {
+                "text": "Gravity also affects clock rates. Near Earth, a stationary clock at a lower elevation ticks slightly more slowly than a stationary one at a higher elevation. Atomic clocks can measure the difference.",
+                "origin": "NIST",
+                "source_url": "https://www.nist.gov/news-events/news/2022/02/jila-atomic-clocks-measure-einsteins-general-relativity-millimeter-scale"
+              }
+            ],
+            "depends on motion": [
+              {
+                "text": "Clocks in relative motion can measure different durations between the same events. An observer who sees a light clock moving sees the light travel farther between its mirrors. The speed of light is unchanged, so the observer measures a longer interval between ticks.",
+                "origin": "OpenStax",
+                "source_url": "https://openstax.org/books/university-physics-volume-3/pages/5-3-time-dilation"
+              },
+              {
+                "text": "Gravity also affects clock rates. Near Earth, a stationary clock at a lower elevation ticks slightly more slowly than a stationary one at a higher elevation. Atomic clocks can measure the difference.",
+                "origin": "NIST",
+                "source_url": "https://www.nist.gov/news-events/news/2022/02/jila-atomic-clocks-measure-einsteins-general-relativity-millimeter-scale"
+              }
+            ]
+          },
           "aliases": [],
           "overview_intro": {
             "text": "Time lets us order events and measure how long they last.",

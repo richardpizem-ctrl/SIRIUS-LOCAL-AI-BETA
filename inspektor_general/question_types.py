@@ -84,6 +84,20 @@ def parse(norm, language):
     return None
 
 
+def causal_clause(phrase, language):
+    """Recognize a bounded subject–condition clause, not free-form entailment."""
+    heads = r"^(?:is|are|does|do) (.+)" if language == "EN" else r"^(?:(?:je|su) )?(.+)"
+    match = re.fullmatch(heads, phrase)
+    if not match:
+        return ()
+    words = match[1].split()
+    if not 2 <= len(words) <= 12 or len(match[1]) > 120:
+        return ()
+    # Both spans are required. No deletion of negation or unsupported
+    # qualifiers; the condition must match the evidence later.
+    return tuple((" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words)))
+
+
 def inflected_topic(topic, names, normalize):
     """Offer bounded, unique Slovak case forms backed by existing names, never invent a node."""
     prefix, _, word = topic.rpartition(" ")

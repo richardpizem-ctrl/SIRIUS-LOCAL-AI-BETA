@@ -78,6 +78,16 @@ class AuditTests(unittest.TestCase):
         claim = Claim(ATTRIBUTE, item.subject, item.predicate, item.value, ('E1',))
         self.assertEqual(self.verify((item,), (claim,)).reasons, ('wrong_question_aspect',))
 
+    def test_conditional_reason_must_match_requested_predicate_and_exact_evidence(self):
+        request = Request("EN", "fixture", ("why", "condition"), condition="matte")
+        record = element("E1", "fixture", "glossy", "A different explanation.", kind="attribute")
+        wrong = Claim(ATTRIBUTE, "fixture", "glossy", record.value, ("E1",))
+        self.assertEqual(self.verify((record,), (wrong,), request).reasons, ("wrong_question_condition",))
+        counterfeit = replace(wrong, predicate="matte")
+        self.assertEqual(self.verify((record,), (counterfeit,), request).reasons, ("claim_differs_from_evidence",))
+        right = replace(record, predicate="matte")
+        self.assertEqual(self.verify((right,), (counterfeit,), request).status, "audited")
+
     def test_duplicate_evidence_identifiers_rejected(self):
         claim = Claim(ATTRIBUTE, self.direct.subject, self.direct.predicate, self.direct.value, ('E1',))
         other = replace(self.direct, value='another fact')

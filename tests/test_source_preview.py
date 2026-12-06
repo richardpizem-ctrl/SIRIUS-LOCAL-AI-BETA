@@ -118,6 +118,19 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 assert response.status==200 and expected in payload['response'],payload
                 answer=payload['dispatcher_result']['data']
                 assert domain in answer['source_details'] and 'https://' not in answer['message'],payload
+            for language,text,condition in [
+                    ('SK','Prečo je čas relatívny?','relativny'),
+                    ('SK','Prečo je obloha modrá?','modra'),
+                    ('SK','Prečo ľad pláva?','plava'),
+                    ('EN','Why is time relative?','relative'),
+                    ('EN','Why is the sky blue?','blue'),
+                    ('EN','Why does ice float?','float')]:
+                c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
+                response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                answer=payload['dispatcher_result']['data']
+                assert response.status==200 and answer['audit_trace']['verdict']=='audited',payload
+                assert answer['audit_trace']['condition']==condition and answer['source_details'],payload
             self_questions=[
                 ('SK','AKE SU TVOJE LINGVISTICKE SCHOPNOSTI?','language'),
                 ('SK','Cim ta mam prekvapit?',None),

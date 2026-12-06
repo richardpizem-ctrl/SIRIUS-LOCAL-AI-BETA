@@ -254,6 +254,66 @@ class SharedRouting(unittest.TestCase):
                 self.assertEqual(graph, before)
         self.assertEqual([], self.legacy)
 
+    def test_exact_why_conditions_bilingual_and_visible_sources(self):
+        app = self.app(sk=public_graph("autosave_kg.json"), en=public_graph("autosave_kg_en.json"))
+        for lang, query, topic, condition, needle, url in (
+            ("SK", "Prečo je čas relatívny?", "čas", "relativny", "Rýchlosť svetla", "openstax.org"),
+            ("SK", "PRECO JE CAS RELATIVNY?", "čas", "relativny", "gravitácia", "nist.gov"),
+            ("SK", "Prečo je obloha modrá?", "obloha", "modra", "rozptyľujú", "science.nasa.gov"),
+            ("SK", "Prečo ľad pláva?", "ľad", "plava", "hustotu", "usgs.gov"),
+            ("EN", "Why is time relative?", "time", "relative", "speed of light", "openstax.org"),
+            ("EN", "Why is the sky blue?", "sky", "blue", "scatter", "science.nasa.gov"),
+            ("EN", "Why does ice float on water?", "ice", "float on water", "less dense", "usgs.gov"),
+        ):
+            with self.subTest(q=query):
+                answer = self.ask(app, query, lang)
+                self.assertEqual(topic, answer.get("entity"), answer)
+                trace = answer["audit_trace"]
+                self.assertEqual(["why", "condition"], trace["aspect"])
+                self.assertEqual(condition, trace["condition"])
+                self.assertEqual("audited", trace["verdict"])
+                self.assertIn(needle, answer["message"])
+                self.assertIn(url, answer["source_details"])
+                self.assertNotIn("https://", answer["message"])
+        self.assertEqual([], self.legacy)
+
+    def test_condition_does_not_confirm_unsupported_or_negated_premise(self):
+        app = self.app(sk=public_graph("autosave_kg.json"), en=public_graph("autosave_kg_en.json"))
+        for lang, query, topic in (
+            ("SK", "Prečo je čas nekonečný?", "čas"),
+            ("SK", "Prečo je obloha vždy modrá?", "obloha"),
+            ("EN", "Why is the sky never blue?", "sky"),
+            ("EN", "Why does ice always float in every liquid?", "ice"),
+        ):
+            with self.subTest(q=query):
+                answer = self.ask(app, query, lang)
+                self.assertEqual(topic, answer.get("entity"), answer)
+                self.assertEqual("gap", answer["audit_trace"]["verdict"])
+                self.assertEqual([], answer["evidence"])
+                self.assertIn("no evidence to confirm" if lang == "EN" else "nemám podkladom potvrdenú", answer["message"])
+        self.assertEqual([], self.legacy)
+
+    def test_condition_works_with_new_graph_topics_and_boundaries(self):
+        for lang, question, key, predicate, unsupported in (
+            ("SK", "Prečo je testovací povrch matný?", "testovací povrch", "matny",
+             "Prečo je testovací povrch lesklý?"),
+            ("EN", "Why is the test surface matte?", "test surface", "matte",
+             "Why is the test surface glossy?"),
+        ):
+            with self.subTest(lang=lang):
+                graph = SimpleNamespace(entities={key: {"definition": "Not a cause.",
+                    "causes_by_condition": {predicate: {"text": "Stored reason.", "origin": "Fixture"}}}},
+                    relations=[])
+                before = deepcopy(graph)
+                app = self.app(**{lang.lower():graph})
+                result = self.ask(app, question, lang)
+                self.assertEqual("audited", result["audit_trace"]["verdict"], result)
+                self.assertIn("Stored reason.", result["message"])
+                self.assertNotIn("Not a cause.", result["message"])
+                self.assertEqual("gap", self.ask(app, unsupported, lang)["audit_trace"]["verdict"])
+                self.assertEqual(before, graph)
+        self.assertEqual([], self.legacy)
+
     def test_latin_element_names_bilingual(self):
         app = self.app()
         rows = (
