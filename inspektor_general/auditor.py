@@ -1,7 +1,8 @@
 """Check claims against the original evidence snapshot, not an analyst's text."""
 from dataclasses import dataclass
 from .explanation_contract import (
-    ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, LIMIT, Claim, Draft, assertion, definition_relation, key, taxonomy_relation,
+    ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, LIMIT, Claim, Draft, assertion,
+    definition_relation, key, overview_relation, taxonomy_relation,
 )
 
 from .question_types import PRODUCTS_FROM, MILK_TYPE, milk_value
@@ -106,7 +107,9 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 if p.kind != "relation" or not taxonomy_relation(p.predicate):
                     return "wrong_question_aspect"
             elif request.aspect in {("what", "definition"), ("what", "overview")} and p.kind == "relation":
-                if not definition_relation(p.predicate, p.value, request.language):
+                typed_overview = (request.aspect == ("what", "overview") and not inverse_type
+                                  and overview_relation(p.predicate, request.language))
+                if not definition_relation(p.predicate, p.value, request.language) and not typed_overview:
                     return "wrong_question_aspect"
             else:
                 if request.aspect == PRODUCTS_FROM and p.kind != "relation":

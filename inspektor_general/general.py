@@ -79,9 +79,13 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
             text = f"{c.subject} — {label} → {c.value}."
         else:
             text = items[0].text()
-        sources = list(dict.fromkeys(value for item in items for _, value in item.sources))
+        compact = request.aspect == ("what", "overview")
+        sources = list(dict.fromkeys(value for item in items for name, value in item.sources
+                                     if not compact or "url" not in name))
         sources = ["unknown source" if en and s == "neznámy" else s for s in sources]
-        line = f"{text} [{', '.join(sources)}]"
+        if compact and c.predicate not in {"overview_intro", "zhrnutie", "overview", "definition", "definition_brief", "text"}:
+            text = "• " + text
+        line = f"{text} [{', '.join(sources)}]" if sources else text
         if line not in lines:
             lines.append(line)
     trace = {

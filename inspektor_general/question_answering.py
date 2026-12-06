@@ -250,10 +250,17 @@ def parse_input_question(text, language):
     return question, repaired
 
 
+# Only recognized, explicitly stored aspects may extend a topic overview.
+OVERVIEW = ("what", "overview")
+OVERVIEW_DETAILS = ("overview_note", "products", "produkty", "operation_mechanism",
+                    "mechanizmus_fungovania", "formation_process", "proces_vzniku",
+                    "uses", "pouzitie", "examples", "priklad")
+OVERVIEW_MAX_DETAILS = 6
+
 # Attribute names are explicit contracts, not keywords searched in a summary.
 ATTRIBUTES = {
     ('what', 'definition'): {'definition_brief', 'definition', 'zhrnutie', 'text'},
-    ('what', 'overview'): {'zhrnutie', 'overview', 'definition', 'text'},
+    OVERVIEW: {'zhrnutie', 'overview', 'definition', 'definition_brief', 'text', 'overview_intro', *OVERVIEW_DETAILS},
     ('what', 'examples'): {'examples', 'example', 'priklad'},
     ('what', 'simple'): {'simple_explanation'},
     ('what', 'products'): {'products', 'produces', 'produkty', 'vytvara'},
@@ -442,6 +449,13 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                    f"Pre pojem „{entity}“ nemám samostatný uložený podklad pre: {requested}.")
     else:
         message = "\n".join(lines)
+        if aspect == OVERVIEW:
+            message = (f"Overview: {entity}" if en else f"Prehľad: {entity}") + "\n" + message
+            if (not trace["retries"] and all(c["predicate"] in {
+                    "zhrnutie", "overview", "definition", "definition_brief", "text", "overview_intro"}
+                    and c["rule_id"] == "stored_attribute" for c in trace["claims"])):
+                message += ("\nI have no other supported details for this overview." if en else
+                            "\nK tomuto prehľadu nemám ďalšie podložené podrobnosti.")
         if trace["retries"]:
             message += ("\nSome claims were withheld by the audit." if en else
                         "\nNiektoré tvrdenia som po kontrole vynechal.")
@@ -479,12 +493,20 @@ def _collect_evidence(request, entities, edges):
     attrs = _attributes(entities[entity])
     priorities = {
         ("what", "definition"): ("definition_brief", "definition", "zhrnutie", "text"),
-        ("what", "overview"): ("zhrnutie", "overview", "definition", "text"),
+        OVERVIEW: ("zhrnutie", "overview", "definition_brief", "definition", "text", "overview_intro"),
         ("how", "formation"): ("formation_process", "proces_vzniku", "formation", "vznik"),
     }
     preferred = next((name for name in priorities.get(aspect, ()) if attrs.get(name)), None)
-    for label, value in attrs.items():
-        if (preferred is not None and label != preferred) or normalize(label) not in ATTRIBUTES.get(aspect, ()):
+    fields = attrs.items()
+    if aspect == OVERVIEW:
+        # Keep the existing graph's summary first, then collect extra evidence.
+        fields = sorted(fields, key=lambda pair: (OVERVIEW_DETAILS.index(normalize(pair[0]))
+                       if normalize(pair[0]) in OVERVIEW_DETAILS else -1))
+    detail_count = 0
+    for label, value in fields:
+        name = normalize(label)
+        extra = aspect == OVERVIEW and name in OVERVIEW_DETAILS
+        if (preferred is not None and label != preferred and not extra) or name not in ATTRIBUTES.get(aspect, ()):
             continue
         for item in value if isinstance(value, list) else [value]:
             record = item if isinstance(item, dict) else {"text": item}
@@ -515,7 +537,12 @@ def _collect_evidence(request, entities, edges):
                     provenance = {"origin": ("Stored via Envoy (article not recorded)"
                                              if request.language == "EN" else
                                              "Uložené cez Envoy (článok nezaznamenaný)")}
-            add(entity, "attribute", label, text.strip(), provenance, voted_negative(record))
+            negative = voted_negative(record)
+            if extra and not negative:
+                if detail_count >= OVERVIEW_MAX_DETAILS:
+                    continue
+                detail_count += 1
+            add(entity, "attribute", label, text.strip(), provenance, negative)
 
     if aspect == CLASSIFICATION:
         known = {key(name) for name in entities}
@@ -525,12 +552,13 @@ def _collect_evidence(request, entities, edges):
         intermediate = {key(e["target"]) for e in roots if not voted_negative(e)}
         selected = [e for e in typed if key(e["source"]) in intermediate | {key(entity)}]
     elif aspect == ("what", "overview"):
-        from .explanation_contract import definition_relation
+        from .explanation_contract import definition_relation, overview_relation
         # The overview includes only relationships grounded in this graph;
         # sharing a word in the label is not evidence that topics are related.
         selected = [e for e in edges if final_record(e) and (
-            (not rows and e["source"] == entity
-             and definition_relation(e["relation"], e["target"], request.language))
+            (e["source"] == entity
+             and (definition_relation(e["relation"], e["target"], request.language)
+                  or (e["target"] in entities and overview_relation(e["relation"], request.language))))
             or (e["target"] == entity and e["source"] in entities
                 and e["source"] != entity and taxonomy_relation(e["relation"])))]
     elif aspect == ("what", "definition") and not rows:

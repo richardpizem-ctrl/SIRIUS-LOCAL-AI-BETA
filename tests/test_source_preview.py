@@ -105,6 +105,19 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 assert answer['inspektor']['intent']=='GROUNDED_QUESTION',payload
                 assert answer['audit_trace']['verdict']=='audited',payload
                 assert answer['audit_trace']['aspect']==['what','overview'],payload
+            for language,text,expected,domain in [
+                    ('SK','Čo vieš o energii?','Elektromagnetická energia','openstax.org'),
+                    ('SK','Čo vieš o čase?','Atómové hodiny','nist.gov'),
+                    ('SK','Čo vieš o fyzikálnych zákonoch?','Newtonove pohybové zákony','openstax.org'),
+                    ('EN','What do you know about energy?','Magnetic energy','openstax.org'),
+                    ('EN','What do you know about time?','Atomic clocks','nist.gov'),
+                    ('EN','What do you know about the laws of physics?','Conservation of energy','openstax.org')]:
+                c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
+                response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                assert response.status==200 and expected in payload['response'],payload
+                answer=payload['dispatcher_result']['data']
+                assert domain in answer['source_details'] and 'https://' not in answer['message'],payload
             self_questions=[
                 ('SK','AKE SU TVOJE LINGVISTICKE SCHOPNOSTI?','language'),
                 ('SK','Cim ta mam prekvapit?',None),
