@@ -96,6 +96,13 @@ def definition_relation(predicate, value, language):
     return key(predicate) == "is" and key(value) in {"chemical element", "a chemical element"}
 
 
+def overview_relation(predicate, language):
+    """Predicates allowed for an explicit outgoing overview edge."""
+    allowed = {"vytvara", "uvolnuje", "pouziva sa na"} if language == "SK" else {
+        "produces", "releases", "is used for"}
+    return key(predicate).replace("_", " ") in allowed
+
+
 def assertion(language, subject, predicate, value):
     if definition_relation(predicate, value, language) and not taxonomy_relation(predicate):
         return (language, key(subject), "taxonomy", key("chemický prvok" if language == "SK" else "chemical element"))

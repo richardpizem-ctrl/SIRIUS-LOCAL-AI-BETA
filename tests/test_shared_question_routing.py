@@ -150,9 +150,9 @@ class SharedRouting(unittest.TestCase):
 
     def test_overview_lists_only_explicitly_linked_topics_and_audits_descriptions(self):
         for lang, root, child, noise, blocked, question, relation, desc in (
-            ("SK", "energia", "magnetická energia", "slnečná energia", "temná energia",
+            ("SK", "energia", "magnetická energia", "tepelná energia", "temná energia",
              "Čo vieš o energii?", "je druh", "Energia spojená s magnetickým poľom."),
-            ("EN", "energy", "magnetic energy", "solar energy", "dark energy",
+            ("EN", "energy", "magnetic energy", "thermal energy", "dark energy",
              "What do you know about energy?", "is a type of", "Energy associated with a magnetic field."),
         ):
             with self.subTest(lang=lang):
@@ -197,6 +197,61 @@ class SharedRouting(unittest.TestCase):
                 answer = self.ask(app, follow, lang)
                 self.assertEqual("CONTEXT_FOLLOWUP", answer["inspektor"]["intent"])
                 self.assertEqual("energia" if lang == "SK" else "energy", answer["entity"])
+        self.assertEqual([], self.legacy)
+
+    def test_expanded_panel_overview_bilingual_reference_sources(self):
+        app = self.app(sk=public_graph("autosave_kg.json"), en=public_graph("autosave_kg_en.json"))
+        for lang, query, topic, labels, source in (
+            ("SK", "Čo vieš o energii?", "energia", ("Slnečná energia", "Magnetická energia",
+                "Elektromagnetická energia"), "openstax.org"),
+            ("SK", "Čo vieš o čase?", "čas", ("Sekunda", "Atómové hodiny", "Dilatácia času"), "nist.gov"),
+            ("SK", "CO VIES O FYZIKALNYCH ZAKONOCH", "fyzikálne zákony",
+                ("Newtonove pohybové zákony", "Snellov zákon"), "openstax.org"),
+            ("EN", "What do you know about energy?", "energy", ("Solar energy", "Magnetic energy",
+                "Electromagnetic energy"), "openstax.org"),
+            ("EN", "What do you know about time?", "time", ("Second", "Atomic clocks", "Time dilation"), "nist.gov"),
+            ("EN", "What do you know about the laws of physics?", "physical laws",
+                ("Newton’s laws of motion", "Snell’s law"), "openstax.org"),
+        ):
+            with self.subTest(lang=lang, query=query):
+                answer = self.ask(app, query, lang)
+                self.assertEqual(topic, answer.get("entity"), answer)
+                self.assertEqual("audited", answer["audit_trace"]["verdict"], answer)
+                self.assertNotIn("https://", answer["message"])
+                for label in labels:
+                    self.assertIn("• " + label, answer["message"])
+                notes = [x for x in answer["evidence"] if x.get("attribute") == "overview_note"]
+                self.assertGreaterEqual(len(notes), len(labels))
+                self.assertTrue(all(x["provenance"]["source_url"].startswith("https://") for x in notes))
+                self.assertIn(source, answer["source_details"])
+                sources = self.ask(app, "Zobraz zdroj" if lang == "SK" else "Show source", lang)
+                self.assertEqual(answer["source_details"], sources["source_details"])
+        self.assertEqual([], self.legacy)
+
+    def test_overview_extends_arbitrary_topic_from_explicit_graph_evidence(self):
+        for lang, query, topic, target, rel in (
+            ("SK", "Čo vieš o kompostovaní?", "kompostovanie", "kompost", "vytvára"),
+            ("EN", "What do you know about composting?", "composting", "compost", "produces"),
+        ):
+            with self.subTest(lang=lang):
+                graph = SimpleNamespace(entities={topic: {"definition": "A stored definition.",
+                    "operation_mechanism": {"text": "Stored mechanism.", "origin": "Fixture"}},
+                    target: {}}, relations=[
+                        {"source": topic, "relation": rel, "target": target},
+                        {"source": topic, "relation": rel, "target": "unknown fragment"},
+                        {"source": topic, "relation": "related to", "target": target},
+                        {"source": "other", "relation": rel, "target": topic},
+                    ])
+                before = deepcopy(graph)
+                app = self.app(**{lang.lower(): graph})
+                answer = self.ask(app, query, lang)
+                self.assertEqual(topic, answer.get("entity"), answer)
+                self.assertIn("Stored mechanism.", answer["message"])
+                self.assertIn(target + ".", answer["message"])
+                self.assertNotIn("unknown fragment", answer["message"])
+                self.assertNotIn("related to", answer["message"])
+                self.assertNotIn("other", answer["message"])
+                self.assertEqual(graph, before)
         self.assertEqual([], self.legacy)
 
     def test_latin_element_names_bilingual(self):

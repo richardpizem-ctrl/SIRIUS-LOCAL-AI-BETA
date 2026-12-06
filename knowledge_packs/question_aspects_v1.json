@@ -2,6 +2,100 @@
   "schema": "sirius.question-aspects.v1",
   "languages": {
     "SK": {
+      "energia": {
+        "attributes": {
+          "aliases": [
+            "energii"
+          ],
+          "overview_intro": {
+            "text": "Energia je fyzikálna veličina, ktorú možno prenášať a premieňať medzi rôznymi formami.",
+            "origin": "OpenStax",
+            "source_url": "https://openstax.org/books/university-physics-volume-1/pages/8-3-conservation-of-energy"
+          },
+          "overview_note": [
+            {
+              "text": "Slnečná energia: Zo Slnka prichádza elektromagnetickým žiarením, najmä ako viditeľné a infračervené žiarenie.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-1/pages/8-5-sources-of-energy"
+            },
+            {
+              "text": "Magnetická energia: Energia môže byť uložená v magnetickom poli, napríklad okolo cievky, ktorou tečie prúd.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-2/pages/14-3-energy-in-a-magnetic-field"
+            },
+            {
+              "text": "Elektromagnetická energia: Elektromagnetické vlny prenášajú energiu vo svojich elektrických a magnetických poliach.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-2/pages/16-3-energy-carried-by-electromagnetic-waves"
+            },
+            {
+              "text": "Kinetická energia: Teleso ju má vďaka pohybu. Pri bežných rýchlostiach rastie so štvorcom jeho rýchlosti.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-1/pages/7-2-kinetic-energy"
+            }
+          ]
+        }
+      },
+      "čas": {
+        "attributes": {
+          "aliases": [
+            "čase"
+          ],
+          "overview_intro": {
+            "text": "Čas používame na určenie poradia udalostí a meranie toho, ako dlho trvajú.",
+            "origin": "NIST",
+            "source_url": "https://www.nist.gov/pml/special-publication-330/sp-330-section-2"
+          },
+          "overview_note": [
+            {
+              "text": "Sekunda: Základná jednotka času v sústave SI; jej definícia je založená na určitej frekvencii atómu cézia 133.",
+              "origin": "NIST",
+              "source_url": "https://www.nist.gov/pml/special-publication-330/sp-330-section-2"
+            },
+            {
+              "text": "Atómové hodiny: Na presné meranie času využívajú stabilnú frekvenciu atómového prechodu.",
+              "origin": "NIST",
+              "source_url": "https://www.nist.gov/how-do-you-measure-it/how-do-you-measure-second"
+            },
+            {
+              "text": "Dilatácia času: V špeciálnej relativite môže byť čas medzi tými istými udalosťami odlišný v rôznych vzťažných sústavách.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-3/pages/5-3-time-dilation"
+            }
+          ]
+        }
+      },
+      "fyzikálne zákony": {
+        "attributes": {
+          "aliases": [
+            "fyzikálnych zákonoch",
+            "zákony fyziky",
+            "zákonoch fyziky"
+          ],
+          "overview_intro": {
+            "text": "Fyzikálne zákony opisujú pravidelnosti v prírode. Napríklad v mechanike sa používajú na predpovedanie pohybu telies.",
+            "origin": "OpenStax",
+            "source_url": "https://openstax.org/books/university-physics-volume-1/pages/5-summary"
+          },
+          "overview_note": [
+            {
+              "text": "Newtonove pohybové zákony: Opisujú zotrvačnosť, vzťah medzi výslednou silou a zmenou pohybu, aj to, ako na seba telesá navzájom pôsobia.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-1/pages/5-summary"
+            },
+            {
+              "text": "Zákon zachovania energie: Celková energia izolovanej sústavy sa nemení, hoci môže meniť formu.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-1/pages/8-3-conservation-of-energy"
+            },
+            {
+              "text": "Snellov zákon: Spája uhol dopadu a uhol lomu svetla s indexmi lomu oboch prostredí.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/physics/pages/16-2-refraction"
+            }
+          ]
+        }
+      },
       "sopka": {
         "attributes": {
           "aliases": ["sopky", "sopku", "sopkou", "sopke"],
@@ -32,6 +126,95 @@
       }
     },
     "EN": {
+      "energy": {
+        "attributes": {
+          "aliases": [],
+          "overview_intro": {
+            "text": "Energy is a physical quantity that can be transferred or converted between different forms.",
+            "origin": "OpenStax",
+            "source_url": "https://openstax.org/books/university-physics-volume-1/pages/8-3-conservation-of-energy"
+          },
+          "overview_note": [
+            {
+              "text": "Solar energy: It reaches us from the Sun as electromagnetic radiation, mainly in visible and infrared wavelengths.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-1/pages/8-5-sources-of-energy"
+            },
+            {
+              "text": "Magnetic energy: Energy can be stored in a magnetic field, for example around a coil carrying an electric current.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-2/pages/14-3-energy-in-a-magnetic-field"
+            },
+            {
+              "text": "Electromagnetic energy: Electromagnetic waves carry energy in their electric and magnetic fields.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-2/pages/16-3-energy-carried-by-electromagnetic-waves"
+            },
+            {
+              "text": "Kinetic energy: An object has it because it is moving. At nonrelativistic speeds it increases with the square of the speed.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-1/pages/7-2-kinetic-energy"
+            }
+          ]
+        }
+      },
+      "time": {
+        "attributes": {
+          "aliases": [],
+          "overview_intro": {
+            "text": "Time lets us order events and measure how long they last.",
+            "origin": "NIST",
+            "source_url": "https://www.nist.gov/pml/special-publication-330/sp-330-section-2"
+          },
+          "overview_note": [
+            {
+              "text": "Second: The SI base unit of time is defined using a particular frequency of the cesium-133 atom.",
+              "origin": "NIST",
+              "source_url": "https://www.nist.gov/pml/special-publication-330/sp-330-section-2"
+            },
+            {
+              "text": "Atomic clocks: They use the stable frequency of an atomic transition to measure time precisely.",
+              "origin": "NIST",
+              "source_url": "https://www.nist.gov/how-do-you-measure-it/how-do-you-measure-second"
+            },
+            {
+              "text": "Time dilation: In special relativity different reference frames can assign different time intervals to the same pair of events.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-3/pages/5-3-time-dilation"
+            }
+          ]
+        }
+      },
+      "physical laws": {
+        "attributes": {
+          "aliases": [
+            "laws of physics",
+            "physics laws"
+          ],
+          "overview_intro": {
+            "text": "Physical laws describe regularities in nature. In mechanics, for example, they help predict how objects move.",
+            "origin": "OpenStax",
+            "source_url": "https://openstax.org/books/university-physics-volume-1/pages/5-summary"
+          },
+          "overview_note": [
+            {
+              "text": "Newton’s laws of motion: They describe inertia, how net force changes motion, and how interacting objects exert forces on each other.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-1/pages/5-summary"
+            },
+            {
+              "text": "Conservation of energy: The total energy of an isolated system stays constant, although it can change form.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/university-physics-volume-1/pages/8-3-conservation-of-energy"
+            },
+            {
+              "text": "Snell’s law: It relates the angles of incidence and refraction to the refractive indices of the two media.",
+              "origin": "OpenStax",
+              "source_url": "https://openstax.org/books/physics/pages/16-2-refraction"
+            }
+          ]
+        }
+      },
       "volcano": {
         "attributes": {
           "aliases": ["volcanoes"],

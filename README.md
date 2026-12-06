@@ -151,3 +151,4 @@ Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovaki
 
 - `Čo vieš o energii?` / `What do you know about energy?` requests a local knowledge-graph overview. SIRIUS can show definitions of explicitly linked types when the graph contains them; matching words alone do not link two topics.
 - `Čo vieš o sebe?` / `What do you know about yourself?` requests the built-in profile. The source panel distinguishes that profile from graph evidence. Topic overviews do not start an Envoy lookup.
+- A topic overview combines the graph’s existing summary with supported aspects and explicit relationships. The bundled SK/EN notes for energy, time and physical laws supplement sparse graphs with cited OpenStax/NIST material. Specific URLs remain in **Show source**; the runtime does not make live requests or alter the saved graphs.
