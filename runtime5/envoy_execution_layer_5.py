@@ -3,9 +3,9 @@ import difflib
 import re
 import unicodedata
 import urllib.parse
-from html import escape
 import requests
 from runtime5.error_handler_5 import ErrorHandler5
+from runtime5.envoy_normalizer_5 import article_lead, complete_article_excerpt, disambiguation_intro
 from runtime5.health_monitor_5 import HealthMonitor5
 from runtime5.logging_5 import log5
 
@@ -65,6 +65,7 @@ class EnvoyExecutionLayer5:
         "mixer": "mixér",
         "mixér": "mixér",
         "graf": "Graf (matematika)",
+        "poranenie meniskusu": "Poranenie menisku",
         "serval selma": "serval (šelma)",
         "murovacia malta": "Malta (stavebníctvo)",
         "stavebna malta": "Malta (stavebníctvo)",
@@ -134,8 +135,10 @@ class EnvoyExecutionLayer5:
         c_norm = self._strip_accents(candidate_title).strip().lower()
         c_clean = re.sub(r"\(.*?\)", "", c_norm).strip()
 
-        # 1. Úplná zhoda normalizovaných tvarov bez diakritiky
-        if q_norm == c_norm or q_norm == c_clean:
+        # An unqualified term cannot authorize choosing a qualified sense.
+        if c_norm != c_clean and q_norm != c_norm:
+            return False
+        if q_norm == c_norm:
             return True
 
         # Ochrana remesiel pred zamenou s obcami (napr. Tesáre)
@@ -165,7 +168,7 @@ class EnvoyExecutionLayer5:
         return False
 
     def _resolve_wikipedia_title(
-        self, entity_name: str, headers: dict, wiki_lang: str = "sk"
+        self, entity_name: str, headers: dict, wiki_lang: str = "sk", *, approved_url
     ) -> tuple[str, str]:
         clean_name = entity_name.strip()
         if wiki_lang == "en":
@@ -211,7 +214,9 @@ class EnvoyExecutionLayer5:
             blacklisted.extend(["obec", "okres", "dedina", "sídlo", "village", "municipality"])
 
         try:
-            resp = requests.get(opensearch_url, headers=headers, timeout=5)
+            if not approved_url(opensearch_url):
+                return search_term, ""
+            resp = requests.get(opensearch_url, headers=headers, timeout=5, allow_redirects=False)
             if resp.status_code == 200:
                 data = resp.json()
                 titles = data[1] if len(data) > 1 else []
@@ -220,7 +225,7 @@ class EnvoyExecutionLayer5:
                     # 1. Presná zhoda bez ohľadu na diakritiku
                     for title in titles:
                         t_low = title.lower()
-                        t_clean = re.sub(r"\(.*?\)", "", t_low).strip()
+                        t_clean = t_low.strip()
                         t_no_acc = self._strip_accents(t_clean)
                         q_no_acc = self._strip_accents(search_term).lower()
                         q_raw_no_acc = self._strip_accents(low_clean)
@@ -228,168 +233,77 @@ class EnvoyExecutionLayer5:
                         if t_no_acc in (q_no_acc, q_raw_no_acc):
                             return title, ""
 
-                    # 2. Bezpečný fuzzy match
-                    for title in titles:
-                        t_low = title.lower()
-                        if any(b in t_low for b in blacklisted):
-                            continue
-                        if self._is_safe_title_match(search_term, title) or self._is_safe_title_match(low_clean, title):
-                            return title, ""
-
-                    # 3. Prvý výsledok, ak nie je na blackliste a sedí kmeň
-                    if not any(b in titles[0].lower() for b in blacklisted):
-                        if self._is_safe_title_match(search_term, titles[0]) or self._is_safe_title_match(low_clean, titles[0]):
-                            return titles[0], ""
+                    safe = list(dict.fromkeys(
+                        title for title in titles
+                        if not any(word in title.casefold() for word in blacklisted)
+                        and (self._is_safe_title_match(search_term, title)
+                             or self._is_safe_title_match(low_clean, title))
+                    ))
+                    if len(safe) == 1:
+                        return safe[0], ""
         except Exception as e:
             log5(f"[EnvoyExecutionLayer5] OpenSearch warning: {e}")
 
         return search_term.capitalize(), ""
 
-    def _fetch_article_extract(self, title: str, headers: dict, wiki_lang: str) -> tuple[str, str] | None:
-        """Pomocná metóda na bezpečné stiahnutie konkrétneho článku podľa presného názvu."""
-        enc = urllib.parse.quote(title)
-        target_url = (
-            f"https://{wiki_lang}.wikipedia.org/w/api.php?action=query&titles={enc}&prop=extracts&explaintext=1&format=json&redirects=1"
-        )
-        try:
-            r = requests.get(target_url, headers=headers, timeout=10)
-            if r.status_code == 200:
-                pages = r.json().get("query", {}).get("pages", {})
-                for pid, pdata in pages.items():
-                    if pid != "-1" and pdata.get("extract"):
-                        ext = pdata.get("extract", "").strip()
-                        if len(ext) > 30:
-                            return pdata.get("title", title), ext
-        except Exception:
-            pass
+    @staticmethod
+    def _article_url(title, wiki_lang):
+        params = {
+            "action": "query", "titles": title, "prop": "extracts|info|pageprops",
+            "inprop": "url", "ppprop": "disambiguation", "explaintext": 1, "exsectionformat": "wiki",
+            "format": "json", "redirects": 1,
+        }
+        return f"https://{wiki_lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(params)
+
+    @staticmethod
+    def _page_source(page, wiki_lang):
+        title = page.get("title")
+        for field in ("canonicalurl", "fullurl"):
+            url = page.get(field)
+            if not isinstance(url, str):
+                continue
+            try:
+                parts = urllib.parse.urlsplit(url)
+                if (parts.scheme == "https" and parts.netloc == f"{wiki_lang}.wikipedia.org"
+                        and (parts.path.startswith("/wiki/") or parts.path == "/w/index.php")
+                        and isinstance(title, str) and title.strip() and page.get("ns", 0) == 0):
+                    return {"origin": "Wikipedia / Envoy" if wiki_lang == "en" else "Wikipédia / Envoy",
+                            "article_title": title, "source_url": url}
+            except ValueError:
+                continue
+        return {}
+
+    @staticmethod
+    def _is_disambiguation(page):
+        return ("disambiguation" in (page.get("pageprops") or {})
+                or disambiguation_intro(page.get("extract") or ""))
+
+    def _qualified_lookup(self, entity, lang):
+        # A qualifier must be explicit, not inferred from search ranking.
+        # An enclosing article is permitted only with an exact subtopic heading.
+        scopes = {
+            "sk": {"na kolene": ("anatómia", "Kolenný kĺb"),
+                   "v kolene": ("anatómia", "Kolenný kĺb"),
+                   "v anatomii": ("anatómia", None), "v optike": ("optika", None),
+                   "v hydrostatike": ("hydrostatika", None), "v hudbe": ("hudba", None)},
+            "en": {"in the knee": ("anatomy", "Knee"), "of the knee": ("anatomy", "Knee"),
+                   "in anatomy": ("anatomy", None), "in optics": ("optics", None),
+                   "in hydrostatics": ("hydrostatics", None), "in music": ("music", None)},
+        }
+        normalized = self._strip_accents(entity).casefold()
+        for qualifier, (domain, container) in scopes[lang].items():
+            if normalized.endswith(" " + qualifier):
+                topic = entity[:-(len(qualifier) + 1)].strip()
+                if re.fullmatch(r"[\w -]{2,70}", topic):
+                    return topic, domain, container
         return None
 
-    def _triage_disambiguation(
-        self, original_entity: str, text: str, headers: dict, wiki_lang: str = "sk"
-    ) -> tuple[str, str] | None:
-        lower_text = text.lower()
-        is_disambig = (
-            "môže byť:" in lower_text
-            or "rozlišovacia stránka" in lower_text
-            or "may refer to:" in lower_text
-            or "disambiguation" in lower_text
-        )
-        if not is_disambig:
-            return None
-
-        log5(
-            f"[EnvoyExecutionLayer5] [TRIAGE] Detected disambiguation page for '{original_entity}'."
-            " Performing contextual evaluation..."
-        )
-
-        orig_clean = self._strip_accents(original_entity).strip().lower()
-        if wiki_lang == "en":
-            orig_clean = self._strip_leading_articles(orig_clean)
-
-        # 1. Priame smerovania pre typické rozcestníky
-        if orig_clean in {"graf", "graph"}:
-            preferred = ["Graf (matematika)", "Graf (diagram)", "Teória grafov"] if wiki_lang == "sk" else ["Graph (discrete mathematics)", "Graph (chart)"]
-            for target in preferred:
-                res = self._fetch_article_extract(target, headers, wiki_lang)
-                if res:
-                    log5(f"[EnvoyExecutionLayer5] [TRIAGE] Direct resolution for '{orig_clean}' -> '{res[0]}'")
-                    return res
-
-        if orig_clean in {"ryba", "ryby", "fish"}:
-            direct_target = "Fish" if wiki_lang == "en" else "Ryba"
-            res = self._fetch_article_extract(direct_target, headers, wiki_lang)
-            if res:
-                return res
-
-        if orig_clean in {"mixer", "mixér"}:
-            direct_target = "Mixer (appliance)" if wiki_lang == "en" else "Mixér"
-            res = self._fetch_article_extract(direct_target, headers, wiki_lang)
-            if res:
-                return res
-
-        # 2. Slovníky vedeckých, technických a spotrebných termínov
-        science_keywords = [
-            "matematik", "informatik", "fyzik", "chém", "teória", "diagram",
-            "štatistik", "funkcia", "vrchol", "hrana", "uzol", "sieť", "vzorec",
-            "mathematics", "computer science", "physics", "chart", "discrete", "network"
-        ]
-        appliance_keywords = [
-            "zariadenie", "stroj", "prístroj", "spotrebič", "skriňa", "nábytok",
-            "technika", "predmet", "device", "machine", "tool", "appliance",
-            "furniture", "instrument", "kuchynský", "cooking", "food"
-        ]
-        biology_keywords = [
-            "druh", "rod", "trieda", "rad", "živočích", "zviera", "cicavec",
-            "vták", "plaz", "obojživelník", "huba", "rastlina", "čeľaď", "taxón",
-            "šelma", "dravé zviera", "mäsožravce",
-            "species", "genus", "class", "order", "animal", "mammal", "bird",
-            "reptile", "amphibian", "fungus", "plant", "family", "taxon", "cat"
-        ]
-
-        target_keywords = science_keywords + biology_keywords + appliance_keywords
-        lines = [line.strip() for line in text.split("\n") if line.strip()]
-
-        candidate_target = None
-
-        # 3. Hľadanie v riadkoch odrážok rozcestníka
-        for line in lines:
-            line_low = line.lower()
-            if any(k in line_low for k in target_keywords):
-                # A: Tvar "pozri ..."
-                m_pozri = re.search(r"(?:pozri|see|refer to)\s+([a-zA-Zá-žÁ-Ž0-9\s\-_()]+)", line, re.IGNORECASE)
-                if m_pozri:
-                    raw_cand = m_pozri.group(1).split(",")[0].strip()
-                    if not any(stop in raw_cand.lower() for stop in ["názov", "bývalého", "článok", "stránka", "name", "article", "page"]):
-                        candidate_target = raw_cand
-                        break
-
-                # B: Tvar hesla s odkazom v zátvorke, napr. "Graf (matematika)"
-                m_bracket = re.search(rf"\b({re.escape(orig_clean)}\s*\([^)]+\))", line_low)
-                if m_bracket:
-                    candidate_target = m_bracket.group(1).capitalize()
-                    break
-
-                # C: Prvé slovné spojenie pred pomlčkou / dvojbodkou
-                m_dash = re.search(r"^[•\*\-\s]*([^–—:\-]+)[–—:\-]", line)
-                if m_dash:
-                    raw_part = m_dash.group(1).strip()
-                    if 3 <= len(raw_part) <= 40 and not any(stop in raw_part.lower() for stop in ["môže byť", "rozlišovacia", "stránka"]):
-                        candidate_target = raw_part
-                        break
-
-        # 4. Pokus stiahnuť vytipovaného kandidáta
-        if candidate_target and len(candidate_target) > 2:
-            log5(f"[EnvoyExecutionLayer5] [TRIAGE] Extracted target from disambiguation -> '{candidate_target}'")
-            res = self._fetch_article_extract(candidate_target, headers, wiki_lang)
-            if res:
-                return res
-
-        # 5. Fallback skúška vedeckých prípon (napr. "Pojem (matematika)")
-        fallback_suffixes = (
-            [" (matematika)", " (teória grafov)", " (fyzika)", " (chémia)", " (biológia)", " (diagram)"]
-            if wiki_lang == "sk"
-            else [" (mathematics)", " (physics)", " (chemistry)", " (biology)", " (computing)"]
-        )
-        for sfx in fallback_suffixes:
-            probe_title = (original_entity.strip() + sfx).capitalize()
-            res = self._fetch_article_extract(probe_title, headers, wiki_lang)
-            if res:
-                log5(f"[EnvoyExecutionLayer5] [TRIAGE] Resolved via scientific suffix probe -> '{res[0]}'")
-                return res
-
-        # 6. Ak nič nenašiel, zostaví aspoň zhrnutie z prvých 3 definícií rozcestníka, aby zhrnutie nebolo prázdne
-        meaningful_lines = [
-            l.strip(" *•-\t")
-            for l in lines
-            if len(l.strip()) > 15
-            and not any(x in l.lower() for x in ["môže byť:", "rozlišovacia stránka", "refer to:"])
-        ]
-        if meaningful_lines:
-            synthesized_extract = f"{original_entity.capitalize()} môže označovať: " + "; ".join(meaningful_lines[:3]) + "."
-            log5(f"[EnvoyExecutionLayer5] [TRIAGE] Synthesized summary from disambiguation points for '{original_entity}'")
-            return original_entity.capitalize(), synthesized_extract
-
-        return None
+    def _named_section(self, text, topic):
+        headings = list(re.finditer(r"(?m)^[ \t]*(={2,})[ \t]*(.*?)[ \t]*\1[ \t]*$", text))
+        for i, heading in enumerate(headings):
+            if self._strip_accents(heading[2]).casefold() == self._strip_accents(topic).casefold():
+                return text[heading.end():headings[i+1].start() if i+1 < len(headings) else len(text)].strip()
+        return ""
 
     @staticmethod
     def _habitat_from_article(text, entity_name, title):
@@ -542,16 +456,32 @@ class EnvoyExecutionLayer5:
                 "degraded": HealthMonitor5.is_degraded(),
             }
 
+        qualification = self._qualified_lookup(entity_name, wiki_lang) if is_internal_query else None
+
+        def approved_url(candidate):
+            result = checker(candidate, user_approved=approved)
+            if isinstance(result, dict):
+                allowed = result.get("allowed")
+                label = result.get("decision_type") or result.get("decision") or result.get("status")
+            else:
+                allowed = getattr(result, "allowed", None)
+                label = (getattr(result, "decision_type", None) or getattr(result, "decision", None)
+                         or getattr(result, "status", None))
+            return allowed is True and str(label or "").upper() not in {
+                "PENDING_UI_APPROVAL", "DENY", "DENIED", "BLOCK", "BLOCKED", "REJECT"
+            }
+
         if is_internal_query:
-            resolved_title, _ = self._resolve_wikipedia_title(
-                entity_name, headers, wiki_lang=wiki_lang
-            )
+            if not qualification:
+                resolved_title, _ = self._resolve_wikipedia_title(
+                    entity_name, headers, wiki_lang=wiki_lang, approved_url=approved_url
+                )
             if not resolved_title:
                 resolved_title = entity_name
-            encoded_title = urllib.parse.quote(resolved_title)
-            target_search_url = (
-                f"https://{wiki_lang}.wikipedia.org/w/api.php?action=query&titles={encoded_title}&prop=extracts&explaintext=1&format=json&redirects=1"
-            )
+            if qualification:
+                topic, domain, _ = qualification
+                resolved_title = f"{topic} ({domain})"
+            target_search_url = self._article_url(resolved_title, wiki_lang)
             log5(
                 f"[EnvoyExecutionLayer5] Resolving internal entity '{entity_name}' ->"
                 f" Exact Title Match '{resolved_title}' on {wiki_lang}.wikipedia.org"
@@ -560,7 +490,9 @@ class EnvoyExecutionLayer5:
         def _exec():
             nonlocal target_search_url, resolved_title, entity_name
             log5(f"[EnvoyExecutionLayer5] Performing HTTP GET: {target_search_url}")
-            response = requests.get(target_search_url, headers=headers, timeout=10)
+            if is_internal_query and not approved_url(target_search_url):
+                return {"status": "envoy-denied"}
+            response = requests.get(target_search_url, headers=headers, timeout=10, allow_redirects=not is_internal_query)
             log5(f"[EnvoyExecutionLayer5] HTTP status: {response.status_code}")
 
             if is_internal_query and response.status_code == 403:
@@ -579,13 +511,16 @@ class EnvoyExecutionLayer5:
             content = response.content
             text_data = response.text
 
-            if is_internal_query and response.status_code == 200:
+            if is_internal_query and response.status_code != 200:
+                return {"status": "envoy-error", "error": f"HTTP {response.status_code}"}
+
+            if is_internal_query:
                 try:
                     wiki_data = response.json()
                     pages = wiki_data.get("query", {}).get("pages", {})
 
                     # 1. Ak článok chýba (-1), skúsime rozšírený OpenSearch fallback s diakritikou
-                    if pages and "-1" in pages:
+                    if not qualification and pages and "-1" in pages:
                         log5(f"[EnvoyExecutionLayer5] Title '{resolved_title}' missing in Wikipedia. Attempting OpenSearch search fallback...")
 
                         search_candidates = [entity_name or resolved_title]
@@ -599,23 +534,26 @@ class EnvoyExecutionLayer5:
                                 break
                             enc_query = urllib.parse.quote(s_query)
                             search_api = f"https://{wiki_lang}.wikipedia.org/w/api.php?action=opensearch&search={enc_query}&limit=6&namespace=0&format=json"
-                            r_search = requests.get(search_api, headers=headers, timeout=5)
+                            if not approved_url(search_api):
+                                continue
+                            r_search = requests.get(search_api, headers=headers, timeout=5, allow_redirects=False)
                             if r_search.status_code != 200:
                                 continue
 
                             s_data = r_search.json()
                             s_titles = s_data[1] if len(s_data) > 1 else []
-                            for cand_t in s_titles:
-                                if not self._is_safe_title_match(entity_name or resolved_title, cand_t):
-                                    continue
-
+                            eligible = list(dict.fromkeys(
+                                title for title in s_titles
+                                if self._is_safe_title_match(entity_name or resolved_title, title)
+                            ))
+                            if len(eligible) != 1:
+                                continue
+                            for cand_t in eligible:
                                 log5(f"[EnvoyExecutionLayer5] OpenSearch verified match: '{cand_t}'")
-                                enc_cand = urllib.parse.quote(cand_t)
-                                r_cand = requests.get(
-                                    f"https://{wiki_lang}.wikipedia.org/w/api.php?action=query&titles={enc_cand}&prop=extracts&explaintext=1&format=json&redirects=1",
-                                    headers=headers,
-                                    timeout=10,
-                                )
+                                candidate_url = self._article_url(cand_t, wiki_lang)
+                                if not approved_url(candidate_url):
+                                    continue
+                                r_cand = requests.get(candidate_url, headers=headers, timeout=10, allow_redirects=False)
                                 if r_cand.status_code == 200:
                                     c_pages = r_cand.json().get("query", {}).get("pages", {})
                                     if c_pages and "-1" not in c_pages:
@@ -628,18 +566,27 @@ class EnvoyExecutionLayer5:
                                         break
 
                     related_titles = []
-                    if not pages or "-1" in pages:
-                        def approved_fallback(url):
-                            result = checker(url, user_approved=approved)
-                            if isinstance(result, dict):
-                                return result.get("allowed") is True and str(
-                                    result.get("decision_type") or result.get("decision") or result.get("status") or ""
-                                ).upper() not in {"PENDING_UI_APPROVAL", "DENY", "DENIED", "BLOCK", "BLOCKED", "REJECT"}
-                            return (getattr(result, "allowed", None) is True and str(
-                                getattr(result, "decision_type", None) or getattr(result, "decision", None)
-                                or getattr(result, "status", None) or ""
-                            ).upper() not in {"PENDING_UI_APPROVAL", "DENY", "DENIED", "BLOCK", "BLOCKED", "REJECT"})
-
+                    if qualification and (len(pages) != 1 or "-1" in pages or any(
+                        self._is_disambiguation(p) or
+                        self._strip_accents(p.get("title", "")).casefold() != self._strip_accents(resolved_title).casefold()
+                        for p in pages.values()
+                    )):
+                        pages = {}
+                        topic, _, container = qualification
+                        if container:
+                            candidate_url = self._article_url(container, wiki_lang)
+                            if approved_url(candidate_url):
+                                fallback = requests.get(candidate_url, headers=headers, timeout=10, allow_redirects=False)
+                                if fallback.status_code == 200:
+                                    candidates = fallback.json().get("query", {}).get("pages", {})
+                                    if len(candidates) == 1:
+                                        p = next(iter(candidates.values()))
+                                        section = self._named_section(p.get("extract", ""), topic)
+                                        if (section and not self._is_disambiguation(p)
+                                                and self._strip_accents(p.get("title", "")).casefold()
+                                                == self._strip_accents(container).casefold()):
+                                            pages = {"section": {**p, "extract": section}}
+                    if not qualification and (not pages or "-1" in pages):
                         search_url = (
                             f"https://{wiki_lang}.wikipedia.org/w/api.php?"
                             + urllib.parse.urlencode({
@@ -648,7 +595,7 @@ class EnvoyExecutionLayer5:
                                 "format": "json",
                             })
                         )
-                        search_response = requests.get(search_url, headers=headers, timeout=5) if approved_fallback(search_url) else None
+                        search_response = requests.get(search_url, headers=headers, timeout=5, allow_redirects=False) if approved_url(search_url) else None
                         if search_response is not None and search_response.status_code == 200:
                             results = search_response.json().get("query", {}).get("search", [])
                             related_titles = list(dict.fromkeys(
@@ -660,17 +607,12 @@ class EnvoyExecutionLayer5:
                             ]
                             if len(safe_titles) == 1:
                                 candidate = safe_titles[0]
-                                candidate_url = (
-                                    f"https://{wiki_lang}.wikipedia.org/w/api.php?"
-                                    + urllib.parse.urlencode({
-                                        "action": "query", "titles": candidate, "prop": "extracts",
-                                        "explaintext": 1, "format": "json", "redirects": 1,
-                                    })
-                                )
-                                candidate_response = requests.get(candidate_url, headers=headers, timeout=10) if approved_fallback(candidate_url) else None
+                                candidate_url = self._article_url(candidate, wiki_lang)
+                                candidate_response = requests.get(candidate_url, headers=headers, timeout=10, allow_redirects=False) if approved_url(candidate_url) else None
                                 if candidate_response is not None and candidate_response.status_code == 200:
                                     candidate_pages = candidate_response.json().get("query", {}).get("pages", {})
                                     if candidate_pages and "-1" not in candidate_pages:
+                                        wiki_data = candidate_response.json()
                                         pages = candidate_pages
                                         resolved_title = candidate
                                         content = candidate_response.content
@@ -707,56 +649,38 @@ class EnvoyExecutionLayer5:
                             "degraded": HealthMonitor5.is_degraded(),
                         }
 
-                    # 3. Štandardné spracovanie nájdeného článku + Triage rozcestníkov
-                    combined_extracts = []
-                    final_title = resolved_title or ("Unknown Entity" if is_en else "Neznáma entita")
-
-                    for page_id, page_info in pages.items():
-                        if page_id == "-1":
-                            continue
-                        final_title = page_info.get("title", final_title)
-                        extract = page_info.get("extract", "")
-                        if extract:
-                            combined_extracts.append(extract)
-
-                    if combined_extracts:
-                        raw_extract = "\n\n".join(combined_extracts)
-
-                        habitat_choices = self._habitat_disambiguation_choices(raw_extract) if habitat_query else []
-                        triage_res = None if habitat_choices else self._triage_disambiguation(
-                            entity_name or resolved_title, raw_extract, headers, wiki_lang=wiki_lang
-                        )
-                        if triage_res:
-                            final_title, raw_extract = triage_res
-                            log5(
-                                "[EnvoyExecutionLayer5] [TRIAGE SUCCESS] Replaced"
-                                f" disambiguation with article '{final_title}'"
-                            )
-
-                        # MediaWiki extracts are plaintext. Keep the article lead
-                        # separate from section headings and downstream article noise.
-                        wiki_lead = re.split(r"(?m)^\s*={2,}[^\n]+?={2,}\s*$", raw_extract, maxsplit=1)[0].strip()
-                        text_data = (
-                            f"<html><head><title>{escape(final_title)}</title></head>"
-                            f"<body><p>{escape(wiki_lead or raw_extract)}</p></body></html>"
-                        )
-                        log5(
-                            "[EnvoyExecutionLayer5] Successfully extracted deep context"
-                            f" knowledge for '{final_title}'"
-                        )
-                    else:
-                        self.mark_failed(entity_name or resolved_title)
-                        err_no_data = (
-                            f"No valid data extract found for '{final_title}'."
-                            if is_en
-                            else f"Pre entitu '{final_title}' sa nenašiel žiadny použiteľný text."
-                        )
+                    pages = [p for p in pages.values() if "missing" not in p and p.get("extract")]
+                    if len(pages) != 1:
+                        return {"status": "envoy-not-found"}
+                    page = pages[0]
+                    final_title = page["title"]
+                    raw_extract = page["extract"]
+                    provenance = self._page_source(page, wiki_lang)
+                    # A returned page title is not in itself proof of a redirect.
+                    redirects = wiki_data.get("query", {}).get("redirects", ())
+                    target = entity_name.casefold()
+                    for link in redirects:
+                        if link.get("from", "").casefold() == target:
+                            target = link.get("to", "").casefold()
+                    confirmed_redirect = target != entity_name.casefold() and target == final_title.casefold()
+                    habitat_choices = self._habitat_disambiguation_choices(raw_extract) if habitat_query else []
+                    if self._is_disambiguation(page) and not habitat_choices:
                         return {
-                            "status": "envoy-not-found",
-                            "url": url,
-                            "error": err_no_data,
-                            "degraded": HealthMonitor5.is_degraded(),
+                            "status": "envoy-ambiguous",
+                            "error": ("This term has multiple meanings. Please specify the field or a full article title."
+                                      if is_en else "Pojem má viac významov. Uveď odbor alebo celý názov článku."),
                         }
+
+                    # Keep only the selected article lead (or explicit named section).
+                    wiki_lead = article_lead(raw_extract)
+                    if not (formation_query or habitat_query):
+                        excerpt = complete_article_excerpt(wiki_lead)
+                        if not excerpt or not provenance:
+                            return {
+                                "status": "envoy-incomplete",
+                                "error": ("No complete text or recorded article URL; nothing was saved." if is_en else
+                                          "Chýba úplný text alebo presný odkaz na článok; nič som neuložil."),
+                            }
                 except Exception as e:
                     log5(f"[EnvoyExecutionLayer5] Failed to parse Wikipedia JSON: {e}")
                     self.mark_failed(entity_name or resolved_title)
@@ -807,7 +731,18 @@ class EnvoyExecutionLayer5:
                     "normalized": {"title": final_title, "vyskyt": habitat,
                                    "habitat_choices": habitat_choices},
                 }
-            normalized = self.normalizer.normalize(raw_data)
+            if is_internal_query:
+                # The generic HTML normalizer can write semantic nodes before
+                # Runtime validates a definition. Keep article ingestion read-only here.
+                normalized = {
+                    "title": final_title, "summary": excerpt, "provenance": provenance,
+                    "scoped": qualification is not None or confirmed_redirect or (
+                        not is_en and entity_name.casefold() == "poranenie meniskusu"
+                        and final_title.casefold() == "poranenie menisku"
+                    ),
+                }
+            else:
+                normalized = self.normalizer.normalize(raw_data)
 
             return {
                 "status": "envoy-success",

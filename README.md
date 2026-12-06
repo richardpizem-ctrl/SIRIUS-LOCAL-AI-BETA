@@ -26,7 +26,7 @@ Try these questions one at a time in the same panel and language:
 | Why? | A prečo? |
 | Why this answer? | Prečo takto? |
 
-The last question shows the evidence and sources used for the previous audited answer. The auditor checks that claims follow from the stored evidence; it does not prove that the sources themselves are true. This covers the supported grounded explanation path, not every legacy answer or action. The checks run locally, without an external language model. Existing ENVOY and file-action permissions are unchanged. This source-tree change does not update the published Windows Source Preview ZIP.
+The source question and the panel's **Show source** button reveal the supporting evidence for the displayed answer. New user-approved Wikipedia definitions record the resolved article title and URL so they can be shown after an offline restart. Older records without an article link are not backfilled. If Wikipedia returns a disambiguation list or no complete excerpt, SIRIUS asks for a more specific sense or reports the gap without saving it as a definition. The auditor checks that claims follow from the stored evidence; it does not prove that the sources themselves are true. This covers the supported grounded explanation path, not every legacy answer or action. The checks run locally, without an external language model. Existing ENVOY and file-action permissions are unchanged. This source-tree change does not update the published Windows Source Preview ZIP.
 
 [Technical notes and limitations (Slovak)](docs/BETA-AUDITOVANE-VYSVETLENIA-SK.md)
 

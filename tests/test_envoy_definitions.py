@@ -1,0 +1,234 @@
+"""Envoy definition regressions with deterministic MediaWiki replies."""
+from contextlib import ExitStack, redirect_stdout
+from copy import deepcopy
+from io import StringIO
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, quote, urlsplit
+
+from runtime5.envoy_normalizer_5 import complete_article_excerpt
+from runtime5.kg_export_import_5 import KGExportImport5
+from runtime5.runtime_core_5 import RuntimeCore
+
+
+def page(title, body, lang="sk", *, ambiguous=False, source=True):
+    ret = {"title": title, "extract": body, "ns": 0}
+    if source:
+        ret["canonicalurl"] = f"https://{lang}.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}"
+    if ambiguous:
+        ret["pageprops"] = {"disambiguation": ""}
+    return ret
+
+
+class EnvoyDefinitions(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        td = stack.enter_context(tempfile.TemporaryDirectory())
+        self.root = Path(td)
+        stack.enter_context(redirect_stdout(StringIO()))
+        stack.enter_context(patch("sirius_paths.DATA_ROOT", self.root))
+        stack.enter_context(patch("socket.socket.connect", side_effect=AssertionError("real network")))
+        self.records, self.results, self.redirects, self.calls = {}, {}, {}, []
+        self.http = stack.enter_context(patch("runtime5.envoy_execution_layer_5.requests.get", side_effect=self.api))
+        self.app = self.runtime()
+
+    def runtime(self):
+        def load(runtime, graph, path, _, label):
+            saved = self.root / ("en.json" if label == "EN" else "sk.json")
+            setattr(runtime, "en_file" if label == "EN" else "sk_file", str(saved))
+            if saved.exists():
+                KGExportImport5(graph).import_from_file(str(saved))
+        with patch.object(RuntimeCore, "_safe_autoload_graph", load), \
+                patch("runtime5.runtime_core_5.EnvoyQuarantine5", return_value=SimpleNamespace(store_raw=lambda *_: None)):
+            rt = RuntimeCore()
+            rt.permission_layer.check_url = lambda *a, **k: {"allowed": k.get("user_approved") is True}
+            return rt
+
+    def api(self, url, **kwargs):
+        u = urlsplit(url)
+        assert u.path == "/w/api.php" and u.hostname in {"sk.wikipedia.org", "en.wikipedia.org"}, url
+        lang = u.hostname[:2]
+        params = parse_qs(u.query)
+        self.calls.append((lang, params))
+        if params["action"] == ["opensearch"]:
+            query = params["search"][0]
+            data = [query, self.results.get((lang, query.casefold()), [])]
+        elif params.get("list") == ["search"]:
+            data = {"query": {"search": [{"title": t} for t in self.results.get((lang, params["srsearch"][0].casefold()), [])]}}
+        else:
+            assert set(params["prop"][0].split("|")) == {"extracts", "info", "pageprops"}, params
+            assert params["inprop"] == ["url"] and params["ppprop"] == ["disambiguation"], params
+            title = params["titles"][0]
+            p = self.records.get((lang, title.casefold()))
+            data = {"query": {"pages": {"1": p} if p else {"-1": {"title": title, "missing": ""}}}}
+            if (lang, title.casefold()) in self.redirects:
+                data["query"]["redirects"] = [{"from": title, "to": self.redirects[lang, title.casefold()]}]
+        return SimpleNamespace(status_code=200, json=lambda: data, text=json.dumps(data),
+                               content=json.dumps(data).encode(), headers={})
+
+    def ask(self, query, lang="sk", session="user"):
+        return self.app.process({"input": query, "language": lang.upper(), "session_id": session})
+
+    def accepted(self, query, lang="sk"):
+        before = len(self.calls)
+        start = self.ask(query, lang)
+        self.assertIn("[YES/NO]" if lang == "en" else "[ÁNO/NIE]", start["message"], start)
+        self.assertEqual(len(self.calls), before)
+        return self.ask("YES" if lang == "en" else "ÁNO", lang)
+
+    def test_source_persists_through_restart_and_source_view_is_offline(self):
+        sources = (
+            ("sk", "Čo je sneh?", "Sneh", page("Sneh", "Sneh tvoria ľadové kryštály.")),
+            ("en", "What is frost?", "Frost", page("Frost", "Frost is a layer of ice crystals.", "en")),
+            ("en", "What is mist?", "Mist", page("Mist cloud", "Mist consists of suspended water droplets.", "en")),
+        )
+        for lang, query, lookup, record in sources:
+            with self.subTest(query=query):
+                self.records[lang, lookup.casefold()] = record
+                if lookup != record["title"]:
+                    self.redirects[lang, lookup.casefold()] = record["title"]
+                immediate = self.accepted(query, lang)
+                self.assertEqual("OK", immediate["status"], immediate)
+                self.assertIn(record["canonicalurl"], immediate["source_details"])
+                self.assertIn(record["title"], immediate["source_details"])
+                old_calls = len(self.calls)
+                self.app = self.runtime()
+                with patch("runtime5.envoy_execution_layer_5.requests.get", side_effect=AssertionError("offline")):
+                    offline = self.ask(query, lang)
+                    self.assertIn(record["canonicalurl"], offline["source_details"])
+                    self.assertIn(record["title"], offline["source_details"])
+                    shown = self.ask("Show source" if lang == "en" else "Aký je zdroj?", lang)
+                    self.assertEqual(offline["source_details"], shown["source_details"])
+                self.assertEqual(len(self.calls), old_calls)
+
+    def test_ambiguity_never_writes_or_chooses_first_sense(self):
+        cases = (
+            ("sk", "Meniskus", "Meniskus môže byť: útvar alebo optický pojem."),
+            ("sk", "Koleno", "Koleno má niekoľko významov a odkazov na ďalšie stránky."),
+            ("sk", "Komunita", "Spoločenstvo môže označovať: viac rôznych skupín."),
+            ("en", "Bass", "Bass may refer to: a fish or a musical term."),
+            ("en", "Seal", "Seal designates several meanings."),
+            ("en", "Mercury", "Mercury may refer to: a planet or a chemical element."),
+        )
+        for lang, name, extract in cases:
+            with self.subTest(name=name):
+                self.records[lang, name.casefold()] = page(name, extract, lang, ambiguous=True)
+                self.results[lang, name.casefold()] = [name + " (music)", name]
+                query = ("What is " if lang == "en" else "Čo je ") + name + "?"
+                result = self.accepted(query, lang)
+                self.assertEqual("NEEDS_CLARIFICATION", result["status"], result)
+                self.assertFalse((self.root / (lang + ".json")).exists())
+                self.assertNotIn(name.casefold(), (self.app.kg_en if lang == "en" else self.app.kg_sk).entities)
+
+    def test_qualified_definition_and_named_section_not_whole_parent(self):
+        fixtures = (
+            ("sk", "Čo je meniskus na kolene?", "Meniskus (anatómia)", None, "chrupka"),
+            ("en", "What is meniscus in the knee?", "Meniscus (anatomy)",
+             page("Meniscus (anatomy)", "A meniscus is a fibrocartilage structure of the knee.", "en"), "fibrocartilage"),
+            ("sk", "Čo je prizma v optike?", "Prizma (optika)",
+             page("Prizma (optika)", "Prizma je optický hranol, ktorý láme svetlo."), "hranol"),
+            ("en", "What is bass in music?", "Bass (music)",
+             page("Bass (music)", "Bass denotes tones in the lowest range.", "en"), "lowest range"),
+        )
+        for lang, query, title, source, needle in fixtures:
+            with self.subTest(query=query):
+                source = source or page("Kolenný kĺb", "NESPRÁVNA TÉMA.\n== Meniskus ==\nMeniskus je chrupka v kolennom kĺbe.\n== Iná časť ==\nNESPRÁVNA TÉMA.")
+                self.records[lang, title.casefold() if lang != "sk" or "meniskus" not in query else "kolenný kĺb"] = source
+                result = self.accepted(query, lang)
+                self.assertEqual("OK", result["status"], result)
+                self.assertIn(needle, result["message"])
+                self.assertNotIn("NESPRÁVNA", result["message"])
+                self.assertIn(source["canonicalurl"], result["source_details"])
+                if "meniskus na kolene" in query:
+                    self.assertNotIn("kolenný kĺb", self.app.kg_sk.entities)
+                self.assertIn(source["canonicalurl"], self.ask(query, lang)["source_details"])
+
+    def test_wrong_qualified_redirect_and_related_results_are_not_stored(self):
+        self.records["en", "meniscus (anatomy)"] = page("Meniscus (optics)", "An optical meniscus is a lens.", "en")
+        self.records["en", "knee"] = page("Elbow", "The elbow is a joint.\n== Meniscus ==\nWrong section.", "en")
+        result = self.accepted("What is meniscus in the knee?", "en")
+        self.assertEqual("NOT_FOUND", result["status"], result)
+        self.assertFalse((self.root / "en.json").exists())
+        self.results["sk", "úraz kĺbu"] = ["Kĺb", "Poranenie menisku"]
+        result = self.accepted("Čo je úraz kĺbu?")
+        self.assertEqual("NOT_FOUND", result["status"], result)
+        self.assertFalse((self.root / "sk.json").exists())
+
+    def test_reported_imprecise_inflection_maps_to_documented_title(self):
+        p = page("Poranenie menisku", "Poranenie menisku je poškodenie chrupky v kolennom kĺbe.")
+        self.records["sk", "poranenie menisku"] = p
+        res = self.accepted("Čo je poranenie meniskusu?")
+        self.assertIn(p["canonicalurl"], res["source_details"])
+        self.assertIn(p["canonicalurl"], self.ask("Čo je poranenie meniskusu?")["source_details"])
+
+    def test_incomplete_or_unattributed_article_cannot_write(self):
+        for lang, term, p in (
+            ("sk", "Komunita", page("Komunita", "Komunita označuje " + "spoločenské väzby " * 22 + "resp. " + "spoločné záujmy " * 20 + "v obci.")),
+            ("en", "Cohort", page("Cohort", "A cohort is a set of participants, e.g." + " a group" * 70 + "." , "en")),
+            ("en", "Fogbow", page("Fogbow", "A fogbow is an optical phenomenon.", "en", source=False)),
+        ):
+            with self.subTest(term=term):
+                self.records[lang, term.casefold()] = p
+                query = ("What is " if lang == "en" else "Čo je ") + term + "?"
+                result = self.accepted(query, lang)
+                self.assertEqual("NOT_FOUND", result["status"], result)
+                self.assertFalse((self.root / (lang + ".json")).exists())
+
+    def test_denial_and_wrong_session_never_send_http(self):
+        for lang, q, yes, no in (("sk", "Čo je sneh?", "ÁNO", "NIE"),
+                                 ("en", "What is a fogbow?", "YES", "NO")):
+            with self.subTest(lang=lang):
+                self.ask(q, lang)
+                self.ask(yes, lang, "other")
+                self.ask(no, lang)
+                self.assertEqual([], self.calls)
+        self.app.permission_layer.check_url = lambda url, **k: {"allowed": "opensearch" in url}
+        res = self.accepted("Čo je sneh?")
+        self.assertEqual("NOT_FOUND", res["status"], res)
+        self.assertTrue(all(q["action"] == ["opensearch"] for _, q in self.calls))
+        self.assertFalse((self.root / "sk.json").exists())
+
+    def test_legacy_marker_keeps_unknown_url_and_holds_bad_text_without_mutation(self):
+        graph = self.app.kg_sk
+        for name, summary in (("sneh", "Sneh tvoria ľadové kryštály."),
+                              ("komunita", "Komunita je skupina ľudí resp."),
+                              ("meniskus", "Meniskus môže označovať: viacero javov.")):
+            graph.set_attribute(name, "stav", "obohatené_cez_envoy")
+            graph.set_attribute(name, "zhrnutie", summary)
+        before = deepcopy(graph.entities)
+        self.assertIn("článok nezaznamenaný", self.ask("Čo je sneh?")["source_details"])
+        for topic in ("komunita", "meniskus"):
+            res = self.ask(f"Čo je {topic}?")
+            self.assertTrue(res["knowledge_gap"], res)
+            self.assertEqual([], res["evidence"])
+        self.assertEqual(graph.entities, before)
+        self.assertFalse(self.calls)
+
+    def test_sentence_boundary_preserves_real_punctuation(self):
+        good = (
+            "Záznam môže uviesť napr. vodu. Potom opisuje ďalšie príklady.",
+            "Rozlišuje sa voda, resp. ľad.",
+            "Teplota bola 3.5 stupňa.",
+            "Dr. Gray recorded two cases.",
+            "Examples include ice, e.g. frost.",
+            "One case was recorded in the U.S. and another in Canada.",
+            "The definition is usable (also in context).",
+            "Je to „poznatok.“",
+        )
+        for s in good:
+            with self.subTest(s=s):
+                self.assertEqual(s, complete_article_excerpt(s))
+        for s in ("Chýba pokračovanie resp.", "A continuation is needed, e.g.", "A fragment...", "Text má (neúplnú vetu."):
+            with self.subTest(s=s):
+                self.assertFalse(complete_article_excerpt(s))
+        self.assertEqual("Prvá veta je úplná.", complete_article_excerpt(
+            "Prvá veta je úplná. Druhá pokračuje resp. " + "výplň " * 100, 50))
+
+
+if __name__ == "__main__":
+    unittest.main()
