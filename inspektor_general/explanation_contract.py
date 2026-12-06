@@ -1,5 +1,6 @@
 """Immutable contract for BETA's read-only explanation path."""
 from dataclasses import dataclass
+import re
 import unicodedata
 
 
@@ -69,6 +70,7 @@ class Request:
     aspect: tuple
     resolution: TopicResolution | None = None
     condition: str | None = None
+    condition_auxiliary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,34 @@ def overview_relation(predicate, language):
     allowed = {"vytvara", "uvolnuje", "pouziva sa na"} if language == "SK" else {
         "produces", "releases", "is used for"}
     return key(predicate).replace("_", " ") in allowed
+
+
+_CONDITION_MODIFIERS = frozenset({"not", "never", "always", "only", "sometimes", "often", "usually",
+                                 "ever", "still", "already", "also", "even", "just", "barely"})
+
+
+def condition_matches(request, stored):
+    """Allow only the leading verb's present tense inflection after do/does."""
+    asked = request.condition
+    if not asked or not isinstance(stored, str):
+        return False
+    if asked == stored:
+        return True
+    if request.language != "EN" or request.condition_auxiliary not in {"do", "does"}:
+        return False
+    verb, sep, rest = asked.partition(" ")
+    if not re.fullmatch(r"[a-z]{2,}", verb) or verb in _CONDITION_MODIFIERS:
+        return False
+    irregular = {"have": "has", "go": "goes", "do": "does"}
+    if verb in irregular:
+        third_person = irregular[verb]
+    elif re.search(r"[^aeiou]y$", verb):
+        third_person = verb[:-1] + "ies"
+    elif verb.endswith(("s", "sh", "ch", "x", "zz")):
+        third_person = verb + "es"
+    else:
+        third_person = verb + "s"
+    return stored == third_person + sep + rest
 
 
 def assertion(language, subject, predicate, value):

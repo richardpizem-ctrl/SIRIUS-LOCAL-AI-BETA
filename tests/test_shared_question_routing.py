@@ -277,6 +277,32 @@ class SharedRouting(unittest.TestCase):
                 self.assertNotIn("https://", answer["message"])
         self.assertEqual([], self.legacy)
 
+    def test_do_support_is_general_not_a_time_exception(self):
+        rotor = {"causes_by_condition": {
+            "rotates clockwise": {"text": "Stored clockwise cause."},
+            "moves": {"text": "Stored movement cause."},
+            "carries liquid": {"text": "Stored transport cause."},
+        }}
+        en = SimpleNamespace(entities={"test rotor": rotor}, relations=[])
+        app = self.app(en=en)
+        for verb, stored in (("rotate clockwise", "rotates clockwise"), ("move", "moves"),
+                             ("carry liquid", "carries liquid")):
+            with self.subTest(verb=verb):
+                r = self.ask(app, f"Why does the test rotor {verb}?", "EN")
+                trace = r["audit_trace"]
+                self.assertEqual("audited", trace["verdict"], r)
+                self.assertEqual(verb, trace["condition"])
+                self.assertEqual(stored, trace["claims"][0]["predicate"])
+        past = self.ask(app, "Why did the test rotor rotate clockwise?", "EN")
+        self.assertFalse(past["evidence"])
+        self.assertNotEqual("audited", past.get("audit_trace", {}).get("verdict"))
+        for q in ("Why does the test rotor not move?",
+                  "Why does the test rotor rotate counterclockwise?", "Why does the test rotor always move?"):
+            with self.subTest(q=q):
+                r = self.ask(app, q, "EN")
+                self.assertEqual("gap", r["audit_trace"]["verdict"], r)
+        self.assertEqual([], self.legacy)
+
     def test_condition_does_not_confirm_unsupported_or_negated_premise(self):
         app = self.app(sk=public_graph("autosave_kg.json"), en=public_graph("autosave_kg_en.json"))
         for lang, query, topic in (

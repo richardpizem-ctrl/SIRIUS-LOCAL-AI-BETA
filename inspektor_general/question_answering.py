@@ -376,6 +376,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     route = "name"
     indirect_alias = False
     condition = None
+    condition_auxiliary = None
     # Preserve dedicated formation, operation and existence routes. For an
     # otherwise generic WHY, check exact subject names at clause boundaries.
     # An entire known SK name (e.g. a two-word concept) stays a generic WHY.
@@ -393,6 +394,8 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                 return {**base, "status": "AMBIGUOUS", "knowledge_gap": True,
                         "message": "SIRIUS: " + message}
             if clauses:
+                head = topic.split(maxsplit=1)[0]
+                condition_auxiliary = head if en and head in {"do", "does"} else None
                 topic, condition, matches = clauses[0]
                 question = {**question, "topic": topic, "aspect": CONDITIONAL_CAUSE[1], "condition": condition}
                 base["question"] = dict(question)
@@ -448,7 +451,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                                   graph_alias=indirect_alias or bool(topic and route != "reference"
                                                    and has_alias_edge(requested, edges, language)),
                                   route=route)
-    request = Request(language, entity, aspect, resolution, condition)
+    request = Request(language, entity, aspect, resolution, condition, condition_auxiliary)
     from .auditor import check_topic
     if check_topic(request):
         _, trace = general.run(request, ())
@@ -523,7 +526,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
 def _collect_evidence(request, entities, edges):
     """Build the evidence from the selected language graph before analysis."""
     from runtime5.TECHNIC import _attributes, _provenance
-    from .explanation_contract import CLASSIFICATION, CONDITIONAL_CAUSE, Evidence, Request, key, taxonomy_relation
+    from .explanation_contract import CLASSIFICATION, CONDITIONAL_CAUSE, Evidence, Request, condition_matches, key, taxonomy_relation
 
     def voted_negative(record):
         return record.get("negated") is True or record.get("polarity") == "negative"
@@ -549,14 +552,15 @@ def _collect_evidence(request, entities, edges):
         if not isinstance(table, dict):
             return ()
         for condition, values in table.items():
-            if not isinstance(condition, str) or normalize(condition) != request.condition:
+            if not isinstance(condition, str) or not condition_matches(request, normalize(condition)):
                 continue
+            stored_condition = normalize(condition)
             for record in values if isinstance(values, list) else (values,):
                 if not isinstance(record, dict) or not final_record(record):
                     continue
                 text = record.get("text")
                 if isinstance(text, str) and text.strip():
-                    add(entity, "attribute", request.condition, text.strip(),
+                    add(entity, "attribute", stored_condition, text.strip(),
                         _provenance(record, {}), voted_negative(record))
         return tuple(rows)
     priorities = {
