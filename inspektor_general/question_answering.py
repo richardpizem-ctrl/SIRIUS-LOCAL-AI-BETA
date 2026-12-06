@@ -10,7 +10,7 @@ from pathlib import Path
 from . import question_types as types
 
 
-def knowledge_view(graph, language):
+def knowledge_view(graph, language, *, include_causes=False):
     """Read an explicit local supplement without modifying either saved graph."""
     entities = dict(graph.entities)
     path = Path(__file__).resolve().parents[1] / 'knowledge_packs' / 'question_aspects_v1.json'
@@ -24,6 +24,8 @@ def knowledge_view(graph, language):
             # Keep current graph attributes authoritative. Only fill absent aspects.
             current = entities.get(key, {})
             attrs = dict(record['attributes'])
+            if not include_causes and key not in entities and set(attrs) == {"causes_by_condition"}:
+                continue
             attrs.update(current.get('attributes', current) if isinstance(current, dict) else {})
             entities[key] = {'attributes': attrs}
     return entities
@@ -302,6 +304,22 @@ def resolve_topic(topic, entities, edges, language):
     return matches
 
 
+def resolve_causal_subject(subject, entities, edges, language):
+    """Deduplicate a legacy accentless storage key only if labels agree."""
+    from runtime5.TECHNIC import _label
+    from .topic_resolution import exact, has_alias_edge, spelling_equivalent
+
+    subject = subject.strip(_QUOTES)
+    matches = resolve_topic(subject, entities, edges, language)
+    if len(matches) > 1 and not has_alias_edge(subject, edges, language):
+        labels = {exact(_label(item, entities)) for item in matches}
+        if len(labels) == 1:
+            canonical = [item for item in matches if exact(item) in labels]
+            if len(canonical) == 1 and all(spelling_equivalent(item, canonical[0]) for item in matches):
+                return canonical
+    return matches
+
+
 def find_question_topics(topic, entities, edges, language):
     """Exact names take precedence. One-edit ties are reported, never ranked."""
     if topic and len(topic) >= 2 and topic[0] in _QUOTES and topic[-1] in _QUOTES:
@@ -338,12 +356,16 @@ def find_question_topics(topic, entities, edges, language):
 def answer_question(graph, question, language, *, context_entity=None, raw_text=None):
     from runtime5.TECHNIC import _edges
     from .topic_resolution import build_resolution, has_alias_edge, nearby_graph_alias, original_term
+    from .explanation_contract import CONDITIONAL_CAUSE, Request
 
     en = language == "EN"
     base = {"action": "QUESTION_ANSWER", "question": dict(question), "evidence": []}
     topic = question["topic"]
     try:
-        entities = knowledge_view(graph, language)
+        if topic and question["kind"] == "why" and question["aspect"] == "general":
+            entities = knowledge_view(graph, language, include_causes=True)
+        else:
+            entities = knowledge_view(graph, language)
         edges = _edges(graph)
     except (OSError, ValueError, TypeError, AttributeError):
         message = ("SIRIUS: The local evidence could not be read safely." if en else
@@ -353,12 +375,33 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     guessed = False
     route = "name"
     indirect_alias = False
-    if topic is None:
+    condition = None
+    # Preserve dedicated formation, operation and existence routes. For an
+    # otherwise generic WHY, check exact subject names at clause boundaries.
+    # An entire known SK name (e.g. a two-word concept) stays a generic WHY.
+    if topic and question["kind"] == "why" and question["aspect"] == "general":
+        parts = types.causal_clause(topic, language)
+        sk_copula = not en and topic.startswith(("je ", "su "))
+        known_whole = not en and not sk_copula and parts and resolve_topic(topic, entities, edges, language)
+        if parts and not known_whole:
+            clauses = [(subject, predicate, keys)
+                       for subject, predicate in parts
+                       if (keys := resolve_causal_subject(subject, entities, edges, language))]
+            if len(clauses) != 1 and clauses:
+                message = ("Several subjects could fit. Please name the topic separately." if en else
+                           "Do otázky sa hodí viac pojmov. Napíš, prosím, ktorý chceš vysvetliť.")
+                return {**base, "status": "AMBIGUOUS", "knowledge_gap": True,
+                        "message": "SIRIUS: " + message}
+            if clauses:
+                topic, condition, matches = clauses[0]
+                question = {**question, "topic": topic, "aspect": CONDITIONAL_CAUSE[1], "condition": condition}
+                base["question"] = dict(question)
+    if condition is None and topic is None:
         route = "context"
         matches = [context_entity] if context_entity in entities else []
         if matches:
             base["question"]["topic"] = context_entity
-    else:
+    elif condition is None:
         aspect = (question["kind"], question["aspect"])
         if aspect in types.REFERENCE_PROPERTIES:
             from runtime5.chemistry_reference import reference_lookup
@@ -396,7 +439,6 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                        if en else "Neviem spoľahlivo určiť pojem. Spresni pojem a čo chceš vysvetliť.")
         return {**base, "status": "AMBIGUOUS" if matches else "NEEDS_CLARIFICATION", "message": "SIRIUS: " + message}
     from . import general
-    from .explanation_contract import Request
 
     entity = matches[0]
     aspect = question["kind"], question["aspect"]
@@ -406,7 +448,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                                   graph_alias=indirect_alias or bool(topic and route != "reference"
                                                    and has_alias_edge(requested, edges, language)),
                                   route=route)
-    request = Request(language, entity, aspect, resolution)
+    request = Request(language, entity, aspect, resolution, condition)
     from .auditor import check_topic
     if check_topic(request):
         _, trace = general.run(request, ())
@@ -445,10 +487,21 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             types.USE: ('použitie', 'use'),
         })
         requested = names.get(aspect, ('príčiny', 'causes'))[int(en)]
-        message = (f"For '{entity}' I have no separately stored evidence for: {requested}." if en else
-                   f"Pre pojem „{entity}“ nemám samostatný uložený podklad pre: {requested}.")
+        if aspect == CONDITIONAL_CAUSE:
+            display_condition = original_term(raw_text, condition)
+            # Do not repeat an unsupported premise as a fact.
+            message = (f"I found ‘{entity}’, but I have no evidence to confirm or explain the part ‘{display_condition}’."
+                       if en else f"Pojem „{entity}“ poznám, ale časť „{display_condition}“ nemám podkladom potvrdenú ani vysvetlenú.")
+        else:
+            message = (f"For '{entity}' I have no separately stored evidence for: {requested}." if en else
+                       f"Pre pojem „{entity}“ nemám samostatný uložený podklad pre: {requested}.")
     else:
         message = "\n".join(lines)
+        if aspect == CONDITIONAL_CAUSE:
+            display_condition = original_term(raw_text, condition)
+            header = (f"Explanation for ‘{entity}’: {display_condition}" if en else
+                      f"Vysvetlenie k pojmu „{entity}“: {display_condition}")
+            message = header + "\n" + message
         if aspect == OVERVIEW:
             message = (f"Overview: {entity}" if en else f"Prehľad: {entity}") + "\n" + message
             if (not trace["retries"] and all(c["predicate"] in {
@@ -470,7 +523,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
 def _collect_evidence(request, entities, edges):
     """Build the evidence from the selected language graph before analysis."""
     from runtime5.TECHNIC import _attributes, _provenance
-    from .explanation_contract import CLASSIFICATION, Evidence, Request, key, taxonomy_relation
+    from .explanation_contract import CLASSIFICATION, CONDITIONAL_CAUSE, Evidence, Request, key, taxonomy_relation
 
     def voted_negative(record):
         return record.get("negated") is True or record.get("polarity") == "negative"
@@ -491,6 +544,21 @@ def _collect_evidence(request, entities, edges):
                 add(entity, "relation", fact["relation"], fact["target"], fact["provenance"], False)
         return tuple(rows)
     attrs = _attributes(entities[entity])
+    if aspect == CONDITIONAL_CAUSE:
+        table = attrs.get("causes_by_condition")
+        if not isinstance(table, dict):
+            return ()
+        for condition, values in table.items():
+            if not isinstance(condition, str) or normalize(condition) != request.condition:
+                continue
+            for record in values if isinstance(values, list) else (values,):
+                if not isinstance(record, dict) or not final_record(record):
+                    continue
+                text = record.get("text")
+                if isinstance(text, str) and text.strip():
+                    add(entity, "attribute", request.condition, text.strip(),
+                        _provenance(record, {}), voted_negative(record))
+        return tuple(rows)
     priorities = {
         ("what", "definition"): ("definition_brief", "definition", "zhrnutie", "text"),
         OVERVIEW: ("zhrnutie", "overview", "definition_brief", "definition", "text", "overview_intro"),

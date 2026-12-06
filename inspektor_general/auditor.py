@@ -1,7 +1,7 @@
 """Check claims against the original evidence snapshot, not an analyst's text."""
 from dataclasses import dataclass
 from .explanation_contract import (
-    ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, LIMIT, Claim, Draft, assertion,
+    ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, CONDITIONAL_CAUSE, LIMIT, Claim, Draft, assertion,
     definition_relation, key, overview_relation, taxonomy_relation,
 )
 
@@ -94,6 +94,14 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                     or key(desc.predicate) not in {"definition_brief", "definition", "zhrnutie", "text"}
                     or (claim.subject, claim.predicate, claim.value) != (desc.subject, desc.predicate, desc.value)):
                 return "invalid_related_description"
+            return None
+        if request.aspect == CONDITIONAL_CAUSE:
+            if (claim.rule != ATTRIBUTE or len(premises) != 1 or not request.condition
+                    or claim.predicate != request.condition):
+                return "wrong_question_condition"
+            p = premises[0]
+            if p.kind != "attribute" or (p.subject, p.predicate, p.value) != (claim.subject, claim.predicate, claim.value):
+                return "claim_differs_from_evidence"
             return None
         if claim.rule in (ATTRIBUTE, RELATION):
             if len(premises) != 1:

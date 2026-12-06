@@ -8,6 +8,7 @@ RELATION = "stored_relation"
 TAXONOMY = "taxonomy_two_steps"
 RELATED_DESCRIPTION = "related_topic_description"
 CLASSIFICATION = ("what", "classification")
+CONDITIONAL_CAUSE = ("why", "condition")
 LIMIT = 64
 
 
@@ -67,6 +68,7 @@ class Request:
     entity: str
     aspect: tuple
     resolution: TopicResolution | None = None
+    condition: str | None = None
 
 
 @dataclass(frozen=True)

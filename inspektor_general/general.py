@@ -1,7 +1,7 @@
 """Orchestrate one independent audit and at most one bounded direct-only repair."""
 from pathlib import Path
 from . import analyst, auditor
-from .explanation_contract import RELATION, TAXONOMY, RELATED_DESCRIPTION, LIMIT, Claim, definition_relation, taxonomy_relation
+from .explanation_contract import RELATION, TAXONOMY, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, Claim, definition_relation, taxonomy_relation
 from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, INGREDIENTS
 
 MAX_RETRIES = 1
@@ -79,11 +79,11 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
             text = f"{c.subject} — {label} → {c.value}."
         else:
             text = items[0].text()
-        compact = request.aspect == ("what", "overview")
+        compact = request.aspect in {("what", "overview"), CONDITIONAL_CAUSE}
         sources = list(dict.fromkeys(value for item in items for name, value in item.sources
                                      if not compact or "url" not in name))
         sources = ["unknown source" if en and s == "neznámy" else s for s in sources]
-        if compact and c.predicate not in {"overview_intro", "zhrnutie", "overview", "definition", "definition_brief", "text"}:
+        if request.aspect == ("what", "overview") and c.predicate not in {"overview_intro", "zhrnutie", "overview", "definition", "definition_brief", "text"}:
             text = "• " + text
         line = f"{text} [{', '.join(sources)}]" if sources else text
         if line not in lines:
@@ -95,6 +95,8 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         "evidence": evidence, "rules_applied": list(dict.fromkeys(c.rule for c in claims)),
         "gaps": list(reasons),
     }
+    if request.condition is not None:
+        trace["condition"] = request.condition
     if request.resolution is not None:
         trace.update(requested_term=request.resolution.requested_term,
                      resolved_entity=request.resolution.resolved_entity,
@@ -140,6 +142,8 @@ def explain_trace(trace, language):
         return prefix + "; ".join(dict.fromkeys(reasons)) + "."
     items = {e["evidence_id"]: e for e in trace["evidence"]}
     lines = [("Audited claims for: " if en else "Skontrolované tvrdenia k pojmu: ") + trace["entity"]]
+    if trace.get("condition"):
+        lines.append(("Question condition: " if en else "Časť otázky na vysvetlenie: ") + trace["condition"])
     for claim in trace["claims"]:
         rule = RULE_NAMES[claim["rule_id"]][int(en)]
         lines.append(f"{claim['claim_id']}: {claim['value']} ({rule})")
