@@ -2,6 +2,66 @@
   "schema": "sirius.question-aspects.v1",
   "languages": {
     "SK": {
+      "vzduch": {
+        "attributes": {
+          "aliases": [
+            "zemský vzduch"
+          ],
+          "definition_brief": {
+            "text": "Vzduch je zmes plynov v zemskej atmosfére, nie jeden plyn.",
+            "origin": "NASA",
+            "source_url": "https://science.nasa.gov/earth/climate-change/greenhouse-gases/the-atmosphere-getting-a-handle-on-carbon-dioxide/"
+          },
+          "composition": {
+            "text": "V suchom vzduchu tvorí približne 78 % objemu dusík, 21 % kyslík a necelé 1 % argón. Ostatné plyny, vrátane oxidu uhličitého, sú prítomné v menších množstvách.",
+            "origin": "NASA",
+            "source_url": "https://science.nasa.gov/earth/climate-change/greenhouse-gases/the-atmosphere-getting-a-handle-on-carbon-dioxide/"
+          },
+          "formation_process": [
+            {
+              "text": "Ak myslíš pôvod vzduchu na Zemi, ide o vývoj atmosféry. K ranej zemskej atmosfére prispeli plyny, ktoré sa uvoľňovali pri sopečnej činnosti. Jej zloženie sa postupne menilo.",
+              "origin": "NASA",
+              "source_url": "https://science.nasa.gov/astrobiology/learning-resources/alp/earth-right-after-it-formed/"
+            },
+            {
+              "text": "Neskôr fotosyntetizujúce mikroorganizmy uvoľňovali kyslík. Približne pred 2,4 miliardami rokov sa jeho podiel v atmosfére výrazne zvýšil. Fotosyntéza tým zmenila jej zloženie, nevytvorila však celú zmes plynov.",
+              "origin": "NASA",
+              "source_url": "https://science.nasa.gov/blogs/science-news/2026/12/02/signs-of-earths-oxygen-history-in-proteins/"
+            }
+          ]
+        }
+      },
+      "zemská atmosféra": {
+        "attributes": {
+          "aliases": [
+            "atmosféra zeme",
+            "atmosféra na zemi",
+            "zemskú atmosféru"
+          ],
+          "definition_brief": {
+            "text": "Zemská atmosféra je plynný obal Zeme.",
+            "origin": "NASA",
+            "source_url": "https://science.nasa.gov/earth/facts/"
+          },
+          "composition": {
+            "text": "V suchom vzduchu tvorí približne 78 % objemu dusík, 21 % kyslík a necelé 1 % argón. Ostatné plyny, vrátane oxidu uhličitého, sú prítomné v menších množstvách.",
+            "origin": "NASA",
+            "source_url": "https://science.nasa.gov/earth/climate-change/greenhouse-gases/the-atmosphere-getting-a-handle-on-carbon-dioxide/"
+          },
+          "formation_process": [
+            {
+              "text": "K ranej zemskej atmosfére prispeli plyny, ktoré sa uvoľňovali pri sopečnej činnosti. Jej zloženie sa postupne menilo.",
+              "origin": "NASA",
+              "source_url": "https://science.nasa.gov/astrobiology/learning-resources/alp/earth-right-after-it-formed/"
+            },
+            {
+              "text": "Neskôr fotosyntetizujúce mikroorganizmy uvoľňovali kyslík. Približne pred 2,4 miliardami rokov sa jeho podiel v atmosfére výrazne zvýšil. Fotosyntéza tým zmenila jej zloženie, nevytvorila však celú zmes plynov.",
+              "origin": "NASA",
+              "source_url": "https://science.nasa.gov/blogs/science-news/2026/12/02/signs-of-earths-oxygen-history-in-proteins/"
+            }
+          ]
+        }
+      },
       "ľad": {
         "attributes": {
           "causes_by_condition": {
@@ -204,6 +264,67 @@
       }
     },
     "EN": {
+      "air": {
+        "attributes": {
+          "aliases": [
+            "air on earth",
+            "earth air"
+          ],
+          "definition_brief": {
+            "text": "Air is a mixture of gases in Earth's atmosphere, not a single gas.",
+            "origin": "NASA",
+            "source_url": "https://science.nasa.gov/earth/climate-change/greenhouse-gases/the-atmosphere-getting-a-handle-on-carbon-dioxide/"
+          },
+          "composition": {
+            "text": "By volume, dry air is about 78% nitrogen, 21% oxygen, and just under 1% argon. Other gases, including carbon dioxide, are present in smaller amounts.",
+            "origin": "NASA",
+            "source_url": "https://science.nasa.gov/earth/climate-change/greenhouse-gases/the-atmosphere-getting-a-handle-on-carbon-dioxide/"
+          },
+          "formation_process": [
+            {
+              "text": "If you mean the origin of air on Earth, it is the story of how the atmosphere evolved. Gases released by volcanic activity contributed to Earth's early atmosphere. Its composition changed over time.",
+              "origin": "NASA",
+              "source_url": "https://science.nasa.gov/astrobiology/learning-resources/alp/earth-right-after-it-formed/"
+            },
+            {
+              "text": "Later, photosynthetic microorganisms released oxygen. Its share of the atmosphere rose substantially about 2.4 billion years ago. Photosynthesis changed the composition of the air; it did not create the entire mixture of gases.",
+              "origin": "NASA",
+              "source_url": "https://science.nasa.gov/blogs/science-news/2026/12/02/signs-of-earths-oxygen-history-in-proteins/"
+            }
+          ]
+        }
+      },
+      "earth's atmosphere": {
+        "attributes": {
+          "aliases": [
+            "earth’s atmosphere",
+            "atmosphere of earth",
+            "earth atmosphere"
+          ],
+          "definition_brief": {
+            "text": "Earth's atmosphere is the layer of gas surrounding the planet.",
+            "origin": "NASA",
+            "source_url": "https://science.nasa.gov/earth/facts/"
+          },
+          "composition": {
+            "text": "By volume, dry air is about 78% nitrogen, 21% oxygen, and just under 1% argon. Other gases, including carbon dioxide, are present in smaller amounts.",
+            "origin": "NASA",
+            "source_url": "https://science.nasa.gov/earth/climate-change/greenhouse-gases/the-atmosphere-getting-a-handle-on-carbon-dioxide/"
+          },
+          "formation_process": [
+            {
+              "text": "Gases released by volcanic activity contributed to Earth's early atmosphere. Its composition changed over time.",
+              "origin": "NASA",
+              "source_url": "https://science.nasa.gov/astrobiology/learning-resources/alp/earth-right-after-it-formed/"
+            },
+            {
+              "text": "Later, photosynthetic microorganisms released oxygen. Its share of the atmosphere rose substantially about 2.4 billion years ago. Photosynthesis changed the composition of the air; it did not create the entire mixture of gases.",
+              "origin": "NASA",
+              "source_url": "https://science.nasa.gov/blogs/science-news/2026/12/02/signs-of-earths-oxygen-history-in-proteins/"
+            }
+          ]
+        }
+      },
       "ice": {
         "attributes": {
           "causes_by_condition": {

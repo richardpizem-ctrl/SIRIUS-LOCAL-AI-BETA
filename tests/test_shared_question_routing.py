@@ -340,6 +340,60 @@ class SharedRouting(unittest.TestCase):
                 self.assertEqual(before, graph)
         self.assertEqual([], self.legacy)
 
+    def test_air_definition_formation_and_composition_are_distinct_offline(self):
+        app = self.app(sk=public_graph("autosave_kg.json"), en=public_graph("autosave_kg_en.json"))
+        for lang, definition, how, earth, composition, name, earth_name in (
+            ("SK", "Čo je vzduch?", "Ako vzniká vzduch?", "Ako vznikla atmosféra Zeme?",
+             "Z čoho sa skladá vzduch?", "vzduch", "zemská atmosféra"),
+            ("EN", "What is air?", "How does air form?", "How did Earth’s atmosphere form?",
+             "What does air consist of?", "air", "earth's atmosphere"),
+        ):
+            with self.subTest(lang=lang):
+                for query, aspect, expected in ((how, "formation", name),
+                        (definition, "definition", name), (how, "formation", name),
+                        (earth, "formation", earth_name), (composition, "ingredients", name)):
+                    answer = self.ask(app, query, lang)
+                    with self.subTest(query=query):
+                        self.assertEqual(expected, answer.get("entity"), answer)
+                        trace = answer["audit_trace"]
+                        self.assertEqual(aspect, trace["aspect"][1])
+                        self.assertEqual("audited", trace["verdict"])
+                        if aspect == "formation":
+                            self.assertEqual({"formation_process"}, {c["predicate"] for c in trace["claims"]})
+                            self.assertEqual(2, len(trace["claims"]))
+                            self.assertIn("earth-right-after-it-formed", answer["source_details"])
+                            self.assertIn("signs-of-earths-oxygen-history-in-proteins", answer["source_details"])
+                            self.assertNotIn("78", answer["message"])
+                        else:
+                            self.assertNotIn("earth-right-after-it-formed", answer["source_details"])
+                            self.assertNotIn("signs-of-earths-oxygen-history-in-proteins", answer["source_details"])
+                            if aspect == "ingredients":
+                                self.assertIn("78", answer["message"])
+        self.assertEqual([], self.legacy)
+
+    def test_air_formation_does_not_use_envoy_summary_or_redirect_mars(self):
+        for lang, name, prior, how, unrelated in (
+            ("SK", "vzduch", "Stlačený vzduch má rôzne použitia.", "Ako vzniká vzduch?",
+             "Ako vznikla atmosféra Marsu?"),
+            ("EN", "air", "Compressed air has multiple uses.", "How does air form?",
+             "How did the Martian atmosphere form?"),
+        ):
+            with self.subTest(lang=lang):
+                graph = SimpleNamespace(entities={name: {"stav":"obohatené_cez_envoy",
+                    "zhrnutie":prior,"zhrnutie_provenance":{"origin":"Wikipedia",
+                    "source_url":"https://example.invalid/definition"}}}, relations=[])
+                before = deepcopy(graph)
+                app = self.app(**{lang.lower():graph})
+                result = self.ask(app, how, lang)
+                self.assertEqual("audited", result["audit_trace"]["verdict"], result)
+                self.assertNotIn(prior, result["message"])
+                self.assertNotIn("example.invalid", result["source_details"])
+                unrelated_result = self.ask(app, unrelated, lang)
+                self.assertNotIn(unrelated_result.get("entity"), {"vzduch", "air", "zemská atmosféra", "earth's atmosphere"})
+                self.assertNotIn("earth-right-after-it-formed", unrelated_result["source_details"])
+                self.assertEqual(before, graph)
+        self.assertEqual([], self.legacy)
+
     def test_latin_element_names_bilingual(self):
         app = self.app()
         rows = (
