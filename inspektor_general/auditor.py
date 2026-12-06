@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from .explanation_contract import (
     ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, CONDITIONAL_CAUSE, LIMIT, Claim, Draft, assertion,
-    definition_relation, key, overview_relation, taxonomy_relation,
+    condition_matches, definition_relation, key, overview_relation, taxonomy_relation,
 )
 
 from .question_types import PRODUCTS_FROM, MILK_TYPE, milk_value
@@ -54,9 +54,17 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         return Verdict("rejected", reasons=("invalid_evidence_snapshot",))
     if not draft.claims:
         return Verdict("gap", reasons=("missing_evidence",))
-    negatives = {assertion(item.language, item.subject, item.predicate, item.value)
+    def audit_identity(identity):
+        language, subject, predicate, value = identity
+        if (request.aspect == CONDITIONAL_CAUSE and language == request.language
+                and subject == key(request.entity) and condition_matches(request, predicate)):
+            return language, subject, request.condition, value
+        return identity
+
+    negatives = {audit_identity(assertion(item.language, item.subject, item.predicate, item.value))
                  for item in evidence if item.negative}
-    blocked = negatives | denials
+    effective_denials = ({audit_identity(item) for item in denials} if request.aspect == CONDITIONAL_CAUSE else denials)
+    blocked = negatives | effective_denials
 
     def check(claim):
         if (not isinstance(claim, Claim) or not isinstance(claim.evidence_ids, tuple)
@@ -79,8 +87,8 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             return "negated_premise"
         for subject, predicate, value in [(claim.subject, claim.predicate, claim.value)] + [
                 (p.subject, p.predicate, p.value) for p in premises]:
-            ident = assertion(request.language, subject, predicate, value)
-            if ident in denials:
+            ident = audit_identity(assertion(request.language, subject, predicate, value))
+            if ident in effective_denials:
                 return "denied_by_anti_graph"
             if ident in blocked:
                 return "contradictory_evidence"
@@ -97,7 +105,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             return None
         if request.aspect == CONDITIONAL_CAUSE:
             if (claim.rule != ATTRIBUTE or len(premises) != 1 or not request.condition
-                    or claim.predicate != request.condition):
+                    or not condition_matches(request, claim.predicate)):
                 return "wrong_question_condition"
             p = premises[0]
             if p.kind != "attribute" or (p.subject, p.predicate, p.value) != (claim.subject, claim.predicate, claim.value):

@@ -88,6 +88,26 @@ class AuditTests(unittest.TestCase):
         right = replace(record, predicate="matte")
         self.assertEqual(self.verify((right,), (counterfeit,), request).status, "audited")
 
+    def test_cause_inflection_preserves_evidence_and_respects_blocks(self):
+        request = Request("EN", "fixture", ("why", "condition"),
+                          condition="rotate clockwise", condition_auxiliary="does")
+        prem = element("E1", "fixture", "rotates clockwise", "Stored reason.", kind="attribute")
+        good = Claim(ATTRIBUTE, prem.subject, prem.predicate, prem.value, ("E1",))
+        self.assertEqual(self.verify((prem,), (good,), request).status, "audited")
+        forged = replace(good, predicate="rotate clockwise")
+        self.assertEqual(self.verify((prem,), (forged,), request).reasons, ("claim_differs_from_evidence",))
+        for changed in (replace(request, condition_auxiliary=None),
+                        replace(request, condition="not rotate clockwise"),
+                        replace(request, condition="rotate clockwise always"),
+                        replace(request, language="SK")):
+            item = replace(prem, language=changed.language)
+            self.assertEqual(self.verify((item,), (good,), changed).reasons, ("wrong_question_condition",))
+        neg = replace(prem, id="E2", predicate="rotate clockwise", negative=True)
+        self.assertEqual(self.verify((prem, neg), (good,), request).reasons, ("contradictory_evidence",))
+        denied = frozenset({("EN", "fixture", "rotate clockwise", "stored reason.")})
+        self.assertEqual(auditor.inspect(request, (prem,), Draft(request, (good,)), denied).reasons,
+                         ("denied_by_anti_graph",))
+
     def test_duplicate_evidence_identifiers_rejected(self):
         claim = Claim(ATTRIBUTE, self.direct.subject, self.direct.predicate, self.direct.value, ('E1',))
         other = replace(self.direct, value='another fact')

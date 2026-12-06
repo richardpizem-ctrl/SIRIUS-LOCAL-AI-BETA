@@ -120,17 +120,31 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 assert domain in answer['source_details'] and 'https://' not in answer['message'],payload
             for language,text,condition in [
                     ('SK','Prečo je čas relatívny?','relativny'),
-                    ('SK','Prečo je obloha modrá?','modra'),
-                    ('SK','Prečo ľad pláva?','plava'),
+                    ('SK','Prečo je obloha cez deň modrá?','cez den modra'),
+                    ('SK','Prečo ľad pláva na vode?','plava na vode'),
+                    ('SK','Prečo čas závisí od pohybu?','zavisi od pohybu'),
                     ('EN','Why is time relative?','relative'),
-                    ('EN','Why is the sky blue?','blue'),
-                    ('EN','Why does ice float?','float')]:
+                    ('EN','Why is the sky blue during the day?','blue during the day'),
+                    ('EN','Why does ice float on water?','float on water'),
+                    ('EN','Why does time depend on motion?','depend on motion')]:
                 c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
                 c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
                 response=c.getresponse(); payload=json.loads(response.read()); c.close()
                 answer=payload['dispatcher_result']['data']
                 assert response.status==200 and answer['audit_trace']['verdict']=='audited',payload
                 assert answer['audit_trace']['condition']==condition and answer['source_details'],payload
+                if condition=='depend on motion':
+                    assert answer['audit_trace']['claims'][0]['predicate']=='depends on motion',payload
+                    assert 'openstax.org' in answer['source_details'] and 'nist.gov' in answer['source_details'],payload
+            for language,text in [('SK','Prečo je obloha vždy modrá?'),
+                                  ('EN','Why is the sky always blue?'),
+                                  ('EN','Why does time not depend on motion?')]:
+                c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
+                response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                answer=payload['dispatcher_result']['data']
+                assert response.status==200 and answer['audit_trace']['verdict']=='gap',payload
+                assert not answer['audit_trace']['claims'] and not answer['evidence'],payload
             self_questions=[
                 ('SK','AKE SU TVOJE LINGVISTICKE SCHOPNOSTI?','language'),
                 ('SK','Cim ta mam prekvapit?',None),
