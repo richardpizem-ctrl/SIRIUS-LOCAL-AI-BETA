@@ -227,6 +227,7 @@ class InspectorGeneral:
         from .documented_names import lookup as documented_name
         from .topic_resolution import original_term
         bare_term = text.strip('?"„“” ').strip()
+        input_repair = None
         # A bare documented name uses the same audited definition path.
         if question is None and documented_name(bare_term, language, ("what", "definition")):
             question = {"topic": bare_term, "kind": "what", "aspect": "definition"}
@@ -243,20 +244,59 @@ class InspectorGeneral:
             if own is not None:
                 return own
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
-        # Preserve the existing approval flow for completely unknown definitions.
-        if question and question['aspect'] == 'definition' and not repaired_question and not thematic and not documented_definition:
+        # Keep punctuation that belongs to a qualified name. Never pass a
+        # malformed qualifier or an ambiguous bare stem to legacy Envoy.
+        if question and question["topic"]:
+            from .topic_resolution import (
+                QUALIFIER, balanced_parentheses, qualified_candidates, surface, exact, has_alias_edge,
+            )
+            from .question_answering import _QUOTES
             from runtime5.TECHNIC import _edges
-            from .topic_resolution import has_alias_edge
-            try:
-                edges = _edges(graph)
-                matches = find_question_topics(question['topic'], knowledge_view(graph, language), edges, language)[0]
-                known_alias = has_alias_edge(question['topic'], edges, language)
-            except (OSError, ValueError, TypeError, AttributeError):
-                # Allow _grounded to fail closed, not to trigger legacy ENVOY.
-                pass
-            else:
-                if not matches and not known_alias:
-                    question = None
+
+            topic = question["topic"].strip(_QUOTES).strip()
+            has_parentheses = "(" in topic or ")" in topic
+            plain_definition = (question["aspect"] == "definition" and not repaired_question
+                                and not thematic and not documented_definition)
+            if has_parentheses or plain_definition:
+                try:
+                    entities, edges = knowledge_view(graph, language), _edges(graph)
+                    if has_parentheses and not balanced_parentheses(topic):
+                        closed = topic + ")"
+                        exact_candidates = [entity for entity in entities
+                                            if exact(entity) == surface(closed, language)]
+                        if (not balanced_parentheses(closed)
+                                or not QUALIFIER.fullmatch(surface(closed, language))
+                                or len(exact_candidates) != 1
+                                or has_alias_edge(closed, edges, language)):
+                            self._clear_pending()
+                            session.pending_tool = session.pending_directory = None
+                            session.answer = {}
+                            return self.reply(
+                                "Please enter the full name with matching parentheses." if en else
+                                "Nap\u00ed\u0161 cel\u00fd n\u00e1zov s oboma z\u00e1tvorkami.",
+                                language, "GROUNDED_QUESTION", status="NEEDS_CLARIFICATION")
+                        input_repair = {"input_topic": topic, "resolved_topic": closed}
+                        question = {**question, "topic": closed}
+                        topic = closed
+                    if plain_definition and not has_parentheses:
+                        matches, guessed = find_question_topics(topic, entities, edges, language)
+                        known_alias = has_alias_edge(topic, edges, language)
+                        if (not matches or guessed) and not known_alias:
+                            choices = qualified_candidates(topic, entities, language)
+                            if choices:
+                                self._clear_pending()
+                                session.pending_tool = session.pending_directory = None
+                                session.answer = {}
+                                return self.reply(
+                                    ("Please specify the full name: " if en else
+                                     "Spresni cel\u00fd n\u00e1zov: ") + ", ".join(choices) + ".",
+                                    language, "GROUNDED_QUESTION",
+                                    status="AMBIGUOUS" if len(choices) > 1 else "NEEDS_CLARIFICATION",
+                                    candidates=choices)
+                        if not matches and not known_alias:
+                            question = None
+                except (OSError, ValueError, TypeError, AttributeError):
+                    pass  # The audited handler fails closed if evidence is unreadable.
         contextual = question is not None and question["topic"] is None
         if norm in self.FOLLOW:
             return self._follow(self.FOLLOW[norm], language, session, text)
@@ -321,7 +361,10 @@ class InspectorGeneral:
             # Clear stale learning confirmations, select the language graph,
             # and preserve the requested aspect across alias resolution.
             self._clear_pending()
-            return self._grounded(question, text, language, session)
+            result = self._grounded(question, text, language, session)
+            if input_repair is not None:
+                result["input_repair"] = input_repair
+            return result
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
         definition = re.fullmatch(r"(?:co je|kto je|what is|who is) (.+)", norm)
         if definition:
