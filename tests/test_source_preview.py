@@ -95,6 +95,35 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 trace=proof['dispatcher_result']['data']
                 assert trace['inspektor']['intent']=='PROVENANCE',proof
                 assert trace['source_details']==answer['source_details'],proof
+            for language,title,field,use,query,how in [
+                    ('SK','gyroskop','aplikácie','Stabilizácia obrazu vo fotoaparáte.',
+                     'Na čo sa používa gyroskop?', 'Ako funguje gyroskop?'),
+                    ('EN','gyroscope','applications','Camera image stabilization.',
+                     'What is a gyroscope used for?', 'How does a gyroscope work?')]:
+                graph=app.runtime.kg_en if language=='EN' else app.runtime.kg_sk
+                before=graph.entities.get(title)
+                graph.entities[title]={'attributes': {'definition':'DEFINITION ONLY'}}
+                try:
+                    for case in ('gap','use','operation'):
+                        if case=='use':
+                            graph.entities[title]['attributes'][field]={'text':use,'source_url':'https://example.invalid/local-use'}
+                        c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                        c.request('POST','/',body=json.dumps({'text':how if case=='operation' else query,
+                                  'language':language}),headers={'Content-Type':'application/json'})
+                        response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                        answer=payload['dispatcher_result']['data']
+                        assert response.status==200 and answer['entity']==title,payload
+                        assert answer['audit_trace']['aspect']==(['how','operation'] if case=='operation' else ['what','use']),payload
+                        assert answer['knowledge_gap']==(case!='use'),payload
+                        assert 'DEFINITION ONLY' not in answer['message'] and 'Envoy' not in answer['message'],payload
+                        if case=='use':
+                            assert answer['audit_trace']['verdict']=='audited' and use in answer['message'],payload
+                            assert 'https://example.invalid/local-use' in answer['source_details'],payload
+                finally:
+                    if before is None:
+                        graph.entities.pop(title)
+                    else:
+                        graph.entities[title]=before
             for language,text,entity in [('SK','Čo vieš o energii?','energia'),
                                          ('EN','What do you know about electromagnetic field?','electromagnetic field')]:
                 c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)

@@ -188,6 +188,47 @@ class IdleBatchTests(unittest.TestCase):
         self.assertEqual(kg.entities, before)
         self.assertEqual(self.en.read_bytes(), b"{}")
 
+    def test_question_during_preparation_skips_inventory_and_leaves_scan_unchanged(self):
+        _, _, kg = self.fixture()
+        for language in ("SK", "EN"):
+            with self.subTest(language=language):
+                app = self.app(sk=kg, en=kg)
+                app._professor_language = language
+                def enqueue(*args, **kwargs):
+                    self.request.write_text(json.dumps({"input": "test", "language": language}),
+                                            encoding="utf-8")
+                    return {}
+                with patch("professor.content_quality.classify_content", side_effect=enqueue), \
+                     patch.object(TECHNIC, "topic_fact_inventory") as inventory:
+                    visits, log = self.batch(app)
+                self.assertEqual(visits, [])
+                self.assertIn("foreground pending", log)
+                inventory.assert_not_called()
+                self.assertEqual(app._professor_scan, {})
+                self.assertEqual(app._professor_language, language)
+                self.assertEqual(self.sk.read_bytes(), b"{}")
+                self.assertEqual(self.en.read_bytes(), b"{}")
+                self.request.unlink()
+
+    def test_question_during_export_prevents_graph_replacement(self):
+        _, _, kg = self.fixture()
+        before = deepcopy(kg.entities)
+        app = self.app(en=kg)
+        app._professor_language = "EN"
+        from runtime5.kg_export_import_5 import KGExportImport5
+        export = KGExportImport5.export_to_file
+        def enqueue(adapter, path):
+            result = export(adapter, path)
+            self.request.touch()
+            return result
+        with patch.object(KGExportImport5, "export_to_file", autospec=True, side_effect=enqueue):
+            visits, _ = self.batch(app)
+        self.assertTrue(visits)
+        self.assertEqual(kg.entities, before)
+        self.assertEqual(self.en.read_bytes(), b"{}")
+        self.assertEqual(app._professor_scan, {})
+        self.assertEqual(set(self.directory.iterdir()), {self.sk, self.en, self.request})
+
     def test_failed_export_does_not_change_graph_or_advance_scan(self):
         _, _, kg = self.fixture()
         before = deepcopy(kg.entities)

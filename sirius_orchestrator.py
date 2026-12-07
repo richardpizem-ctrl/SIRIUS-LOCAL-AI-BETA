@@ -548,16 +548,37 @@ class SiriusOrchestrator:
         kg = self.runtime.kg_en if english else self.runtime.kg_sk
         graph_path = Path(self.runtime.en_file if english else self.runtime.sk_file)
 
+        def foreground_pending():
+            return shutdown_requested.is_set() or os.path.exists(REQ_FILE)
+
+        def yield_before_scan():
+            if not foreground_pending():
+                return False
+            print(f"[PROFESSOR IDLE] {language}: checked=0, saved=0 (foreground pending)")
+            return True
+
+        # Use the same single writer as before. Yield between bounded work
+        # phases rather than starting an entire idle batch for a queued request.
+        if yield_before_scan():
+            return
         aliases = topic_aliases(kg.entities)
         protected = protected_topics(kg, language)
+        if yield_before_scan():
+            return
         content_types = classify_content(kg, language, protected=protected)
+        if yield_before_scan():
+            return
         index = topic_index(kg.entities, language, aliases, protected=protected,
                             excluded=content_types)
         edge_filter = professor_evidence_filter(content_types)
         def target_filter(target):
             return not is_incomplete_target(target, language)
 
+        if yield_before_scan():
+            return
         inventory = topic_fact_inventory(kg, language, target_filter, edge_filter=edge_filter)
+        if yield_before_scan():
+            return
         supported = inventory.keys() | protected
         candidate = formation_proposal("rosa", kg.get_attributes("rosa") or {}, language)
         proposal_signature = tuple(candidate.values()) if candidate else None
@@ -603,7 +624,7 @@ class SiriusOrchestrator:
 
         try:
             while scanned < 32 and len(visited) < len(ordered):
-                if shutdown_requested.is_set() or os.path.exists(REQ_FILE):
+                if foreground_pending():
                     break
                 parent = None
                 while ordered[cursor] in visited:
@@ -631,6 +652,8 @@ class SiriusOrchestrator:
 
                 result = explore(kg, subject, language=language, target_filter=target_filter,
                                  exact_topic=True, edge_filter=edge_filter)
+                if foreground_pending():
+                    break
                 if result.get("status") != "ok" or result.get("entity") != subject:
                     if parent is not None:
                         print(f"[PROFESSOR IDLE] {language}: analysis {subject}: "
@@ -690,7 +713,7 @@ class SiriusOrchestrator:
                 attrs["professor_explanation"] = record
 
             if changes:
-                if shutdown_requested.is_set() or os.path.exists(REQ_FILE):
+                if foreground_pending():
                     restore_explanations()
                     return
 
@@ -704,6 +727,9 @@ class SiriusOrchestrator:
                     result = KGExportImport5(kg).export_to_file(str(temporary_path.resolve()))
                     if result.get("status") != "ok":
                         raise RuntimeError(result.get("error", "Graph export failed"))
+                    if foreground_pending():
+                        restore_explanations()
+                        return
                     os.replace(temporary_path, graph_path)
                 finally:
                     temporary_path.unlink(missing_ok=True)
