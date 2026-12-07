@@ -101,6 +101,11 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         trace.update(requested_term=request.resolution.requested_term,
                      resolved_entity=request.resolution.resolved_entity,
                      resolution_type=request.resolution.resolution_type)
+        if request.resolution.route == "documented_name" and verdict == "audited":
+            from .documented_names import lookup
+            row = lookup(request.resolution.requested_term, request.language, request.aspect)
+            if row is not None:
+                trace["name_evidence"] = row.evidence()
     return lines, trace
 
 
@@ -142,6 +147,10 @@ def explain_trace(trace, language):
         return prefix + "; ".join(dict.fromkeys(reasons)) + "."
     items = {e["evidence_id"]: e for e in trace["evidence"]}
     lines = [("Audited claims for: " if en else "Skontrolované tvrdenia k pojmu: ") + trace["entity"]]
+    if naming := trace.get("name_evidence"):
+        label = "Documented alternate name" if en else "Doložený alternatívny názov"
+        lines.append(f"{label}: {naming['alternate_name']} → {naming['canonical_name']}"
+                     f" [{naming['source_title']}, {naming['source_url']}]")
     if trace.get("condition"):
         lines.append(("Question condition: " if en else "Časť otázky na vysvetlenie: ") + trace["condition"])
     for claim in trace["claims"]:
