@@ -18,7 +18,7 @@ ATTRIBUTE_KEYS = {
     INGREDIENTS: {"composition", "ingredients", "zlozenie", "zlozky"},
     MATERIAL: {"materials", "material", "made_from", "vyrobene_z"},
     MILK_TYPE: {"milk_type", "druh_mlieka"},
-    USE: {"uses", "use", "purpose", "application", "ucel", "pouzitie", "vyuzitie"},
+    USE: {"uses", "use", "purpose", "application", "applications", "usage", "aplikacia", "aplikacie", "ucel", "pouzitie", "vyuzitie"},
 }
 RELATION_KEYS = {
     INGREDIENTS: {"pozostava", "pozostavaju", "sklada sa z", "consists of", "contains", "obsahuje"},

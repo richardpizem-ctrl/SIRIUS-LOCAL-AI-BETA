@@ -13,6 +13,10 @@ See the [current checkpoint and next priority](docs/WORK-CHECKPOINT-20261201.md)
 
 SIRIUS runs a local symbolic runtime with separate Slovak and English knowledge graphs. The desktop panel can read local explanations, process supported graph queries and ask for confirmation before learning new facts. Optional web retrieval through ENVOY requires user approval.
 
+## Foreground questions before background review
+
+Professor yields to a pending panel request between idle work phases and topics, and before publishing a prepared background graph update. The active question stays on the read-only local answer path. In SK and EN, an explicitly labelled use or applications field can support a **use** answer, but cannot stand in for **how something works**. If the requested evidence is missing, SIRIUS reports the gap; this change adds no Envoy prompt or network request.
+
 ## Asking SIRIUS about itself
 
 SIRIUS answers supported questions about its identity, languages, abilities, rules and memory from a built-in description, in Slovak or English. Try “Aké sú tvoje lingvistické schopnosti?” or “What languages do you support?”. When SIRIUS asks you to clarify, “Áno, tvoje schopnosti” or “Yes, your abilities” selects the local explanation. It is not approval for Envoy or a terminal action.
