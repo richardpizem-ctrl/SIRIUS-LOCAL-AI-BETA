@@ -382,7 +382,18 @@ class EnvoyExecutionLayer5:
                 "degraded": HealthMonitor5.is_degraded(),
             }
 
-        if url.startswith("envoy://local/"):
+        targeted_aspect = request.get("targeted_aspect")
+        if targeted_aspect is not None:
+            from .envoy_aspects import ASPECTS, aspect_excerpt, exact_source, suitable_topic
+            entity_name = url.removeprefix("envoy://local/")
+            if (not url.startswith("envoy://local/") or not suitable_topic(entity_name)
+                    or targeted_aspect not in tuple(spec[0] for spec in ASPECTS.values())):
+                return {"status": "envoy-error"}
+            # For a known topic, query only its exact article. Do not send the
+            # whole question to the web or treat a similarly named page as proof.
+            target_search_url = self._article_url(entity_name, wiki_lang)
+
+        elif url.startswith("envoy://local/"):
             entity_name = url.replace("envoy://local/", "").strip()
             if is_en:
                 entity_name = self._strip_leading_articles(entity_name)
@@ -456,6 +467,28 @@ class EnvoyExecutionLayer5:
                 "degraded": HealthMonitor5.is_degraded(),
             }
 
+        if targeted_aspect is not None:
+            def read_targeted():
+                response = requests.get(target_search_url, headers=headers, timeout=8, allow_redirects=False)
+                if response.status_code != 200:
+                    return {"status": "envoy-error"}
+                pages = response.json().get("query", {}).get("pages", {})
+                if not isinstance(pages, dict) or len(pages) != 1:
+                    return {"status": "envoy-not-found"}
+                page = next(iter(pages.values()))
+                if not isinstance(page, dict) or "missing" in page or self._is_disambiguation(page):
+                    return {"status": "envoy-not-found"}
+                provenance = self._page_source(page, wiki_lang)
+                if not exact_source(provenance, entity_name, language):
+                    return {"status": "envoy-not-found"}
+                excerpt = aspect_excerpt(page["title"], page.get("extract"), targeted_aspect,
+                                         "EN" if is_en else "SK")
+                if not excerpt:
+                    return {"status": "envoy-not-found"}
+                return {"status": "envoy-success", "normalized": {
+                    "aspect": targeted_aspect, "excerpt": excerpt, "provenance": provenance}}
+            return ErrorHandler5.safe_execute(
+                read_targeted, context={"url": target_search_url}, fallback={"status": "envoy-error"})
         qualification = self._qualified_lookup(entity_name, wiki_lang) if is_internal_query else None
 
         def approved_url(candidate):

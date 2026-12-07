@@ -15,7 +15,13 @@ SIRIUS runs a local symbolic runtime with separate Slovak and English knowledge 
 
 ## Foreground questions before background review
 
-Professor yields to a pending panel request between idle work phases and topics, and before publishing a prepared background graph update. The active question stays on the read-only local answer path. In SK and EN, an explicitly labelled use or applications field can support a **use** answer, but cannot stand in for **how something works**. If the requested evidence is missing, SIRIUS reports the gap; this change adds no Envoy prompt or network request.
+Professor yields to a pending panel request between idle work phases and topics, and before publishing a prepared background graph update. The active question stays on the read-only local answer path. In SK and EN, an explicitly labelled use or applications field can support a **use** answer, but cannot stand in for **how something works**. If a known topic has no local evidence for a supported aspect, SIRIUS can offer a targeted Wikipedia lookup through Envoy.
+
+## Targeted Envoy for a known topic
+
+For a missing **definition, use, composition, mechanism or formation process**, the panel may offer a targeted lookup. It searches only after an exact **ÁNO/YES** in the same language and session; **NIE/NO**, a new question, or expiry invalidates the offer. An existing answer, ambiguous topic, denied evidence, or an audit error does not trigger a lookup.
+
+Envoy checks the exact article in the selected language and accepts only a complete passage explicitly addressing the requested aspect. It does not silently substitute a different name, language or generic definition for a missing use. Only an audited match is saved under a separate typed field with its exact article title and URL. An unsupported or unrecordable result leaves the graph unchanged. The saved answer can be reused offline after restart.
 
 ## Asking SIRIUS about itself
 

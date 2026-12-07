@@ -20,6 +20,7 @@ class ConversationSession:
     pending_tool: str | None = None
     pending_directory: str | None = None
     pending_self: bool = False
+    pending_envoy_aspect: object = None
 
 
 class InspectorGeneral:
@@ -164,6 +165,7 @@ class InspectorGeneral:
             self._load(session)
             try:
                 if norm in self.SOURCE_QUESTIONS[language]:
+                    session.pending_envoy_aspect = None
                     message = session.last_source_details or (
                         "No previous answer in this session." if en else
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
@@ -186,6 +188,21 @@ class InspectorGeneral:
         en = language == "EN"
         if not text:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
+        pending = session.pending_envoy_aspect
+        session.pending_envoy_aspect = None
+        if pending is not None:
+            exact = text.casefold()
+            if exact == ("no" if en else "nie"):
+                return self.reply("Cancelled." if en else "Zrušené.", language, "ENVOY_CANCELLED")
+            if exact in ({"yes"} if en else {"áno", "ano"}):
+                from .targeted_envoy import approved_lookup
+                self._clear_pending()
+                result = approved_lookup(self.runtime, pending, language)
+                result["inspektor"] = {"intent": "TARGETED_ENVOY", "language": language}
+                session.answer = ({"entity": result["entity"], "question": result["question"],
+                                   "message": result["message"]}
+                                  if result.get("entity") and result.get("question") else {})
+                return result
         social = self.ALIASES.get(norm, norm)
         if social in self.SOCIAL:
             session.pending_self = False
@@ -313,6 +330,15 @@ class InspectorGeneral:
         graph = self.runtime.kg_en if language == "EN" else self.runtime.kg_sk
         context_entity = session.answer.get("entity") if contextual else None
         result = answer_question(graph, question, language, context_entity=context_entity, raw_text=text)
+        from .targeted_envoy import offer, ASPECTS
+        pending = offer(self.runtime, graph, result, question, text)
+        if pending is not None:
+            _, sk, en = ASPECTS[tuple(result["audit_trace"]["aspect"])]
+            result["message"] += (f"\nSearch Wikipedia via Envoy for {en} for ‘{pending.entity}’? [YES/NO]"
+                                  if language == "EN" else
+                                  f"\nChceš cez Envoy na Wikipédii dohľadať {sk} pre pojem „{pending.entity}“? [ÁNO/NIE]")
+            session.pending_envoy_aspect = pending
+            result["status"] = "ENVOY_PROPOSAL"
         result["response"] = result["message"]
         result["inspektor"] = {"intent": "CONTEXT_FOLLOWUP" if contextual else "GROUNDED_QUESTION",
                                "language": language}
