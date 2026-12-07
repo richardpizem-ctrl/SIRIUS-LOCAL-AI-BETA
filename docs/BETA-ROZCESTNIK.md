@@ -1,8 +1,34 @@
 # SIRIUS LOCAL AI BETA: Rozcestník
 
-## Ďalšia priorita: dohľadateľný pôvod poznatkov z Envoya
+## Míľnik BETY — otvorené a hotové k 7. decembru 2026
 
-**Stav: naplánované.** [Tlačidlo „Zobraziť zdroj“](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/45) už sprístupňuje uložený podklad pod odpoveďou. Ďalší krok je uchovať aj identitu článku, z ktorého ten podklad prišiel.
+**Cieľ:** SIRIUS odpovedá na prirodzene formulované otázky v SK aj EN. Najprv využije správny lokálny podklad pre pojem a požadovaný údaj. Ak podklad chýba, ponúkne ďalší krok bez hádania a bez automatického prístupu na web.
+
+### Hotové a overené
+
+- [#42](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/42), [#44](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/44), [#47](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/47): základ spracovania otázok podľa pojmu a požadovaného údaja, ochrana pred chybnými aliasmi a lokálne vyhľadanie latinských názvov prvkov. Neznamená to pokrytie každej parafrázy ani každého údaja v grafe.
+- [#43](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/43): Professor pri práci na pozadí odfiltruje časť návodov a definičných útržkov. Priorita konkrétnej otázky a odovzdanie chýbajúceho údaja na spracovanie sú samostatné otvorené body.
+- [#45](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/45), [#48](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/48): panel sprístupní podklad; pri novom poznatku z Envoya sa zaznamená skutočný článok a URL, ak boli zistené. Staré záznamy sa spätne nedohadujú. Dohľadateľný pôvod nie je nezávislé overenie.
+- [#49](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/49) až [#53](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/53): lokálny opis SIRIUS-u, odlíšenie otázky o SIRIUS-e od otázky na tému, tematické prehľady a príčinné vysvetlenia vrátane anglických tvarov slovies bez straty podmienok.
+- [#54](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/54): v SK/EN oddelená definícia vzduchu, zloženie a vznik zemskej atmosféry. Základ na ploche: [`1a4dbae`](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/commit/1a4dbae09bf43e2921590cc08c4f9e9ba42ae67f). Pri tejto synchronizácii prešlo 195 Windows testov a korpus 106 pôvodných entít (74 SK, 32 EN); oba grafy a ikona zostali zachované.
+
+### Otvorené — poradie najbližšej práce
+
+1. **Živá otázka má prednosť pred Professorom na pozadí.** Pri známej téme bez odpovede najprv cielene a časovo ohraničene preveriť lokálny graf a súvisiace podklady pre konkrétny údaj. Skúška: počas práce na pozadí položiť otázku na použitie gyroskopu; lokálny podklad má mať prednosť a použitie sa nesmie zameniť za fungovanie alebo definíciu. Medzeru neprechádzať opakovane bez nového podkladu.
+2. **Cielený Envoy pri chýbajúcom údaji.** Ak je téma jednoznačná a chýba práve žiadaný podklad, ponúknuť hľadanie podľa témy aj typu otázky. Nie pri nejednoznačnosti, chybe načítania či zamietnutí Audítorom. Skúšky SK/EN: lokálny výsledok bez ponuky; NIE a ďalšia otázka rušia čakajúci súhlas; ÁNO spustí iba dané vyhľadanie. Overiť presný zdroj a opätovnú odpoveď inou formuláciou offline po reštarte; bez výsledku nepridávať nepodložené tvrdenie.
+3. **Doložené alternatívne názvy.** Najprv po offline reštarte overiť, či sa odpoveď na „Čo je chemický dej?“ skutočne uložila. Až potom skúsiť získaný podklad pod doloženým alternatívnym názvom „chemická premena“, pri bežnej definícii aj pri otázke kontrolovanej Audítorom. Samotný výsledok vyhľadávania nie je dôkaz totožnosti; negatívne skúšky: „fázová premena“ a „kvetináč“ vs. „Kvetnica“.
+4. **Overovanie tvrdení.** „Je pravda, že…?“ / „Is it true that…?“ nesmie zmeniť formuláciu na pojem „pravda“. V SK/EN potvrdiť približne 78 % dusíka v suchom vzduchu, opraviť tvrdenie o 78 % kyslíka a pri chýbajúcom dôkaze priznať, že sa tvrdenie nedá overiť. Zopakovať s inými entitami, nie len so vzduchom.
+
+### Podmienky dokončenia
+
+- Skúšať v oddelenej kópii, s novými formuláciami v SK aj EN, aspoň 100 existujúcimi entitami a negatívnymi prípadmi. Nevkladať do grafu každú variantu otázky.
+- Pri každej oprave uviesť reprodukciu, konkrétnu zmenu, výsledky a limity overenia. Po najmenej 50 úspešných automatických testoch otvoriť PR s aktualizáciou tohto stavu. Zlúčenie samostatne; plochu aktualizovať až po zlúčení a kontrole, bez prepisu ikonky či lokálnych grafov.
+- E-mail je budúci smer BETY, nie súčasť míľnika. GAMA je mimo rozsahu.
+
+
+## Dokončené: dohľadateľný pôvod poznatkov z Envoya
+
+**Stav: hotové v [PR #48](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/48).** [Tlačidlo „Zobraziť zdroj“](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/45) už sprístupňuje uložený podklad pod odpoveďou. PR #48 doplnil aj identitu článku, z ktorého ten podklad prišiel.
 
 - Pri novom poznatku uložiť typ alebo poskytovateľa zdroja, názov článku a presnú URL článku, ktorý Envoy skutočne použil. Čas uloženia je voliteľný.
 - V detaile zdroja zobraziť tvrdenie (C1), jeho podklad (E1) a zaznamenaný článok. Otvorenie detailu nesmie vyvolať sieťové vyhľadávanie.
