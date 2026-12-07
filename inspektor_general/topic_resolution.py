@@ -23,6 +23,30 @@ def surface(text, language):
     return re.sub(r"^(?:a|an|the)\s+", "", clean) if language == "EN" else clean
 
 
+def balanced_parentheses(text):
+    depth = 0
+    for char in text:
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
+def qualified_candidates(topic, entities, language):
+    """Suggest known senses without treating a stem as proven identity."""
+    from runtime5.TECHNIC import _attributes
+
+    identity = key(surface(topic, language))
+    return sorted(
+        name for name, info in entities.items()
+        if (match := QUALIFIER.fullmatch(name)) and key(match[1]) == identity
+        and _attributes(info).get("type") != "alias"
+    )[:8]
+
+
 def spelling_equivalent(requested, target):
     # Accent omission can be an input convenience. Replacing already supplied
     # accents (šálka -> Salka) is not evidence that the referent is the same.
