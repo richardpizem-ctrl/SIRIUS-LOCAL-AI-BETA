@@ -170,3 +170,12 @@ Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovaki
 - A topic overview combines the graph’s existing summary with supported aspects and explicit relationships. The bundled SK/EN notes for energy, time and physical laws supplement sparse graphs with cited OpenStax/NIST material. Specific URLs remain in **Show source**; the runtime does not make live requests or alter the saved graphs.
 - For a causal question such as `Prečo je čas relatívny?` / `Why is time relative?`, SIRIUS separates the named topic from the condition it must explain. Only matching local causal evidence is used. A missing explanation is not proof of the premise. The existing diagnostic command remains separate. English present-tense questions with `do` or `does` also match a stored inflected verb (e.g. `depend` / `depends`) without dropping any qualifier or changing the stored evidence.
 - For air and Earth’s atmosphere, the SK/EN local pack keeps the definition, present-day composition, and formation history separate. A formation question cites both early volcanic gases and later atmospheric oxygenation; it does not reuse an Envoy definition or modify the saved graph.
+
+### Learning from a statement (SK/EN)
+
+A fact proposal never follows an unsupported alias or changes the declared subject.
+SIRIUS checks the subject before showing the proposal and checks it again before
+writing the confirmed fact. For example, a definition of *kvetináč* (flowerpot)
+must not be attached to *Kvetnica (Poprad)*. A clarification such as “Myslím
+kvetináč, nádobu na pestovanie rastlín” or “I mean flowerpot, a container for
+plants” is read-only: it does not save the supplied description or send it to Envoy.

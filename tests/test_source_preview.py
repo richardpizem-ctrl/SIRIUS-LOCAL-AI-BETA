@@ -170,6 +170,32 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                         graph.entities.pop(title)
                     else:
                         graph.entities[title]=before
+            for language,subject,wrong,question,clarification,teach,yes in [
+                    ('SK','kvetináč','kvetnica (poprad)','Čo je kvetináč?',
+                     'Myslím kvetináč, nádobu na pestovanie rastlín.',
+                     'Kvetináč je nádoba na pestovanie rastlín.','ÁNO'),
+                    ('EN','flowerpot','flower garden','What is a flowerpot?',
+                     'I mean flowerpot, a container for plants.',
+                     'Flowerpot is a container for plants.','YES')]:
+                graph=app.runtime.kg_en if language=='EN' else app.runtime.kg_sk
+                saved=Path(app.runtime.en_file if language=='EN' else app.runtime.sk_file)
+                before=saved.read_bytes()
+                graph.add_relation(subject,'alias',wrong)
+                count=len(graph.relations)
+                for text,reason in [(question,'alias_topic_mismatch'),(clarification,'alias_topic_mismatch'),
+                                    (teach,'alias_topic_mismatch'),(yes,None)]:
+                    c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                    c.request('POST','/',body=json.dumps({'text':text,'language':language}),
+                              headers={'Content-Type':'application/json'})
+                    response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                    answer=payload['dispatcher_result']['data']
+                    assert response.status==200,payload
+                    assert answer['status'] not in ('ENVOY_PROPOSAL','pending_confirmation'),payload
+                    if reason:
+                        assert answer['status']=='NEEDS_CLARIFICATION',payload
+                        assert reason in (answer.get('resolution_reason') or answer['audit_trace']['gaps']),payload
+                    assert len(graph.relations)==count and saved.read_bytes()==before,payload
+                graph.remove_relation(subject,'alias',wrong)
             for language,text,entity in [('SK','Čo vieš o energii?','energia'),
                                          ('EN','What do you know about electromagnetic field?','electromagnetic field')]:
                 c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
