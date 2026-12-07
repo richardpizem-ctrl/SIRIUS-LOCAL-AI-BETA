@@ -360,6 +360,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     from runtime5.TECHNIC import _edges
     from .topic_resolution import build_resolution, has_alias_edge, nearby_graph_alias, original_term
     from .explanation_contract import CONDITIONAL_CAUSE, Request
+    from .documented_names import lookup, resolve as resolve_documented
 
     en = language == "EN"
     base = {"action": "QUESTION_ANSWER", "question": dict(question), "evidence": []}
@@ -409,7 +410,21 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             base["question"]["topic"] = context_entity
     elif condition is None:
         aspect = (question["kind"], question["aspect"])
-        if aspect in types.REFERENCE_PROPERTIES:
+        requested_name = original_term(raw_text, topic).strip(_QUOTES).strip()
+        documented = lookup(requested_name, language, aspect)
+        if documented is not None:
+            entity, problem = resolve_documented(documented, requested_name, entities, edges)
+            if problem == "conflict":
+                message = ("Several topics conflict with this name. Please specify the term." if en else
+                           "Pri tomto názve sa údaje rozchádzajú. Spresni, prosím, ktorý pojem myslíš.")
+                return {**base, "status": "AMBIGUOUS", "message": "SIRIUS: " + message}
+            if problem == "missing":
+                message = (f"I have no local entry under the documented name ‘{documented.canonical}’. Try that name."
+                           if en else f"Pod doloženým názvom „{documented.canonical}“ nemám lokálny záznam. Skús tento názov.")
+                return {**base, "status": "NOT_FOUND", "knowledge_gap": True, "message": "SIRIUS: " + message}
+            matches = [entity]
+            route = "documented_name"
+        elif aspect in types.REFERENCE_PROPERTIES:
             from runtime5.chemistry_reference import reference_lookup
             route = "reference"
             matches = reference_lookup(topic, en)

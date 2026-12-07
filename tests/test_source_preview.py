@@ -148,6 +148,28 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                         graph.entities.pop(title)
                     else:
                         graph.entities[title]=before
+            for language,title,queries,source in [
+                    ('SK','chemický dej',('chemická premena','Čo je chemická premena?'),'zskomnam.sk'),
+                    ('EN','acetic acid',('ethanoic acid','What is ethanoic acid?'),'pubchem.ncbi.nlm.nih.gov')]:
+                graph=app.runtime.kg_en if language=='EN' else app.runtime.kg_sk
+                before=graph.entities.get(title)
+                graph.entities[title]={'attributes': {'definition': {
+                    'text':'Local definition fixture.', 'source_url':'https://example.invalid/local-fact'}}}
+                try:
+                    for query in queries:
+                        c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                        c.request('POST','/',body=json.dumps({'text':query,'language':language}),
+                                  headers={'Content-Type':'application/json'})
+                        response=c.getresponse(); payload=json.loads(response.read()); c.close()
+                        answer=payload['dispatcher_result']['data']
+                        assert response.status==200 and answer['entity']==title,payload
+                        assert answer['audit_trace']['verdict']=='audited' and 'Local definition fixture.' in answer['message'],payload
+                        assert 'https://example.invalid/local-fact' in answer['source_details'] and source in answer['source_details'],payload
+                finally:
+                    if before is None:
+                        graph.entities.pop(title)
+                    else:
+                        graph.entities[title]=before
             for language,text,entity in [('SK','Čo vieš o energii?','energia'),
                                          ('EN','What do you know about electromagnetic field?','electromagnetic field')]:
                 c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)

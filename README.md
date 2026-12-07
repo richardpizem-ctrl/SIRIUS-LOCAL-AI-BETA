@@ -23,6 +23,12 @@ For a missing **definition, use, composition, mechanism or formation process**, 
 
 Envoy checks the exact article in the selected language and accepts only a complete passage explicitly addressing the requested aspect. It does not silently substitute a different name, language or generic definition for a missing use. Only an audited match is saved under a separate typed field with its exact article title and URL. An unsupported or unrecordable result leaves the graph unchanged. The saved answer can be reused offline after restart.
 
+## Documented alternate names
+
+An exact, reviewed alternate name can reuse an existing local record, with its original fact source. For a basic Slovak definition, “chemická premena” can refer to an already stored “chemický dej”; English “ethanoic acid” can use the existing “acetic acid” record for definition or use. The source drawer lists the reference for the alternate name separately from the evidence behind the answer.
+
+The mapping is language- and question-specific. It does not create graph nodes, infer equivalence from similar words or search results, replace a conflicting record, or follow chains. If the canonical entry is absent, use its exact name to request it. An unrelated “fázová premena” is not an alias.
+
 ## Asking SIRIUS about itself
 
 SIRIUS answers supported questions about its identity, languages, abilities, rules and memory from a built-in description, in Slovak or English. Try “Aké sú tvoje lingvistické schopnosti?” or “What languages do you support?”. When SIRIUS asks you to clarify, “Áno, tvoje schopnosti” or “Yes, your abilities” selects the local explanation. It is not approval for Envoy or a terminal action.

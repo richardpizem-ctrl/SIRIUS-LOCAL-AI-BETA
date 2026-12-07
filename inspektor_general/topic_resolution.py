@@ -79,7 +79,9 @@ def nearby_graph_alias(topic, edges, language):
 
 def build_resolution(requested, entity, language, *, graph_alias=False, route="name"):
     asked = surface(requested, language)
-    if route == "context" or (route == "name" and not graph_alias and exact(requested) == exact(entity)):
+    if route == "documented_name":
+        mode = "alias"
+    elif route == "context" or (route == "name" and not graph_alias and exact(requested) == exact(entity)):
         mode = "direct"
     elif graph_alias or (route == "name" and not spelling_equivalent(asked, entity)):
         mode = "alias"
@@ -99,7 +101,13 @@ def check_topic(request):
         return "alias_topic_mismatch"
     asked = surface(info.requested_term, request.language)
     target = exact(info.resolved_entity)
-    if info.resolution_type == "direct":
+    if info.route == "documented_name":
+        from .documented_names import lookup
+
+        row = lookup(info.requested_term, request.language, request.aspect)
+        allowed = (info.resolution_type == "alias" and row is not None
+                   and exact(row.canonical) == target)
+    elif info.resolution_type == "direct":
         allowed = exact(info.requested_term) == target
     elif info.resolution_type == "normalized":
         allowed = spelling_equivalent(asked, target)

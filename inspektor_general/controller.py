@@ -208,6 +208,16 @@ class InspectorGeneral:
             session.pending_self = False
             return self.reply(self.SOCIAL[social][int(en)], language, "SOCIAL_CHITCHAT")
         question, repaired_question, thematic = route_question(text, language)
+        from .documented_names import lookup as documented_name
+        from .topic_resolution import original_term
+        bare_term = text.strip('?"„“” ').strip()
+        # A bare documented name uses the same audited definition path.
+        if question is None and documented_name(bare_term, language, ("what", "definition")):
+            question = {"topic": bare_term, "kind": "what", "aspect": "definition"}
+        documented_definition = (question is not None and question["aspect"] == "definition"
+                                 and question["topic"] is not None and documented_name(
+                                     original_term(text, question["topic"]).strip('?"„“” '),
+                                     language, ("what", "definition")))
         if thematic:
             # A thematic question is not a request about the addressee; it
             # replaces any earlier self-description clarification.
@@ -218,7 +228,7 @@ class InspectorGeneral:
                 return own
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
         # Preserve the existing approval flow for completely unknown definitions.
-        if question and question['aspect'] == 'definition' and not repaired_question and not thematic:
+        if question and question['aspect'] == 'definition' and not repaired_question and not thematic and not documented_definition:
             from runtime5.TECHNIC import _edges
             from .topic_resolution import has_alias_edge
             try:

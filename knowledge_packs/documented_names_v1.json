@@ -1,0 +1,21 @@
+{
+  "schema": "sirius.documented-names.v1",
+  "names": [
+    {
+      "language": "SK",
+      "alias": "chemická premena",
+      "canonical": "chemický dej",
+      "aspects": [["what", "definition"]],
+      "source_title": "Tematický plán chémie pre 7. ročník – téma Chemický dej, ZŠ Komenského Námestovo",
+      "source_url": "https://elearnvpp.zskomnam.sk/uploads/fck/file/TVVP_CHE_7.pdf#page=3"
+    },
+    {
+      "language": "EN",
+      "alias": "ethanoic acid",
+      "canonical": "acetic acid",
+      "aspects": [["what", "definition"], ["what", "use"]],
+      "source_title": "PubChem CID 176 – Acetic Acid",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/176"
+    }
+  ]
+}
