@@ -21,6 +21,7 @@ class ConversationSession:
     pending_directory: str | None = None
     pending_self: bool = False
     pending_envoy_aspect: object = None
+    pending_topic_clarification: dict | None = None
 
 
 class InspectorGeneral:
@@ -188,6 +189,21 @@ class InspectorGeneral:
         en = language == "EN"
         if not text:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
+        clarification = session.pending_topic_clarification
+        session.pending_topic_clarification = None
+        if clarification:
+            # Treat a direct reply as read-only, not as a fact or a Wikipedia
+            # title. A comma introduces a description, never an identity proof.
+            prefix = r"I\s+mean\s+" if en else r"(?:Myslím|Myslim)\s+"
+            match = re.fullmatch(prefix + r"([^,?.!]+)(?:,.*)?[?.!]?", text, re.I)
+            if match:
+                self._clear_pending()
+                session.pending_tool = session.pending_directory = None
+                session.pending_envoy_aspect = None
+                topic = match[1].strip()
+                question = {**clarification, "topic": topic}
+                return self._grounded(question, topic, language, session, clarifying=True)
+
         pending = session.pending_envoy_aspect
         session.pending_envoy_aspect = None
         if pending is not None:
@@ -334,14 +350,22 @@ class InspectorGeneral:
                                       "message": result.get("message", result.get("response", ""))}
         return result
 
-    def _grounded(self, question, text, language, session, *, contextual=False):
+    def _grounded(self, question, text, language, session, *, contextual=False, clarifying=False):
         from .question_answering import answer_question
 
         graph = self.runtime.kg_en if language == "EN" else self.runtime.kg_sk
         context_entity = session.answer.get("entity") if contextual else None
         result = answer_question(graph, question, language, context_entity=context_entity, raw_text=text)
         from .targeted_envoy import offer, ASPECTS
-        pending = offer(self.runtime, graph, result, question, text)
+        pending = None if clarifying else offer(self.runtime, graph, result, question, text)
+        if "alias_topic_mismatch" in ((result.get("audit_trace") or {}).get("gaps") or ()):
+            if clarifying:
+                result["message"] = (
+                    f"SIRIUS: I understand that you mean ‘{text}’, but I cannot verify a matching local record. Nothing was saved."
+                    if language == "EN" else
+                    f"SIRIUS: Rozumiem, že myslíš „{text}“, ale nemám k nemu spoľahlivo priradený miestny záznam. Nič som neuložil.")
+            else:
+                session.pending_topic_clarification = dict(question)
         if pending is not None:
             _, sk, en = ASPECTS[tuple(result["audit_trace"]["aspect"])]
             result["message"] += (f"\nSearch Wikipedia via Envoy for {en} for ‘{pending.entity}’? [YES/NO]"

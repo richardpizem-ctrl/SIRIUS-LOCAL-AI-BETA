@@ -908,17 +908,58 @@ class RuntimeCore:
                     os.unlink(temporary_path)
         return "OK", "I saved the fact." if is_en else "Rozumiem, údaj som uložil."
 
+    def _bind_learning_facts(self, facts, is_en):
+        """Use conservative identity for writes; a graph alias is not consent."""
+        from inspektor_general.explanation_contract import Request
+        from inspektor_general.topic_resolution import (
+            build_resolution, check_topic, exact, has_alias_edge, spelling_equivalent, surface,
+        )
+        from inspektor_general.question_answering import resolve_topic
+        from runtime5.TECHNIC import _edges
+
+        language = "EN" if is_en else "SK"
+        edges = _edges(self.kg)
+        self._alias_dict_cache = None  # The graph may have changed since preview.
+        bound = []
+        for source, relation, target in facts:
+            requested = surface(source, language)
+            candidate = self._resolve_alias(requested)
+            matches = resolve_topic(requested, self.kg.entities, edges, language)
+            if len(matches) > 1 or (not matches and has_alias_edge(requested, edges, language)):
+                return None
+            if matches and spelling_equivalent(requested, candidate):
+                candidate = matches[0]
+            # Read-only equivalence may allow a qualifier or a documented synonym.
+            # A write never changes the meaning or follows such a redirect.
+            resolution = build_resolution(requested, candidate, language)
+            request = Request(language, candidate, ("learn", relation), resolution)
+            if check_topic(request) or not spelling_equivalent(requested, candidate):
+                return None
+            bound.append((exact(candidate), relation, target))
+        return bound
+
+    @staticmethod
+    def _learning_identity_refusal(source, is_en):
+        message = (f"SIRIUS: I cannot safely identify ‘{source}’. No fact was saved. "
+                   "Use the exact name of the intended topic." if is_en else
+                   f"SIRIUS: Pojem „{source}“ neviem bezpečne priradiť. Nič som neuložil. "
+                   "Použi presný názov pojmu, ktorý máš na mysli.")
+        return {"status": "NEEDS_CLARIFICATION", "message": message, "response": message,
+                "resolution_reason": "alias_topic_mismatch"}
+
     def _learning_facts(self, text, parsed, is_en):
         """Keep sentence learning on the same confirmation path in both interfaces."""
+        from inspektor_general.topic_resolution import original_term
+
         intent = parsed.get("intent")
         if intent == "kg.learn_usage":
             args = parsed["args"]
             if args.get("english", False) != is_en:
                 return []
-            return [(self._resolve_alias(args["source"]),
+            return [(original_term(text, args["source"]).casefold(),
                      "used for" if is_en else "používa sa", args["target"])]
         lower = " ".join(text.casefold().split())
-        if ("?" in text or lower.startswith(("kg ", "čo ", "co ", "kto ", "kde ", "kedy ",
+        if ("?" in text or lower.startswith(("čo ", "co ", "kto ", "kde ", "kedy ",
                 "ako ", "prečo ", "preco ", "what ", "who ", "where ", "when ", "how ",
                 "why ", "does ", "do ", "is ", "are "))
                 or intent in {"conversation.introduce", "kg.explore"}):
@@ -931,7 +972,7 @@ class RuntimeCore:
             if isinstance(targets, str):
                 targets = [part.strip() for part in re.split(r"[,;]", targets) if part.strip()]
             if source and isinstance(targets, list):
-                return [(self._resolve_alias(source), relation, str(target).strip().rstrip(".!?"))
+                return [(original_term(text, source).casefold(), relation, str(target).strip().rstrip(".!?"))
                         for target in targets if target]
         # Preserve the full target of declarations accepted by the former panel override.
         predicate = r"is a|is|are|has|have|deals with" if is_en else r"je|sú|su|má|ma|sa zaoberá|zaobera sa"
@@ -939,10 +980,17 @@ class RuntimeCore:
         if match and match[1] not in {"ja", "my", "ty", "on", "ona", "i", "we", "you", "it", "they"}:
             relation = "is" if match[2] == "is a" else match[2]
             target = ("a " if match[2] == "is a" else "") + match[3].rstrip(".!?")
-            return [(self._resolve_alias(match[1]), relation, target)]
+            return [(match[1], relation, target)]
         return []
 
-    def _propose_learning_facts(self, facts, is_en):
+    def _propose_learning_facts(self, original, is_en):
+        with self.kg.write_lock:
+            facts = self._bind_learning_facts(original, is_en)
+            if facts is None:
+                return self._learning_identity_refusal(original[0][0], is_en)
+            return self._render_learning_proposal(original, facts, is_en)
+
+    def _render_learning_proposal(self, original, facts, is_en):
         new_facts = [fact for fact in facts if self.kg.find_relation(*fact) is None]
         entity = facts[0][0]
         if not new_facts:
@@ -968,7 +1016,7 @@ class RuntimeCore:
         else:
             message = (f"SIRIUS: Save the following fact?\n{proposed}\n[YES/NO]" if is_en else
                        f"SIRIUS: Uložiť tento poznatok?\n{proposed}\n[ÁNO/NIE]")
-        self._pending_knowledge_facts = new_facts, is_en
+        self._pending_knowledge_facts = new_facts, is_en, original
         return {"status": "pending_confirmation", "entity": entity, "message": message, "response": message}
 
     def _compare_local_topics(self, left, right, is_en=False):
@@ -1074,8 +1122,14 @@ class RuntimeCore:
         answer = self._strip_accents(raw_input.strip().casefold())
         yes, no = ("yes", "no") if is_en else ("ano", "nie")
         if pending and pending[1] == is_en and answer in {yes, no}:
-            status, message = (self._save_learning_facts(*pending) if answer == yes
-                               else ("OK", "Cancelled." if is_en else "Zrušené."))
+            if answer == yes:
+                with self.kg.write_lock:
+                    current = self._bind_learning_facts(pending[2], is_en)
+                    if current is None or any(fact not in current for fact in pending[0]):
+                        return self._learning_identity_refusal(pending[2][0][0], is_en)
+                    status, message = self._save_learning_facts(pending[0], is_en)
+            else:
+                status, message = "OK", "Cancelled." if is_en else "Zrušené."
             return {"status": status, "entity": pending[0][0][0],
                     "message": f"SIRIUS: {message}", "response": f"SIRIUS: {message}"}
 
@@ -1726,90 +1780,12 @@ class RuntimeCore:
             self._color_log(proposal_msg)
             return {"status": "ENVOY_PROPOSAL", "entity": subjekt, "message": proposal_msg, "response": proposal_msg, "dispatcher_result": {"action": "ENVOY_PROPOSAL", "entity": subjekt, "message": proposal_msg}}
 
-        # 6. Učenie z oznamovacích viet
-        stop_subjects = {"chcem", "ja", "my", "ty", "on", "ona", "vediet", "vedieť", "povedz", "ukaz", "ukáž", "kto", "co", "čo"}
-        is_question = "?" in raw_input or clean_input.startswith(("co ", "čo ", "kto ", "kde ", "kedy ", "ako ", "prečo ", "preco ", "what ", "who ", "where ", "when ", "how "))
-
-        if preview_intent in {"kg.relate", "kg.learn_proposal"} and not is_question:
-            args = parsed_preview.get("args", {})
-            src = args.get("source") or parsed_preview.get("source") or parsed_preview.get("entity")
-            rel = args.get("relation") or parsed_preview.get("relation") or ("je" if not is_en else "is_a")
-
-            raw_targets = (
-                parsed_preview.get("targets")
-                or args.get("targets")
-                or args.get("target")
-                or parsed_preview.get("target")
-            )
-
-            if isinstance(raw_targets, list):
-                targets_list = raw_targets
-            elif isinstance(raw_targets, str) and ("," in raw_targets or ";" in raw_targets):
-                targets_list = [p.strip() for p in re.split(r"[,;]+", raw_targets) if p.strip()]
-            elif raw_targets:
-                targets_list = [raw_targets]
-            else:
-                targets_list = []
-
-            src_norm = str(src).strip().lower() if src else ""
-            if src_norm and src_norm not in stop_subjects and targets_list:
-                src_clean = self._resolve_alias(src_norm)
-                src_disp = self._get_display_name(src_clean, is_en=is_en)
-                copula = args.get("copula")
-                if not is_en and copula and len(targets_list) == 1:
-                    target = targets_list[0]
-                    if re.match(r"(?:zariadenie na |tradičn\w+\s|\S+\s+málo\s)", target):
-                        text = f"{src_disp} {copula} {target}."
-                        descriptions = (self.kg.get_attributes(src_clean) or {}).get("popisy", [])
-                        if not isinstance(descriptions, list):
-                            descriptions = []
-                        if text not in descriptions:
-                            self.kg.set_attribute(src_clean, "popisy", [*descriptions, text])
-                            self.autosave_kg()
-                        message = f"SIRIUS: Rozumiem, zapamätal som si: {text}"
-                        return {"status": "OK", "entity": src_clean, "message": message, "response": message}
-
-                self.kg.set_attribute(src_clean, "nazov", src_disp)
-
-                added_disps = []
-                for tgt in targets_list:
-                    if not tgt:
-                        continue
-                    tgt_cleaned = self._strip_fillers(str(tgt).strip())
-                    norm_tgt = self.parser._normalize(tgt_cleaned) if hasattr(self.parser, "_normalize") else tgt_cleaned.lower()
-                    base_tgt_key = self._canonicalize_slovak_case(norm_tgt) if not is_en else norm_tgt
-                    tgt_clean = self._resolve_alias(base_tgt_key)
-                    if not is_en and copula:
-                        original_target = str(tgt).strip().lower()
-                        if original_target in self.kg.entities or tgt_clean not in self.kg.entities:
-                            tgt_clean = self._resolve_alias(original_target)
-
-                    if tgt_clean in {"kova", "kovu"}:
-                        tgt_clean = "kov"
-                    elif tgt_clean in {"dreva", "dreve"}:
-                        tgt_clean = "drevo"
-                    elif tgt_clean in {"lanu", "lana", "ľanu"}:
-                        tgt_clean = "ľan"
-
-                    if not is_en and tgt_clean in self.SLOVAK_DIACRITICS_MAP:
-                        tgt_disp = self.SLOVAK_DIACRITICS_MAP[tgt_clean]
-                    else:
-                        tgt_disp = self._get_display_name(tgt_clean, is_en=is_en)
-
-                    self.kg.set_attribute(tgt_clean, "nazov", tgt_disp)
-                    self.kg.add_relation(src_clean, str(rel).strip().lower(), tgt_clean)
-                    added_disps.append(tgt_disp.lower())
-
-                self.autosave_kg()
-
-                targets_text = ", ".join(added_disps)
-                if is_en:
-                    res_msg = f"SIRIUS: Understood, remembered: {src_disp} {str(rel).strip().lower()} {targets_text}."
-                else:
-                    res_msg = f"SIRIUS: Rozumiem, zapamätal som si: {src_disp} {str(rel).strip().lower()} {targets_text}."
-
-                self._color_log(res_msg)
-                return {"status": "OK", "entity": src_clean, "message": res_msg, "response": res_msg, "dispatcher_result": {"action": "KG_LEARN", "message": res_msg}}
+        # All sentence learning uses the confirmed path above. Never let a
+        # downstream parser reinterpret input as an immediate relation write.
+        if preview_intent in {"kg.relate", "kg.learn_proposal", "kg.learn_usage"}:
+            message = ("SIRIUS: I could not prepare a safe learning proposal." if is_en else
+                       "SIRIUS: Nepodarilo sa mi pripraviť bezpečný návrh na uloženie.")
+            return {"status": "NEEDS_CLARIFICATION", "message": message, "response": message}
 
         # 6.5 PRIAMY DETERMINISTICKÝ LOOKUP V AKTÍVNOM GRAFE PRED SPUSTENÍM WORKFLOW / ENVOY
         parsed = self.parser.parse(raw_input)
