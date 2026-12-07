@@ -179,3 +179,5 @@ writing the confirmed fact. For example, a definition of *kvetináč* (flowerpot
 must not be attached to *Kvetnica (Poprad)*. A clarification such as “Myslím
 kvetináč, nádobu na pestovanie rastlín” or “I mean flowerpot, a container for
 plants” is read-only: it does not save the supplied description or send it to Envoy.
+
+On startup, BETA repairs the exact historical SK flowerpot-to-Kvetnica alias if present. It preserves unrelated knowledge and keeps a local copy of the original graph. Clean SK graphs and EN data are unchanged.

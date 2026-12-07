@@ -323,6 +323,13 @@ class RuntimeCore:
         self._awaiting_envoy_confirmation = False
         self.fallback_ctrl = OfflineFallbackController(queue_file="offline_missing_queries.json")
 
+        from .kg_flowerpot_repair import repair_flowerpot
+
+        try:
+            if repair_flowerpot(self.sk_file):
+                log5("[RuntimeCore] Repaired historical flowerpot alias in SK graph.")
+        except (OSError, ValueError) as error:
+            log5(f"[RuntimeCore] Flowerpot alias repair skipped: {error}")
         self._safe_autoload_graph(self.kg_sk, self.sk_file, "autosave_kg_backup_*.json", "SK")
         self._safe_autoload_graph(self.kg_en, self.en_file, "autosave_kg_en_backup_*.json", "EN")
         
