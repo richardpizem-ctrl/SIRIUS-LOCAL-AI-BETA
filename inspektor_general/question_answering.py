@@ -42,6 +42,15 @@ def parse_question(text, language):
     norm = normalize(text)
     en = language == "EN"
     norm = re.sub(r"^and " if en else r"^a ", "", norm)
+    # Polar questions are not requests for a topic's definition. The
+    # caller preserves the wording and filters evidence to both endpoints.
+    raw_question = text.rstrip().endswith("?")
+    if raw_question:
+        use_case = re.fullmatch(r"(?:does|do) (.+?) use (.+)", norm) if en else re.fullmatch(
+            r"(?:pouziva|pouzivaju) (.+)", norm)
+        if use_case:
+            return {"topic": use_case[1], "kind": "what", "aspect": "use_check",
+                    "consumer": use_case[1] if en else None, "tool": use_case[2] if en else None}
     typed = types.parse(norm, language)
     if typed is not None:
         return typed
@@ -403,6 +412,37 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                 topic, condition, matches = clauses[0]
                 question = {**question, "topic": topic, "aspect": CONDITIONAL_CAUSE[1], "condition": condition}
                 base["question"] = dict(question)
+    consumer = None
+    if question["aspect"] == "use_check":
+        from .topic_resolution import has_alias_edge, surface
+
+        def local_endpoint(term):
+            direct = resolve_topic(term, entities, edges, language)
+            if not direct and not en:
+                direct = types.inflected_topic(normalize(term), entities, normalize)
+            if len(direct) != 1 or has_alias_edge(term, edges, language):
+                return None
+            name = direct[0]
+            mode = "name" if normalize(surface(term, language)) == normalize(name) else "inflection"
+            from .topic_resolution import check_topic
+            resolution = build_resolution(term, name, language, route=mode)
+            return name if not check_topic(Request(language, name, types.USERS_OF, resolution)) else None
+
+        words = topic.split()
+        candidates = ((question["consumer"], question["tool"]),) if en else tuple(
+            (" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))
+        ) if len(words) <= 12 else ()
+        pairs = [(consumer_name, equipment, surface_term)
+                 for actor, surface_term in candidates
+                 if (consumer_name := local_endpoint(actor)) and (equipment := local_endpoint(surface_term))]
+        if len(pairs) != 1:
+            message = ("I cannot verify a use relation between those topics. Specify both names."
+                       if en else "Neviem overi\\u0165 vz\\u0165ah pou\\u017eitia medzi t\\u00fdmito pojmami. Spresni oba n\\u00e1zvy.")
+            return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
+                    "message": "SIRIUS: " + message}
+        consumer, equipment, topic = pairs[0]
+        question = {"topic": topic, "kind": "what", "aspect": "users_of", "consumer": consumer}
+        base["question"] = dict(question)
     if condition is None and topic is None:
         route = "context"
         matches = [context_entity] if context_entity in entities else []
@@ -478,6 +518,8 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
                 "message": message, "response": message, "audit_trace": trace}
     snapshot = _collect_evidence(request, entities, edges)
+    if consumer is not None:
+        snapshot = tuple(item for item in snapshot if item.subject == consumer)
     lines, trace = general.run(request, snapshot, attribute_keys=ATTRIBUTES.get(aspect, ()),
                                relation_keys=RELATIONS.get(aspect, ()))
     if trace["verdict"] == "rejected":
@@ -507,6 +549,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             types.MATERIAL: ('materiál', 'material'),
             types.PRODUCTS_FROM: ('výrobky z tohto materiálu', 'products made from this material'),
             types.MILK_TYPE: ('druh použitého mlieka', 'type of milk'),
+            types.USERS_OF: ('zaznamenan\\u00e9 v\\u00e4zby: kto alebo \\u010do ho pou\\u017e\\u00edva', 'recorded links for who or what uses it'),
             types.USE: ('použitie', 'use'),
         })
         requested = names.get(aspect, ('príčiny', 'causes'))[int(en)]
@@ -672,14 +715,25 @@ def _collect_evidence(request, entities, edges):
         from .explanation_contract import definition_relation
         selected = [e for e in edges if final_record(e) and e["source"] == entity
                     and definition_relation(e["relation"], e["target"], request.language)]
-    elif aspect == types.PRODUCTS_FROM:
+    elif aspect in types.REVERSE_ASPECTS:
         selected = [e for e in edges if final_record(e) and normalize(e["target"]) == normalize(entity)
-                    and normalize(e["relation"]).replace("_", " ") in RELATIONS[aspect]]
+                    and normalize(e["relation"]).replace("_", " ") in RELATIONS[aspect]
+                    and (aspect != types.USERS_OF or (e["target"] == entity and e["source"] in entities))]
     else:
         selected = [e for e in edges if final_record(e) and normalize(e["source"]) == normalize(entity)
                     and normalize(e["relation"]).replace("_", " ") in RELATIONS.get(aspect, ())]
     if aspect == types.MILK_TYPE:
         selected = [e for e in selected if types.milk_value(e["relation"], e["target"], normalize)]
+    if aspect == types.USE and not rows and not selected:
+        # A sourced definition can also contain one complete, explicit
+        # sentence on purpose. Never use an unsourced summary or a pronoun.
+        from runtime5.envoy_aspects import aspect_excerpt
+        stored = attrs.get("zhrnutie_provenance")
+        if exact_source(stored, entity, request.language) and final_record(stored):
+            sentence = aspect_excerpt(stored["article_title"], attrs.get("zhrnutie"), "use", request.language)
+            if sentence:
+                add(entity, "attribute", "stored_use_excerpt", sentence,
+                    dict(stored), voted_negative(stored))
     for edge in selected:
         add(edge["source"], "relation", edge["relation"], edge["target"], _provenance(edge, entities),
             voted_negative(edge))

@@ -2,7 +2,7 @@
 from pathlib import Path
 from . import analyst, auditor
 from .explanation_contract import RELATION, TAXONOMY, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, Claim, definition_relation, taxonomy_relation
-from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, INGREDIENTS
+from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS_OF, MILK_TYPE, USE, INGREDIENTS
 
 MAX_RETRIES = 1
 
@@ -73,7 +73,7 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         elif c.rule == RELATION and request.aspect in REFERENCE_PROPERTIES:
             subject = c.subject[:1].upper() + c.subject[1:]
             text = f"{subject} {c.predicate} {c.value}."
-        elif c.rule == RELATION and request.aspect in {MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, INGREDIENTS}:
+        elif c.rule == RELATION and request.aspect in {MATERIAL, PRODUCTS_FROM, USERS_OF, MILK_TYPE, USE, INGREDIENTS}:
             # Keep both ends visible, especially for inverse queries.
             label = c.predicate.replace("_", " ")
             text = f"{c.subject} — {label} → {c.value}."

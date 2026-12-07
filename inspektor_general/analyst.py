@@ -3,12 +3,12 @@ from .explanation_contract import (
     ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, LIMIT, Claim, Draft, key, taxonomy_relation,
 )
 
-from .question_types import PRODUCTS_FROM
+from .question_types import REVERSE_ASPECTS
 
 def propose(request, evidence, *, excluded=(), direct_only=False):
     blocked = set(excluded)
     positive = tuple(item for item in evidence if not item.negative)
-    if request.aspect == PRODUCTS_FROM:
+    if request.aspect in REVERSE_ASPECTS:
         direct = [item for item in positive if item.kind == "relation" and key(item.value) == key(request.entity)]
     else:
         direct = [item for item in positive if key(item.subject) == key(request.entity)
