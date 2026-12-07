@@ -183,3 +183,5 @@ plants” is read-only: it does not save the supplied description or send it to 
 On startup, BETA repairs the exact historical SK flowerpot-to-Kvetnica alias if present. It preserves unrelated knowledge and keeps a local copy of the original graph. Clean SK graphs and EN data are unchanged.
 
 For names disambiguated by parentheses in SK/EN, BETA preserves the full title. It can restore a single missing closing parenthesis for an exact local name; an ambiguous stem or malformed unknown title requires clarification rather than an Envoy lookup.
+
+BETA distinguishes a tool's purpose from recorded users of the tool and a question about a specific use link. It can reuse a complete, explicitly topic-bound use sentence from a stored summary with an exact article source. Unverified Envoy suggestions are not facts or aliases.

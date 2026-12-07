@@ -12,8 +12,8 @@ ASPECTS = {
     ("how", "formation"): ("formation_process", "priebeh vzniku", "how it forms"),
 }
 PATTERNS = {
-    "use": (r"(?:sa používa(?:jú)?|sa využíva(?:jú)?|slúži(?:a)?|je (?:zariadenie|prístroj|nástroj)) na",
-            r"(?:is|are) (?:(?:a|an) (?:device|instrument|tool) )?(?:used|employed) (?:for|to|in)"),
+    "use": (r"(?:sa používa(?:jú)?|sa využíva(?:jú)?|slúži(?:a)?|je (?:zariadenie|prístroj|nástroj))(?: naj\u010dastej\u0161ie| zvy\u010dajne| be\u017ene)? na",
+            r"(?:is|are) (?:(?:a|an) (?:device|instrument|tool) )?(?:(?:typically|commonly|usually) )?(?:used|employed) (?:for|to|in)"),
     "composition": (r"(?:sa skladá z|sa skladajú z|pozostáva z|pozostávajú z|obsahuje|obsahujú)",
                     r"(?:consists? of|contains?|(?:is|are) composed of)"),
     "operation": (r"(?:funguje|fungujú|pracuje|pracujú) (?:pomocou|na princípe|tak, že)", r"(?:works?|operates?) by"),

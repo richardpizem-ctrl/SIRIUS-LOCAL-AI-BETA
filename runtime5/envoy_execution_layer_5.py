@@ -660,9 +660,14 @@ class EnvoyExecutionLayer5:
                             if is_en
                             else f"Pre „{display_name}“ sa nepodarilo nájsť zodpovedajúci článok na Wikipédii."
                         )
+                        err_summary += (" Nothing was saved." if is_en else " Ni\u010d som neulo\u017eil.")
                         if related_titles:
-                            hint = " Search results: " if is_en else " Výsledky vyhľadávania: "
-                            err_summary += hint + ", ".join(related_titles) + "."
+                            hint = (" Unverified suggestions: " if is_en else
+                                    " Neoveren\u00e9 n\u00e1vrhy: ")
+                            choice = (" If one matches what you meant, ask a new question using its full title."
+                                      if is_en else
+                                      " Ak si niektor\u00fd myslel, zadaj nov\u00fa ot\u00e1zku s jeho cel\u00fdm n\u00e1zvom.")
+                            err_summary += hint + ", ".join(related_titles[:5]) + "." + choice
 
                         raw_data = {
                             "status": "not-found",

@@ -6,11 +6,13 @@ MATERIAL = ("what", "material")
 PRODUCTS_FROM = ("what", "products_from")
 MILK_TYPE = ("what", "milk_type")
 USE = ("what", "use")
+USERS_OF = ("what", "users_of")
+REVERSE_ASPECTS = {PRODUCTS_FROM, USERS_OF}
 ATOMIC_NUMBER = ("what", "atomic_number")
 SYMBOL = ("what", "symbol")
 LATIN_NAME = ("what", "latin_name")
 REFERENCE_PROPERTIES = {ATOMIC_NUMBER, SYMBOL, LATIN_NAME}
-NEW_ASPECTS = {INGREDIENTS, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, *REFERENCE_PROPERTIES}
+NEW_ASPECTS = {INGREDIENTS, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF, *REFERENCE_PROPERTIES}
 
 MATERIAL_REL = {"vyraba sa z", "vyrobene z", "stavia sa z", "material", "made from", "made of", "material of"}
 MILK_REL = {"druh mlieka", "milk type", *MATERIAL_REL}
@@ -18,15 +20,16 @@ ATTRIBUTE_KEYS = {
     INGREDIENTS: {"composition", "ingredients", "zlozenie", "zlozky"},
     MATERIAL: {"materials", "material", "made_from", "vyrobene_z"},
     MILK_TYPE: {"milk_type", "druh_mlieka"},
-    USE: {"uses", "use", "purpose", "application", "applications", "usage", "aplikacia", "aplikacie", "ucel", "pouzitie", "vyuzitie"},
+    USE: {"uses", "use", "purpose", "application", "applications", "usage", "aplikacia", "aplikacie", "ucel", "pouzitie", "vyuzitie", "stored_use_excerpt"},
 }
 RELATION_KEYS = {
     INGREDIENTS: {"pozostava", "pozostavaju", "sklada sa z", "consists of", "contains", "obsahuje"},
     MATERIAL: MATERIAL_REL,
     PRODUCTS_FROM: MATERIAL_REL,
     MILK_TYPE: MILK_REL,
-    USE: {"pouziva sa", "pouziva sa na", "pouziva", "vyuziva sa na", "sluzi", "sluzi na", "used for",
+    USE: {"pouziva sa", "pouziva sa na", "vyuziva sa na", "sluzi", "sluzi na", "used for",
           "is used for", "has use", "serves as", "has purpose"},
+    USERS_OF: {"pouziva", "pouzivaju", "uses", "use"},
     ATOMIC_NUMBER: {"ma protonove cislo", "has atomic number"},
     SYMBOL: {"ma znacku", "has symbol"},
     LATIN_NAME: {"ma latinsky nazov", "has the latin name"},
@@ -49,7 +52,8 @@ SK = (
     (INGREDIENTS, r"z coho sa sklad(?:a|aju) (.+)"),
     (MATERIAL, r"z coho (?:je|su)(?: vyroben(?:e|y|a))? (.+)"),
     (MATERIAL, r"z coho sa vyrab(?:a|aju) (.+)"),
-    (USE, r"na ?co (?:sa pouziva(?:ju)?|sluzi(?:a)?) (.+)"),
+    (USERS_OF, r"(?:co|kto|aky stroj|ktory stroj|ake stroje|ktore stroje|ake zariadenia) (?:pouziva|pouzivaju|vyuziva|vyuzivaju) (.+)"),
+    (USE, r"(?:na ?co|na aky ucel) (?:sa )?(?:pouziva(?:ju)?|pouzivame|vyuziva(?:ju)?|sluzi(?:a)?) (.+)"),
     (USE, r"(?:na ?co|k comu) (.+?) (?:sluzi(?:a)?|sa pouziva(?:ju)?)"),
     (USE, r"k comu (?:sluzi(?:a)?|sa pouziva(?:ju)?) (.+)"),
 )
@@ -63,7 +67,9 @@ EN = (
     (PRODUCTS_FROM, r"what (?:is|are|can be) (?:made|produced) from (.+)"),
     (INGREDIENTS, r"what (?:do|does) (.+?) consist of"),
     (MATERIAL, r"what (?:is|are) (.+?) made (?:of|from)"),
+    (USERS_OF, r"(?:what|who|(?:what|which) (?:machines?|devices?|tools?)) (?:use|uses) (.+)"),
     (USE, r"what (?:is|are) (.+?) used for"),
+    (USE, r"what (?:do|does) (?:people|you|we|they) use (.+?) for"),
     (USE, r"what (?:purpose|use) (?:do|does) (.+?) (?:serve|have)"),
 )
 

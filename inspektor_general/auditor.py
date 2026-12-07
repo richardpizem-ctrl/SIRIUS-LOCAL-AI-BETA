@@ -5,7 +5,7 @@ from .explanation_contract import (
     condition_matches, definition_relation, key, overview_relation, taxonomy_relation,
 )
 
-from .question_types import PRODUCTS_FROM, MILK_TYPE, milk_value
+from .question_types import REVERSE_ASPECTS, MILK_TYPE, milk_value
 from .topic_resolution import check_topic
 
 ANTI_GRAPH_LIMIT = 128 * 1024
@@ -80,7 +80,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         if claim.rule == RELATED_DESCRIPTION and len(premises) == 2:
             topic = premises[0].value
         else:
-            topic = claim.value if inverse_type or (request.aspect == PRODUCTS_FROM and claim.rule == RELATION) else claim.subject
+            topic = claim.value if inverse_type or (request.aspect in REVERSE_ASPECTS and claim.rule == RELATION) else claim.subject
         if key(topic) != key(request.entity) or any(p.language != request.language for p in premises):
             return "wrong_topic_or_language"
         if any(p.negative for p in premises):
@@ -128,7 +128,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 if not definition_relation(p.predicate, p.value, request.language) and not typed_overview:
                     return "wrong_question_aspect"
             else:
-                if request.aspect == PRODUCTS_FROM and p.kind != "relation":
+                if request.aspect in REVERSE_ASPECTS and p.kind != "relation":
                     return "wrong_question_aspect"
                 if request.aspect == MILK_TYPE and p.kind == "relation" and not milk_value(p.predicate, p.value, key):
                     return "wrong_question_aspect"
