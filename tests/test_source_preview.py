@@ -58,6 +58,8 @@ class SourcePreviewTests(unittest.TestCase):
             script = r'''
 import contextlib,http.client,json,os,socket,sys,threading
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 sys.argv=[str(Path.cwd()/'start_updated_beta.py')]
 sys.path.insert(0,str(Path.cwd()))
 connect=socket.socket.connect
@@ -115,7 +117,29 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                         assert response.status==200 and answer['entity']==title,payload
                         assert answer['audit_trace']['aspect']==(['how','operation'] if case=='operation' else ['what','use']),payload
                         assert answer['knowledge_gap']==(case!='use'),payload
-                        assert 'DEFINITION ONLY' not in answer['message'] and 'Envoy' not in answer['message'],payload
+                        assert 'DEFINITION ONLY' not in answer['message'],payload
+                        if case!='use':
+                            assert answer['status']=='ENVOY_PROPOSAL',payload
+                            assert ('[ÁNO/NIE]' if language=='SK' else '[YES/NO]') in answer['message'],payload
+                            if case=='gap':
+                                host=language.lower()+'.wikipedia.org'
+                                url='https://'+host+'/wiki/'+title.capitalize()
+                                evidence=(title.capitalize()+' sa používa na stabilizáciu obrazu.'
+                                          if language=='SK' else 'Gyroscopes are used for camera stabilization.')
+                                page={'title':title.capitalize(),'extract':evidence,'canonicalurl':url,'ns':0}
+                                supported=SimpleNamespace(status_code=200,json=lambda: {'query':{'pages':{'1':page}}})
+                                # Use the real panel confirmation path; a later negative
+                                # reply and the existing local evidence tests stay offline.
+                                with patch('runtime5.envoy_execution_layer_5.requests.get',return_value=supported) as http_mock:
+                                    c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                                    c.request('POST','/',body=json.dumps({'text':'ÁNO' if language=='SK' else 'YES',
+                                              'language':language}),headers={'Content-Type':'application/json'})
+                                    response=c.getresponse(); proof=json.loads(response.read()); c.close()
+                                    approved=proof['dispatcher_result']['data']
+                                    assert response.status==200 and approved['audit_trace']['verdict']=='audited',proof
+                                    assert url in approved['source_details'] and evidence in approved['message'],proof
+                                    assert http_mock.call_count==1 and ('https://'+host+'/w/api.php?') in http_mock.call_args.args[0]
+                                graph.entities[title]['attributes'].pop('envoy_aspect_use')
                         if case=='use':
                             assert answer['audit_trace']['verdict']=='audited' and use in answer['message'],payload
                             assert 'https://example.invalid/local-use' in answer['source_details'],payload

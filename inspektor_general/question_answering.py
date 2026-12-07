@@ -8,6 +8,7 @@ import unicodedata
 import json
 from pathlib import Path
 from . import question_types as types
+from runtime5.envoy_aspects import ASPECTS as ENVOY_ASPECTS, exact_source
 
 
 def knowledge_view(graph, language, *, include_causes=False):
@@ -273,7 +274,9 @@ ATTRIBUTES = {
     ("why", "operation"): {"operation_causes", "priciny_fungovania"},
     ("why", "general"): {"cause", "causes", "reason", "pricina", "priciny"},
 }
-ATTRIBUTES.update(types.ATTRIBUTE_KEYS)
+ATTRIBUTES = {**ATTRIBUTES, **types.ATTRIBUTE_KEYS}
+for _aspect, (_name, _sk_label, _en_label) in ENVOY_ASPECTS.items():
+    ATTRIBUTES[_aspect] = {*ATTRIBUTES[_aspect], "envoy_aspect_" + _name}
 RELATIONS = {
     ('what', 'products'): {'vytvara', 'uvolnuje', 'produces', 'releases'},
     ('why', 'existence'): {'existuje v dosledku', 'exists because of'},
@@ -469,6 +472,8 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                 "knowledge_gap": True, "message": message, "response": message,
                 "audit_trace": trace}
     if not lines:
+        if trace["verdict"] == "gap" and not any(item.negative for item in snapshot):
+            base["targeted_envoy_eligible"] = True
         names = {
             ('what', 'classification'): ('kategóriu', 'a category'),
             ('what', 'examples'): ('príklad', 'an example'),
@@ -564,9 +569,9 @@ def _collect_evidence(request, entities, edges):
                         _provenance(record, {}), voted_negative(record))
         return tuple(rows)
     priorities = {
-        ("what", "definition"): ("definition_brief", "definition", "zhrnutie", "text"),
+        ("what", "definition"): ("definition_brief", "definition", "zhrnutie", "text", "envoy_aspect_definition"),
         OVERVIEW: ("zhrnutie", "overview", "definition_brief", "definition", "text", "overview_intro"),
-        ("how", "formation"): ("formation_process", "proces_vzniku", "formation", "vznik"),
+        ("how", "formation"): ("formation_process", "proces_vzniku", "formation", "vznik", "envoy_aspect_formation_process"),
     }
     preferred = next((name for name in priorities.get(aspect, ()) if attrs.get(name)), None)
     fields = attrs.items()
@@ -586,6 +591,10 @@ def _collect_evidence(request, entities, edges):
             if not isinstance(text, str) or not text.strip() or not final_record(record):
                 continue
             provenance = _provenance(record, {})
+            if label.startswith("envoy_aspect_"):
+                if not exact_source(record, entity, request.language):
+                    continue
+                provenance["article_title"] = record["article_title"]
             if label == "zhrnutie" and attrs.get("stav") == "obohatené_cez_envoy":
                 from runtime5.envoy_normalizer_5 import complete_article_excerpt
                 from runtime5.envoy_normalizer_5 import article_lead
@@ -615,6 +624,17 @@ def _collect_evidence(request, entities, edges):
                     continue
                 detail_count += 1
             add(entity, "attribute", label, text.strip(), provenance, negative)
+
+    # An empty/rejected historical preferred field must not hide a later
+    # audited, explicitly typed Envoy record for the same topic.
+    if not rows and preferred and not preferred.startswith("envoy_aspect_") and aspect in ENVOY_ASPECTS:
+        label = "envoy_aspect_" + ENVOY_ASPECTS[aspect][0]
+        record = attrs.get(label)
+        if exact_source(record, entity, request.language) and final_record(record):
+            text = record.get("text")
+            if isinstance(text, str) and text.strip():
+                provenance = {**_provenance(record, {}), "article_title": record["article_title"]}
+                add(entity, "attribute", label, text.strip(), provenance, voted_negative(record))
 
     if aspect == CLASSIFICATION:
         known = {key(name) for name in entities}
