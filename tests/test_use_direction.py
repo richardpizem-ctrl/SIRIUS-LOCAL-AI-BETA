@@ -50,6 +50,26 @@ class UseDirectionTests(TestCase):
                 self.assertNotIn("Envoy", r["message"])
         self.assertEqual([], self.calls)
 
+    def test_slovak_messages_have_correct_diacritics(self):
+        for name in ("p\u00e1ka", "lis"):
+            self.app.kg_sk.set_attribute(name, "definition", "Existing local record.")
+        for query, expected in (
+            ("Ktor\u00e9 stroje pou\u017e\u00edvaj\u00fa p\u00e1ku?",
+             "V grafe nem\u00e1m \u00fadaj o tom, kto alebo \u010do pou\u017e\u00edva \u201ep\u00e1ka\u201c."),
+            ("Pou\u017e\u00edva lis p\u00e1ku?",
+             "V grafe nem\u00e1m ulo\u017een\u00fd vz\u0165ah pou\u017eitia medzi pojmami \u201elis\u201c a \u201ep\u00e1ka\u201c."),
+            ("Pou\u017e\u00edva mechanick\u00fd stroj p\u00e1ku?",
+             "Neviem overi\u0165, \u010di jeden pojem pou\u017e\u00edva druh\u00fd. Spresni oba n\u00e1zvy."),
+        ):
+            with self.subTest(query=query):
+                result = self.ask(query)
+                self.assertIn(expected, result["message"])
+                for key in ("message", "response", "source_details"):
+                    self.assertNotRegex(result[key], r"\\u[0-9a-fA-F]{4}")
+                if result.get("audit_trace"):
+                    self.assertIn("ch\u00fdba podklad", result["source_details"])
+        self.assertEqual([], self.calls)
+
     def test_extract_exact_sourced_purpose_and_do_not_reuse_whole_definition(self):
         for lang, name, query, sentence, origin, url in (
             ("sk", "p\u00e1ka", "Na \u010do pou\u017e\u00edvame p\u00e1ku?",

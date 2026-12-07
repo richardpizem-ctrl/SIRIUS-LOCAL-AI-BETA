@@ -157,8 +157,8 @@
   "inspektor_general/controller.py": "84275e885ccc12dd911af1865927ad457d0ceda0107171200144c849b256f2f3",
   "inspektor_general/documented_names.py": "9a652336203b27ac45d46180b6561f6b4ee85d21751378ef5aa935f23b404bb1",
   "inspektor_general/explanation_contract.py": "454118bce25580f108dc516d9586841f376cea57fd04dd813080d8f23fd783f0",
-  "inspektor_general/general.py": "03dc976b49a5c6131939381187aa0f9febdf754a33ed06ff77835ccdf75c14a7",
-  "inspektor_general/question_answering.py": "3b4b02a9aa6f9ded8eb179bb76336fee5d82e0b309081888443143bea76d1436",
+  "inspektor_general/general.py": "03da15457c53dfa15abaedf22a2817ffddcc585587d80e5ed1a0759ae04ed3f8",
+  "inspektor_general/question_answering.py": "c65a525a11ce6d0ab821f00516d874495aa62897a2a2a835cb08367c079927ef",
   "inspektor_general/question_types.py": "4a61d65795f77da4d09ecaf679193a198e6ed9015b945cbefc41a3bdf1db12d5",
   "inspektor_general/self_description.py": "e6d4f4afd02e82428b4fdc6870b8b3a0601f893407ad879927245864fc6ed298",
   "inspektor_general/targeted_envoy.py": "dbdbc7cd5fefa7c6b95213d7cb8dcb3f6d4b547ae38b8ad7e8bc5b2aa8fc2bd6",
@@ -418,7 +418,7 @@
   "tests/test_question_typos.py": "1641b99852b31ca4a330169031047f068c2126bed0198f3f8f729b09e1341b47",
   "tests/test_shared_question_routing.py": "a213cb04bd8e90cb0271c42523dd350d5ce15b413f09ea1e3d40f6c892b50b88",
   "tests/test_source_preview.py": "e97961e596376d273da4707b026c784d68985a0a2248a996f06066eddcf73397",
-  "tests/test_use_direction.py": "947b77b1ab404ba31da7da0126b2dc0075fc32e11fa395ad63b7184ca524e27f",
+  "tests/test_use_direction.py": "1b7a83c6895bf1b5b45dc969b57253a449317a9ce14e7f9dea366eb51239ef87",
   "tests/volcano_acceptance.py": "e8c612e74535fa759771a3e290fd7245316c54b63b8877d5007c94c38fc80c85",
   "trash_approval.py": "9dc0c2995096fc11cd006710e24fe16cfaea1f7746b3434e8619675b76e00c2d"
 }
