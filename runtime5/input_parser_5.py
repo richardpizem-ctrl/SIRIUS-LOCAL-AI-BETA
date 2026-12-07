@@ -506,6 +506,15 @@ class InputParser5:
                     "args": {"source": source, "target": f"for {purpose}", "english": True},
                     "raw": clean_raw, "normalized": clean}
 
+        from runtime5.use_link_learning import parse_use_link
+
+        use_link = parse_use_link(clean_raw)
+        if use_link:
+            language, source, target = use_link
+            return {"intent": "kg.learn_use_link", "entity": source,
+                    "args": {"source": source, "target": target, "english": language == "EN"},
+                    "raw": clean_raw, "normalized": clean}
+
         for prefix_pat in ["na co sa pouziva", "na co sluzi", "ako funguje", "co robi"]:
             if clean_stripped.startswith(prefix_pat):
                 target_phrase = clean_stripped[len(prefix_pat):].strip()
