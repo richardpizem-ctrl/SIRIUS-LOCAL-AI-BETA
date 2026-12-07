@@ -173,6 +173,8 @@ Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovaki
 
 ### Learning from a statement (SK/EN)
 
+“Nožnice používajú páku.” / “Scissors use a lever.” can propose a directed relation when the target is unambiguously present in the selected graph. The named subject may already be present or be a new single-word name. The panel shows both names and the proposed relation before any write. After confirming, “Ktoré stroje používajú páku?” / “Which machines use a lever?” can retrieve the saved example offline. A missing or ambiguous target is not sent to Envoy by this learning flow.
+
 A fact proposal never follows an unsupported alias or changes the declared subject.
 SIRIUS checks the subject before showing the proposal and checks it again before
 writing the confirmed fact. For example, a definition of *kvetináč* (flowerpot)

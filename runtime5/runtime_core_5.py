@@ -915,7 +915,7 @@ class RuntimeCore:
                     os.unlink(temporary_path)
         return "OK", "I saved the fact." if is_en else "Rozumiem, údaj som uložil."
 
-    def _bind_learning_facts(self, facts, is_en):
+    def _bind_learning_facts(self, facts, is_en, *, use_link=False):
         """Use conservative identity for writes; a graph alias is not consent."""
         from inspektor_general.explanation_contract import Request
         from inspektor_general.topic_resolution import (
@@ -925,6 +925,12 @@ class RuntimeCore:
         from runtime5.TECHNIC import _edges
 
         language = "EN" if is_en else "SK"
+        if use_link:
+            from runtime5.use_link_learning import bind_use_link
+
+            source, _, target = facts[0]
+            binding = bind_use_link(self.kg, source, target, language)
+            return [binding] if binding else None
         edges = _edges(self.kg)
         self._alias_dict_cache = None  # The graph may have changed since preview.
         bound = []
@@ -990,14 +996,25 @@ class RuntimeCore:
             return [(match[1], relation, target)]
         return []
 
-    def _propose_learning_facts(self, original, is_en):
+    def _propose_learning_facts(self, original, is_en, *, use_link=False):
         with self.kg.write_lock:
-            facts = self._bind_learning_facts(original, is_en)
+            facts = self._bind_learning_facts(original, is_en, use_link=use_link)
             if facts is None:
-                return self._learning_identity_refusal(original[0][0], is_en)
-            return self._render_learning_proposal(original, facts, is_en)
+                return self._learning_refusal(original[0], is_en, use_link)
+            return self._render_learning_proposal(original, facts, is_en, use_link=use_link)
 
-    def _render_learning_proposal(self, original, facts, is_en):
+    def _learning_refusal(self, fact, is_en, use_link):
+        if not use_link:
+            return self._learning_identity_refusal(fact[0], is_en)
+        source, _, target = fact
+        message = (f"SIRIUS: I cannot safely link ‘{source}’ and ‘{target}’. Nothing was saved. "
+                   "Use the exact names, and make sure the second topic is already in the graph." if is_en else
+                   f"SIRIUS: Pojmy „{source}“ a „{target}“ neviem bezpečne prepojiť. Nič som neuložil. "
+                   "Použi presné názvy a over, že druhý pojem je už v grafe.")
+        return {"status": "NEEDS_CLARIFICATION", "message": message, "response": message,
+                "resolution_reason": "unresolved_use_link"}
+
+    def _render_learning_proposal(self, original, facts, is_en, *, use_link=False):
         new_facts = [fact for fact in facts if self.kg.find_relation(*fact) is None]
         entity = facts[0][0]
         if not new_facts:
@@ -1023,7 +1040,7 @@ class RuntimeCore:
         else:
             message = (f"SIRIUS: Save the following fact?\n{proposed}\n[YES/NO]" if is_en else
                        f"SIRIUS: Uložiť tento poznatok?\n{proposed}\n[ÁNO/NIE]")
-        self._pending_knowledge_facts = new_facts, is_en, original
+        self._pending_knowledge_facts = new_facts, is_en, original, use_link
         return {"status": "pending_confirmation", "entity": entity, "message": message, "response": message}
 
     def _compare_local_topics(self, left, right, is_en=False):
@@ -1131,14 +1148,23 @@ class RuntimeCore:
         if pending and pending[1] == is_en and answer in {yes, no}:
             if answer == yes:
                 with self.kg.write_lock:
-                    current = self._bind_learning_facts(pending[2], is_en)
+                    current = self._bind_learning_facts(pending[2], is_en, use_link=pending[3])
                     if current is None or any(fact not in current for fact in pending[0]):
-                        return self._learning_identity_refusal(pending[2][0][0], is_en)
+                        return self._learning_refusal(pending[2][0], is_en, pending[3])
                     status, message = self._save_learning_facts(pending[0], is_en)
             else:
                 status, message = "OK", "Cancelled." if is_en else "Zrušené."
             return {"status": status, "entity": pending[0][0][0],
                     "message": f"SIRIUS: {message}", "response": f"SIRIUS: {message}"}
+
+        if parsed_preview_early.get("intent") == "kg.learn_use_link":
+            self._awaiting_envoy_confirmation = False
+            args = parsed_preview_early["args"]
+            if args["english"] == is_en:
+                return self._propose_learning_facts([(args["source"], "", args["target"])], is_en, use_link=True)
+            message = ("SIRIUS: Switch to SK to save a Slovak fact." if is_en else
+                       "SIRIUS: Na uloženie anglického faktu prepni na EN.")
+            return {"status": "NEEDS_CLARIFICATION", "message": message, "response": message}
 
         if parsed_preview_early.get("intent") == "kg.learn_usage":
             if parsed_preview_early["args"].get("english", False) != is_en:
@@ -1789,7 +1815,7 @@ class RuntimeCore:
 
         # All sentence learning uses the confirmed path above. Never let a
         # downstream parser reinterpret input as an immediate relation write.
-        if preview_intent in {"kg.relate", "kg.learn_proposal", "kg.learn_usage"}:
+        if preview_intent in {"kg.relate", "kg.learn_proposal", "kg.learn_usage", "kg.learn_use_link"}:
             message = ("SIRIUS: I could not prepare a safe learning proposal." if is_en else
                        "SIRIUS: Nepodarilo sa mi pripraviť bezpečný návrh na uloženie.")
             return {"status": "NEEDS_CLARIFICATION", "message": message, "response": message}
