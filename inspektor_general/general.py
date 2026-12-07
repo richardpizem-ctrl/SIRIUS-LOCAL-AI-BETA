@@ -139,6 +139,9 @@ def describe_response(result, language):
 def explain_trace(trace, language):
     en = language == "EN"
     if trace["verdict"] != "audited":
+        if trace["verdict"] == "gap" and trace["gaps"] == ["missing_evidence"]:
+            return ("No claim was released because supporting evidence is missing." if en else
+                    "Žiadne tvrdenie som neuviedol, pretože chýba podklad.")
         reasons = [
             REASON_NAMES.get(code, ("podklad sa nedal schváliť", "evidence could not be approved"))[int(en)]
             for code in trace["gaps"]

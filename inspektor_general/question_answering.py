@@ -437,7 +437,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                  if (consumer_name := local_endpoint(actor)) and (equipment := local_endpoint(surface_term))]
         if len(pairs) != 1:
             message = ("I cannot verify a use relation between those topics. Specify both names."
-                       if en else "Neviem overi\\u0165 vz\\u0165ah pou\\u017eitia medzi t\\u00fdmito pojmami. Spresni oba n\\u00e1zvy.")
+                       if en else "Neviem overiť, či jeden pojem používa druhý. Spresni oba názvy.")
             return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
                     "message": "SIRIUS: " + message}
         consumer, equipment, topic = pairs[0]
@@ -549,11 +549,17 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             types.MATERIAL: ('materiál', 'material'),
             types.PRODUCTS_FROM: ('výrobky z tohto materiálu', 'products made from this material'),
             types.MILK_TYPE: ('druh použitého mlieka', 'type of milk'),
-            types.USERS_OF: ('zaznamenan\\u00e9 v\\u00e4zby: kto alebo \\u010do ho pou\\u017e\\u00edva', 'recorded links for who or what uses it'),
             types.USE: ('použitie', 'use'),
         })
         requested = names.get(aspect, ('príčiny', 'causes'))[int(en)]
-        if aspect == CONDITIONAL_CAUSE:
+        if aspect == types.USERS_OF:
+            if consumer is not None:
+                message = (f"I have no stored evidence of a use link between '{consumer}' and '{entity}'." if en else
+                           f"V grafe nemám uložený vzťah použitia medzi pojmami „{consumer}“ a „{entity}“.")
+            else:
+                message = (f"I have no stored evidence of who or what uses '{entity}'." if en else
+                           f"V grafe nemám údaj o tom, kto alebo čo používa „{entity}“.")
+        elif aspect == CONDITIONAL_CAUSE:
             display_condition = original_term(raw_text, condition)
             # Do not repeat an unsupported premise as a fact.
             message = (f"I found ‘{entity}’, but I have no evidence to confirm or explain the part ‘{display_condition}’."
