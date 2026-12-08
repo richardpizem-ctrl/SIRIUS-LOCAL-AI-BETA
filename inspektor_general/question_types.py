@@ -104,6 +104,51 @@ def causal_clause(phrase, language):
     return tuple((" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words)))
 
 
+def multiword_case_match(topic, name):
+    """Match common singular adjective+noun cases, with agreement on every word."""
+    asked, canonical = topic.split(), name.split()
+    if not 2 <= len(asked) == len(canonical) <= 4 or topic == name:
+        return False
+    if not all(word.isalpha() for word in asked + canonical):
+        return False
+    noun = canonical[-1]
+    if noun.endswith("a"):
+        adj, stem = "a", noun[:-1]
+        cases = (("ej", "y"), ("ej", "e"), ("u", "u"), ("ou", "ou"))
+    elif noun.endswith("ie"):
+        adj, stem = "e", noun[:-2]
+        cases = (("eho", "ia"), ("emu", "iu"), ("om", "i"), ("ym", "im"))
+    elif noun.endswith("o"):
+        adj, stem = "e", noun[:-1]
+        cases = (("eho", "a"), ("emu", "u"), ("om", "e"), ("ym", "om"))
+    elif not noun.endswith(("e", "i", "u", "y")):
+        adj, stem = "y", noun
+        cases = (("eho", "u"), ("emu", "u"), ("om", "e"), ("ym", "om"))
+    else:
+        return False
+    soft_base = {"a": "ia", "e": "ie", "y": "i"}[adj]
+    soft_case = {"eho": "ieho", "emu": "iemu", "om": "om", "ym": "im",
+                 "ej": "ej", "u": "iu", "ou": "ou"}
+    modifiers = []
+    for word in canonical[:-1]:
+        if word.endswith(soft_base) and len(word) - len(soft_base) >= 3:
+            modifiers.append((word[:-len(soft_base)], True))
+        elif word.endswith(adj) and len(word) >= 4:
+            modifiers.append((word[:-1], False))
+        else:
+            return False
+    return len(stem) >= 3 and any(
+        asked == [*(root + (soft_case[ae] if soft else ae) for root, soft in modifiers), stem + ne]
+        for ae, ne in cases)
+
+
+def multiword_inflected_topics(topic, names, normalize):
+    words = topic.split()
+    if not 2 <= len(words) <= 4 or len(topic) > 96 or not all(word.isalpha() for word in words):
+        return []
+    return sorted({name for name in names if multiword_case_match(topic, normalize(name))})
+
+
 def inflected_topic(topic, names, normalize):
     """Offer bounded, unique Slovak case forms backed by existing names, never invent a node."""
     prefix, _, word = topic.rpartition(" ")
@@ -124,7 +169,8 @@ def inflected_topic(topic, names, normalize):
     if len(word) >= 6 and word.endswith(("ani", "eni")):
         variants.add(word + "e")
     candidates = {f"{prefix} {variant}".strip() for variant in variants} - {topic}
-    return sorted({name for name in names if normalize(name) in candidates})
+    return sorted(set(multiword_inflected_topics(topic, names, normalize))
+                  | {name for name in names if normalize(name) in candidates})
 
 
 def milk_value(predicate, value, normalize):

@@ -81,6 +81,44 @@ class NaturalIntentTests(unittest.TestCase):
             self.fx.ask(no, lang)
             self.assertFalse(self.fx.calls)
 
+    def test_plurality_of_sources_and_real_inflected_name(self):
+        for query in (
+            "Aký je rozdiel medzi vzduchom a zemskou atmosférou?",
+            "Čím sa líši vzduch od zemskej atmosféry?",
+            "ROZDIEL MEDZI VZDUCHOM A ZEMSKOU ATMOSFEROU",
+        ):
+            with self.subTest(query=query):
+                answer = self.fx.ask(query)
+                self.assertEqual("OK", answer["status"], answer)
+                self.assertEqual(["vzduch", "zemská atmosféra"],
+                                 [entry["label"] for entry in answer["comparison_audit"]])
+                self.assertIn("https://science.nasa.gov/earth/facts/", answer["source_details"])
+                self.assertIn("getting-a-handle-on-carbon-dioxide", answer["source_details"])
+        self.assertFalse(self.fx.calls)
+
+    def test_shared_multiword_resolution_uses_graph_evidence(self):
+        graph = self.fx.app.kg_sk
+        graph.add_entity("meracie zariadenie", {
+            "definition_brief": {"text": "Testovacia definícia zariadenia.",
+                                 "source_url": "https://example.org/fixture"}})
+        answer = self.fx.ask("Rozdiel medzi meracím zariadením a vzduchom?")
+        self.assertEqual("OK", answer["status"], answer)
+        self.assertIn("https://example.org/fixture", answer["source_details"])
+        self.assertIn("NASA", answer["source_details"])
+        self.assertFalse(self.fx.calls)
+
+    def test_multiword_ambiguity_and_inconsistent_case(self):
+        graph = self.fx.app.kg_sk
+        for noun in ("nový lis", "nové liso"):
+            graph.add_entity(noun, {"definition": "fixture not to be selected"})
+        answer = self.fx.ask("Rozdiel medzi novým lisom a vzduchom?")
+        self.assertEqual("PARTIAL", answer["status"], answer)
+        self.assertIn("Nejednoznačný", answer["message"])
+        self.assertNotIn("fixture not to be selected", answer["message"])
+        wrong = self.fx.ask("Rozdiel medzi zemskou atmosféry a vzduchom?")
+        self.assertEqual("PARTIAL", wrong["status"], wrong)
+        self.assertFalse(self.fx.calls)
+
     def test_comparison_does_not_follow_unrelated_alias(self):
         graph = self.fx.app.kg_sk
         graph.add_entity("kvetnica (poprad)", {"definition": "wrong municipality"})
