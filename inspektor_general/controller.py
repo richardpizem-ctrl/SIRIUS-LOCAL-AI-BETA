@@ -277,6 +277,17 @@ class InspectorGeneral:
                     and targeted_envoy.shareable_claim(claim)):
                 session.unverified_claim = targeted_envoy.ClaimSearch(claim, monotonic() + 120)
             return result
+        from .comparison_questions import natural_pair, compare
+
+        pair = natural_pair(text, language)
+        if pair is not None:
+            self._clear_pending()
+            session.pending_tool = session.pending_directory = None
+            session.pending_topic_clarification = None
+            session.pending_self = False
+            session.answer = {}
+            graph = self.runtime.kg_en if en else self.runtime.kg_sk
+            return compare(graph, pair, language)
         question, repaired_question, thematic = route_question(text, language)
         from .documented_names import lookup as documented_name
         from .topic_resolution import original_term

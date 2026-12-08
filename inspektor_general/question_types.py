@@ -111,6 +111,12 @@ def inflected_topic(topic, names, normalize):
     for ending in ("a", "u", "e"):
         if len(word) >= 4 and word.endswith(ending):
             variants.update((word[:-1], word[:-1] + "o", word[:-1] + "a"))
+    if len(word) >= 4 and word.endswith("y"):
+        variants.add(word[:-1] + "a")
+    if len(word) >= 5 and word.endswith("om"):
+        variants.add(word[:-2])
+    if len(word) >= 5 and word.endswith("ou"):
+        variants.add(word[:-2] + "a")
     if len(word) >= 5 and word.endswith("ia"):
         variants.add(word[:-2] + "ie")
     if len(word) >= 5 and word.endswith("ii"):

@@ -121,6 +121,9 @@ def describe_response(result, language):
                 details += ("\nSome supporting information is stored in the graph without a recorded source." if en else
                             "\nČasť podkladov mám uloženú v grafe, ale nemám pri nich uvedený zdroj.")
         return details
+    if parts := result.get("comparison_audit"):
+        return "\n\n".join(part["label"] + ":\n" + describe_response(
+            {"audit_trace": part.get("audit_trace")}, language) for part in parts)
     if result.get("response_source") == "sirius_local_profile":
         return ("Source: built-in SIRIUS capability description; no web lookup." if en else
                 "Zdroj: zabudovaný opis SIRIUS-u; bez webového vyhľadávania.")

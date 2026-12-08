@@ -365,7 +365,7 @@ def find_question_topics(topic, entities, edges, language):
     return matches, bool(matches)
 
 
-def answer_question(graph, question, language, *, context_entity=None, raw_text=None):
+def answer_question(graph, question, language, *, context_entity=None, raw_text=None, strict_topic=False):
     from runtime5.TECHNIC import _edges
     from .topic_resolution import build_resolution, has_alias_edge, nearby_graph_alias, original_term
     from .explanation_contract import CONDITIONAL_CAUSE, Request
@@ -468,7 +468,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             from runtime5.chemistry_reference import reference_lookup
             route = "reference"
             matches = reference_lookup(topic, en)
-        elif aspect in types.NEW_ASPECTS:
+        elif strict_topic or aspect in types.NEW_ASPECTS:
             matches = resolve_topic(topic, entities, edges, language)
             if not matches and not en:
                 route = "inflection"
