@@ -223,6 +223,17 @@ class InspectorGeneral:
         if social in self.SOCIAL:
             session.pending_self = False
             return self.reply(self.SOCIAL[social][int(en)], language, "SOCIAL_CHITCHAT")
+        from . import fact_check
+
+        claim = fact_check.extract(text)
+        if claim is not None:
+            self._clear_pending()
+            session.pending_tool = session.pending_directory = None
+            session.pending_self = False
+            session.answer = {}
+            graph = self.runtime.kg_en if en else self.runtime.kg_sk
+            with graph.write_lock:
+                return fact_check.check(graph, language, claim)
         question, repaired_question, thematic = route_question(text, language)
         from .documented_names import lookup as documented_name
         from .topic_resolution import original_term

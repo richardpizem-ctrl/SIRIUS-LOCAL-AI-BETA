@@ -171,6 +171,10 @@ Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovaki
 - For a causal question such as `Prečo je čas relatívny?` / `Why is time relative?`, SIRIUS separates the named topic from the condition it must explain. Only matching local causal evidence is used. A missing explanation is not proof of the premise. The existing diagnostic command remains separate. English present-tense questions with `do` or `does` also match a stored inflected verb (e.g. `depend` / `depends`) without dropping any qualifier or changing the stored evidence.
 - For air and Earth’s atmosphere, the SK/EN local pack keeps the definition, present-day composition, and formation history separate. A formation question cites both early volcanic gases and later atmospheric oxygenation; it does not reuse an Envoy definition or modify the saved graph.
 
+### Checking a claim (SK/EN)
+
+“Je pravda, že nožnice používajú páku?” / “Is it true that scissors use a lever?” checks a stored directed relationship. Supported checks also include periodic-table symbols and proton counts, and the supported dry-air composition claims by volume. The result distinguishes local support, contradiction, conflicting evidence, and missing evidence. Approximate measurements do not certify an exact percentage. This path does not learn facts or call Envoy. “Show source” identifies the stored or reference evidence; support is not independent verification.
+
 ### Learning from a statement (SK/EN)
 
 “Nožnice používajú páku.” / “Scissors use a lever.” can propose a directed relation when the target is unambiguously present in the selected graph. The named subject may already be present or be a new single-word name. The panel shows both names and the proposed relation before any write. After confirming, “Ktoré stroje používajú páku?” / “Which machines use a lever?” can retrieve the saved example offline. A missing or ambiguous target is not sent to Envoy by this learning flow.
