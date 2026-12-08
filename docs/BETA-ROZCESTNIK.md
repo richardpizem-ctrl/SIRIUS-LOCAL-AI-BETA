@@ -30,6 +30,8 @@
 
 - **Behaviorálna ochrana v3.0.0** ([issue #33](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/issues/33)): mimo aktuálneho míľnika BETY, bez pevného termínu. Prototyp bol skúšaný iba v izolovanej kópii; do BETY sa nenasadil. Keď sa k téme vrátime, najprv v kópii overíme ochranu konkrétnych akcií a to, že bežné otázky v SK aj EN zostanú nedotknuté.
 
+- **Skúška viackrokového odvodzovania (TECHNIC + Audítor):** naplánované na neskôr, bez pevného termínu. V izolovanej kópii v SK aj EN overiť, či z dvoch samostatne doložených premís „kyslík je súčasťou vzduchu“ a „zemská atmosféra obsahuje vzduch“ TECHNIC odvodí „kyslík sa nachádza v zemskej atmosfére“. Použiť len vhodné vzťahy a zachovať ich smer. Odvodený záver v paneli jasne označiť a dohľadať obe premisy s ich zdrojmi. Negatívne skúšky: chýbajúca premisa, rozpor a obrátený vzťah nesmú viesť k nepodloženému záveru. Overiť aj inú tému, aby skúška nepotvrdzovala len konkrétny príklad. Zatiaľ neotestované; bez zmeny kódu či nasadenia.
+
 ### Podmienky dokončenia
 
 - Skúšať v oddelenej kópii, s novými formuláciami v SK aj EN, aspoň 100 existujúcimi entitami a negatívnymi prípadmi. Nevkladať do grafu každú variantu otázky.
