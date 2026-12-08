@@ -334,6 +334,7 @@ def resolve_causal_subject(subject, entities, edges, language):
 
 def find_question_topics(topic, entities, edges, language):
     """Exact names take precedence. One-edit ties are reported, never ranked."""
+    from .topic_resolution import has_alias_edge as has_alias_edge
     if topic and len(topic) >= 2 and topic[0] in _QUOTES and topic[-1] in _QUOTES:
         topic = topic[1:-1].strip()
     matches = resolve_topic(topic, entities, edges, language)
@@ -341,6 +342,10 @@ def find_question_topics(topic, entities, edges, language):
         return matches, False
     query = re.sub(r"^(?:a|an|the)\s+", "", topic) if language == "EN" else topic
     query = normalize(query)
+    if language == "SK" and not has_alias_edge(topic, edges, language):
+        matches = types.multiword_inflected_topics(query, entities, normalize)
+        if matches:
+            return matches, False
     if not 5 <= len(query) <= 96 or not all(word.isalpha() for word in query.split()):
         return [], False
     from runtime5.TECHNIC import _attributes, _label
@@ -472,12 +477,23 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             matches = resolve_topic(topic, entities, edges, language)
             if not matches and not en:
                 route = "inflection"
-                matches = types.inflected_topic(normalize(topic), entities, normalize)
+                asked = topic.strip(_QUOTES).strip()
+                matches = (types.inflected_topic(normalize(asked), entities, normalize)
+                           if not strict_topic or not has_alias_edge(asked, edges, language) else [])
                 indirect_alias = any(has_alias_edge(name, edges, language) for name in matches)
                 matches = sorted({key for match in matches for key in resolve_topic(match, entities, edges, language)})
         else:
             matches = []
-            if aspect == ("what", "overview") and not en:
+            if not en:
+                asked = topic.strip(_QUOTES).strip()
+                if not resolve_topic(asked, entities, edges, language) and not has_alias_edge(asked, edges, language):
+                    matches = types.multiword_inflected_topics(normalize(asked), entities, normalize)
+                    if matches:
+                        route = "inflection"
+                        indirect_alias = any(has_alias_edge(name, edges, language) for name in matches)
+                        matches = sorted({key for name in matches
+                                          for key in resolve_topic(name, entities, edges, language)})
+            if not matches and aspect == ("what", "overview") and not en:
                 asked = topic.strip(_QUOTES).strip()
                 matches = resolve_topic(asked, entities, edges, language)
                 if not matches:
