@@ -81,31 +81,31 @@ OPTIONS = {
 }
 
 QUESTION = {
-    "SK": r"^(?:co|kto|ako|ake|aka|aky|ktore|ktory|ktora|preco|kde|kedy|kolko|k comu|ku comu|comu|s cim|cim|z coho|odkial|si|mas|vies|fungujes|rozumies|pouzivas|dokazes|pamatas|ucis|porovnaj|povedz)\b",
+    "SK": r"^(?:co|kto|ako|ake|aka|aky|ktore|ktory|ktora|preco|kde|kedy|kolko|k comu|ku comu|comu|s cim|cim|z coho|odkial|si|mas|vies|fungujes|rozumies|pouzivas|dokazes|pamatas|ucis|porovnaj|povedz|ovladas|hovoris|rozpravas|podporujes)\b",
     "EN": r"^(?:what|which|who|how|why|where|when|are|is|do|does|did|can|could|will|would|tell|compare)\b",
 }
 ADDRESS = {
-    "SK": r"\b(?:ta|teba|ty|ti|tvoj(?:a|e|u|ej|om|ich|imi)?|tebe|o sebe|mas|podporujes|dokazes|fungujes|rozumies|pouzivas|pamatas|ucis|vies|odpovedas|spracujes)\b|^(?:co|kto) (?:vlastne )?si\b|^(?:si|mas)\s+\S",
+    "SK": r"\b(?:ta|teba|ty|ti|tvoj(?:a|e|u|ej|om|ou|ich|imi)?|tebe|o sebe|mas|podporujes|dokazes|fungujes|rozumies|pouzivas|pamatas|ucis|vies|odpovedas|spracujes|ovladas|hovoris|rozpravas)\b|^(?:co|kto) (?:vlastne )?si\b|^(?:si|mas)\s+\S",
     "EN": r"\b(?:you|your|yours|yourself)\b",
 }
 TOPICS = {
     "SK": (
-        ("language", r"\b(?:lingvist\w*|jazyk\w*|slovensk\w*|slovencin\w*|anglick\w*|anglictin\w*|gramatik\w*|rozumies mi|diakritik\w*|preklep\w*)\b"),
+        ("language", r"\b(?:lingvist\w*|jazyk\w*|slovensk\w*|slovencin\w*|anglick\w*|anglictin\w*|gramatik\w*|rozumies mi|diakritik\w*|preklep\w*|hovoris|rozpravas)\b"),
         ("comparison", r"\b(?:porov\w*|prirovn\w*|podobas|llm|jazykovy model|chatgpt|codex)\b"),
         ("network", r"\b(?:internet\w*|offline|online|siet\w*|envoy)\b"),
         ("learning", r"\b(?:ucis|uci|ucenie|naucis|professor)\b"),
         ("memory", r"\b(?:pamat\w*|zapam\w*|kontext\w*|uklad\w*)\b"),
         ("operation", r"\b(?:fungujes|fungovanie|odpovedas|spracujes|odvodz\w*|uvazujes|rozmyslas|mechanizm\w*|audit\w*|architektur\w*)\b"),
-        ("abilities", r"\b(?:schopnost\w*|moznost\w*|dokazes|robit|zvlad\w*|nevies|obmedzen\w*|podporu\w*)\b"),
+        ("abilities", r"\b(?:schopnost\w*|moznost\w*|dokazes|robit|zvlad\w*|nevies|obmedzen\w*|podporu\w*|ovladas|uloha|ulohou|poslanie|ucel)\b"),
     ),
     "EN": (
-        ("language", r"\b(?:linguistic\w*|language\w*|slovak|english|grammar|typos?|inflections?)\b"),
+        ("language", r"\b(?:linguistic\w*|language\w*|slovak|english|grammar|typos?|inflections?|speak)\b"),
         ("comparison", r"\b(?:compar\w*|similar|llm|large language model|chatgpt|codex)\b"),
         ("network", r"\b(?:internet|offline|online|network|envoy)\b"),
         ("learning", r"\b(?:learn\w*|professor)\b"),
         ("memory", r"\b(?:memory|remember\w*|context|store\w*)\b"),
         ("operation", r"\b(?:work|operate|operation|reason\w*|audit\w*|architecture)\b"),
-        ("abilities", r"\b(?:abilities|skills|capabilit\w*|limits?|limitations?|what can you do|what do you do|what can sirius do)\b"),
+        ("abilities", r"\b(?:abilities|skills|capabilit\w*|limits?|limitations?|what can you do|what do you do|what can sirius do|role|purpose|job)\b"),
     ),
 }
 

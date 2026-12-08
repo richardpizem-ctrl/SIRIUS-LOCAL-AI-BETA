@@ -62,8 +62,31 @@
           ]
         }
       },
+      "voda": {
+        "attributes": {
+          "definition_brief": {
+            "text": "Voda je H₂O. Môže byť kvapalná, tuhá ako ľad alebo plynná ako vodná para.",
+            "origin": "USGS",
+            "source_url": "https://www.usgs.gov/special-topics/water-science-school/water-cycle"
+          }
+        }
+      },
+      "kvapalná voda": {
+        "attributes": {
+          "definition_brief": {
+            "text": "Kvapalná voda je H₂O v kvapalnom skupenstve.",
+            "origin": "USGS",
+            "source_url": "https://www.usgs.gov/water-science-school/science/water-density"
+          }
+        }
+      },
       "ľad": {
         "attributes": {
+          "definition_brief": {
+            "text": "Ľad je tuhé skupenstvo vody (H₂O). Bežný ľad je menej hustý než kvapalná voda, preto na nej pláva.",
+            "origin": "USGS",
+            "source_url": "https://www.usgs.gov/water-science-school/science/water-density"
+          },
           "causes_by_condition": {
             "pláva": [
               {
@@ -325,8 +348,31 @@
           ]
         }
       },
+      "water": {
+        "attributes": {
+          "definition_brief": {
+            "text": "Water is H₂O. It can be a liquid, a solid (ice), or a gas (water vapor).",
+            "origin": "USGS",
+            "source_url": "https://www.usgs.gov/special-topics/water-science-school/water-cycle"
+          }
+        }
+      },
+      "liquid water": {
+        "attributes": {
+          "definition_brief": {
+            "text": "Liquid water is the liquid state of H₂O.",
+            "origin": "USGS",
+            "source_url": "https://www.usgs.gov/water-science-school/science/water-density"
+          }
+        }
+      },
       "ice": {
         "attributes": {
+          "definition_brief": {
+            "text": "Ice is the solid state of water (H₂O). Ordinary ice is less dense than liquid water, so it floats.",
+            "origin": "USGS",
+            "source_url": "https://www.usgs.gov/water-science-school/science/water-density"
+          },
           "causes_by_condition": {
             "float": [
               {
