@@ -382,6 +382,18 @@ class EnvoyExecutionLayer5:
                 "degraded": HealthMonitor5.is_degraded(),
             }
 
+        claim = request.get("claim_search")
+        if claim is not None:
+            from inspektor_general.targeted_envoy import shareable_claim
+            if (url or request.get("targeted_aspect") is not None or not shareable_claim(claim)
+                    or language not in {"SK", "EN"}):
+                return {"status": "envoy-error"}
+            # This route searches only the approved text. It never follows a
+            # result URL, downloads an article, caches, or publishes evidence.
+            target_search_url = (
+                f"https://{wiki_lang}.wikipedia.org/w/api.php?"
+                + urllib.parse.urlencode({"action": "query", "list": "search",
+                    "srnamespace": 0, "srsearch": claim, "srlimit": 5, "format": "json"}))
         targeted_aspect = request.get("targeted_aspect")
         if targeted_aspect is not None:
             from .envoy_aspects import ASPECTS, aspect_excerpt, exact_source, suitable_topic
@@ -466,6 +478,30 @@ class EnvoyExecutionLayer5:
                 "error": f"Permission Layer Error: {e}",
                 "degraded": HealthMonitor5.is_degraded(),
             }
+
+        if claim is not None:
+            def read_claim_candidates():
+                response = requests.get(target_search_url, headers=headers, timeout=8, allow_redirects=False)
+                if response.status_code != 200:
+                    return {"status": "envoy-error"}
+                rows = response.json().get("query", {}).get("search", [])
+                if not isinstance(rows, list):
+                    return {"status": "envoy-error"}
+                found = {}
+                for row in rows[:5]:
+                    if not isinstance(row, dict):
+                        continue
+                    title, page_id = row.get("title"), row.get("pageid")
+                    if (row.get("ns") != 0 or not isinstance(title, str) or not title.strip()
+                            or len(title) > 160 or not title.isprintable()
+                            or any(char in title for char in "[]<>")
+                            or type(page_id) is not int or page_id <= 0):
+                        continue
+                    found.setdefault(page_id, {"title": title,
+                        "url": f"https://{wiki_lang}.wikipedia.org/?curid={page_id}"})
+                return {"status": "envoy-candidates", "candidates": list(found.values())}
+            return ErrorHandler5.safe_execute(read_claim_candidates,
+                context={"action": "claim_candidate_search"}, fallback={"status": "envoy-error"})
 
         if targeted_aspect is not None:
             def read_targeted():

@@ -175,6 +175,8 @@ Richard Pizem · Lead architect and solo maintainer · Banská Bystrica, Slovaki
 
 “Je pravda, že nožnice používajú páku?” / “Is it true that scissors use a lever?” checks a stored directed relationship. Supported checks also include periodic-table symbols and proton counts, and the supported dry-air composition claims by volume. The result distinguishes local support, contradiction, conflicting evidence, and missing evidence. Approximate measurements do not certify an exact percentage. This path does not learn facts or call Envoy. “Show source” identifies the stored or reference evidence; support is not independent verification.
 
+After an unsupported claim, “Tak použi Envoy” / “Then use Envoy” refers to that claim in the same conversation and language. The panel shows the exact query and waits for YES/NO before sending it to Wikipedia. The results are candidate articles, not a fact-check verdict, and do not write to the graph. Without a current claim or a pending scoped Envoy offer, the panel asks for the full question.
+
 ### Learning from a statement (SK/EN)
 
 “Nožnice používajú páku.” / “Scissors use a lever.” can propose a directed relation when the target is unambiguously present in the selected graph. The named subject may already be present or be a new single-word name. The panel shows both names and the proposed relation before any write. After confirming, “Ktoré stroje používajú páku?” / “Which machines use a lever?” can retrieve the saved example offline. A missing or ambiguous target is not sent to Envoy by this learning flow.

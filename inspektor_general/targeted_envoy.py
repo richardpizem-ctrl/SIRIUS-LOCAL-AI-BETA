@@ -1,6 +1,7 @@
 """Session-scoped use of approved, typed Envoy evidence."""
 from dataclasses import dataclass
 import os
+import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import monotonic
@@ -16,6 +17,61 @@ class Offer:
     question: dict
     raw_text: str
     expires: float
+
+
+@dataclass(frozen=True)
+class ClaimSearch:
+    claim: str
+    expires: float
+
+
+def shareable_claim(claim):
+    # A single bounded plain-text query, not links, contact details, filenames,
+    # markup, or instructions to MediaWiki's advanced search operators.
+    return (isinstance(claim, str) and 4 <= len(claim) <= 240
+            and re.fullmatch(r"[\w .,()%’'−-]+", claim) is not None
+            and any(char.isalpha() for char in claim))
+
+
+def followup_command(text):
+    """Recognize common imperative forms, never a question about Envoy."""
+    from .controller import normalize
+
+    return re.fullmatch(
+        r"(?:(?:tak |teraz |prosim )?(?:pouzi|skus) envoy|"
+        r"(?:tak )?skus to cez envoy|"
+        r"(?:tak )?(?:over|hladaj|vyhladaj|dohladaj)(?: to)? cez envoy|"
+        r"(?:then |please |now )?(?:use|try) envoy|"
+        r"(?:then )?(?:check|verify|look up|search for)(?: that| it)? (?:with|using|via) envoy)",
+        normalize(text.strip().strip('"“”„«»'))) is not None
+
+
+def claim_offer_text(claim, language):
+    if language == "EN":
+        return f"Send this query to Wikipedia via Envoy to find possible sources?\n“{claim}”\n[YES/NO]"
+    return f"Poslať tento dopyt na Wikipédiu cez Envoy a hľadať možné zdroje?\n„{claim}“\n[ÁNO/NIE]"
+
+
+def lookup_claim_candidates(runtime, pending, language):
+    en = language == "EN"
+    if monotonic() > pending.expires:
+        return ("The offer expired. Ask the question again." if en else
+                "Platnosť ponuky vypršala. Zadaj otázku znova."), "EXPIRED"
+    layer = getattr(runtime, "envoy_execution_layer", None)
+    if layer is None:
+        return ("Envoy is unavailable." if en else "Envoy nie je dostupný."), "NOT_SUPPORTED"
+    result = layer.execute({"claim_search": pending.claim, "language": language, "user_approved": True})
+    if result.get("status") != "envoy-candidates":
+        return ("Envoy could not search for sources. Nothing was saved." if en else
+                "Envoy nemohol vyhľadať zdroje. Nič som neuložil."), "NOT_FOUND"
+    rows = result["candidates"]
+    if not rows:
+        return ("Envoy found no candidate articles. The claim is not verified. Nothing was saved." if en else
+                "Envoy nenašiel možné články. Tvrdenie nie je overené. Nič som neuložil."), "NOT_FOUND"
+    head = ("Possible articles from Wikipedia (not verification of the claim):" if en else
+            "Možné články z Wikipédie (nie overenie tvrdenia):")
+    lines = [f"• {row['title']} — {row['url']}" for row in rows]
+    return "\n".join([head, *lines, "Nothing was saved." if en else "Nič som neuložil."]), "OK"
 
 
 def missing_aspect(result):

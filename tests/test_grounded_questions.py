@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 # Included here so the existing Windows CI job runs the claim checks.
-from fact_check_cases import FactCheckTests
+from fact_check_cases import FactCheckTests, EnvoyClaimFollowupTests
 
 from inspektor_general import InspectorGeneral
 from inspektor_general.question_answering import parse_question, answer_question
