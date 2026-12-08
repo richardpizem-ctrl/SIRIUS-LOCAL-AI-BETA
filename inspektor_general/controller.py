@@ -21,6 +21,8 @@ class ConversationSession:
     pending_directory: str | None = None
     pending_self: bool = False
     pending_envoy_aspect: object = None
+    unverified_claim: object = None
+    pending_claim_sources: object = None
     pending_topic_clarification: dict | None = None
 
 
@@ -167,6 +169,7 @@ class InspectorGeneral:
             try:
                 if norm in self.SOURCE_QUESTIONS[language]:
                     session.pending_envoy_aspect = None
+                    session.pending_claim_sources = None
                     message = session.last_source_details or (
                         "No previous answer in this session." if en else
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
@@ -204,8 +207,43 @@ class InspectorGeneral:
                 question = {**clarification, "topic": topic}
                 return self._grounded(question, topic, language, session, clarifying=True)
 
+        from . import targeted_envoy
+        from time import monotonic
+
+        last_claim, claim_search = session.unverified_claim, session.pending_claim_sources
+        session.unverified_claim = session.pending_claim_sources = None
         pending = session.pending_envoy_aspect
         session.pending_envoy_aspect = None
+        if targeted_envoy.followup_command(text):
+            self._clear_pending()
+            session.pending_tool = session.pending_directory = None
+            session.pending_self = False
+            last_claim = claim_search or last_claim
+            if last_claim and last_claim.expires >= monotonic():
+                session.pending_claim_sources = last_claim
+                return self.reply(targeted_envoy.claim_offer_text(last_claim.claim, language),
+                                  language, "ENVOY_CLAIM_PROPOSAL", status="ENVOY_PROPOSAL")
+            if pending and pending.expires >= monotonic():
+                session.pending_envoy_aspect = pending
+                _, sk_label, en_label = targeted_envoy.ASPECTS[
+                    (pending.question["kind"], pending.question["aspect"])]
+                prompt = (f"Search Wikipedia via Envoy for {en_label} for ‘{pending.entity}’? [YES/NO]" if en else
+                          f"Dohľadať cez Envoy na Wikipédii {sk_label} pre „{pending.entity}“? [ÁNO/NIE]")
+                return self.reply(prompt, language, "TARGETED_ENVOY_PROPOSAL", status="ENVOY_PROPOSAL")
+            return self.reply(
+                "Which claim should Envoy look up? Ask the full question first." if en else
+                "Ktoré tvrdenie má Envoy dohľadať? Najprv zadaj celú otázku.",
+                language, "ENVOY_CONTEXT_REQUIRED", status="NEEDS_CLARIFICATION")
+        if claim_search is not None:
+            exact_reply = text.casefold()
+            if exact_reply == ("no" if en else "nie"):
+                self._clear_pending()
+                return self.reply("Cancelled." if en else "Zrušené.", language, "ENVOY_CANCELLED")
+            if exact_reply in ({"yes"} if en else {"áno", "ano"}):
+                self._clear_pending()
+                message, status = targeted_envoy.lookup_claim_candidates(self.runtime, claim_search, language)
+                return self.reply(message, language, "ENVOY_CLAIM_CANDIDATES", status=status)
+
         if pending is not None:
             exact = text.casefold()
             if exact == ("no" if en else "nie"):
@@ -233,7 +271,12 @@ class InspectorGeneral:
             session.answer = {}
             graph = self.runtime.kg_en if en else self.runtime.kg_sk
             with graph.write_lock:
-                return fact_check.check(graph, language, claim)
+                result = fact_check.check(graph, language, claim)
+            if (result.get("claim_verdict") == "unknown"
+                    and result.get("audit_trace", {}).get("gaps") == ["missing_evidence"]
+                    and targeted_envoy.shareable_claim(claim)):
+                session.unverified_claim = targeted_envoy.ClaimSearch(claim, monotonic() + 120)
+            return result
         question, repaired_question, thematic = route_question(text, language)
         from .documented_names import lookup as documented_name
         from .topic_resolution import original_term

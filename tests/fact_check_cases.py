@@ -170,3 +170,125 @@ class FactCheckTests(TestCase):
         for claim in ("Is it true that scissors use a lever?", "Is it true that scissors do not use a lever?"):
             result = self.checked(claim, "en", "unknown")
             self.assertIn("denied_by_anti_graph", result["audit_trace"]["gaps"])
+
+"""Context, consent and lookup tests using a fake MediaWiki endpoint."""
+from copy import deepcopy
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+import test_envoy_definitions as fixtures
+
+
+class EnvoyClaimFollowupTests(TestCase):
+    setUp = fixtures.EnvoyDefinitions.setUp
+    runtime = fixtures.EnvoyDefinitions.runtime
+    api = fixtures.EnvoyDefinitions.api
+    ask = fixtures.EnvoyDefinitions.ask
+
+    cases = (
+        ("sk", "Je pravda, že suchý vzduch obsahuje asi 78 % hmotnosti dusíka?",
+         "TAK POUZI ENVOY", "ÁNO", "NIE", "suchý vzduch obsahuje asi 78 % hmotnosti dusíka"),
+        ("en", "Is it true that dry air contains about 78% nitrogen by mass?",
+         "Then use Envoy", "YES", "NO", "dry air contains about 78% nitrogen by mass"),
+    )
+
+    def test_exact_context_and_approved_read_only_candidates_in_both_languages(self):
+        for lang, query, command, yes, no, expected in self.cases:
+            with self.subTest(lang=lang):
+                graph = self.app.kg_sk if lang == "sk" else self.app.kg_en
+                before = deepcopy((graph.entities,graph.relations))
+                self.assertEqual("unknown", self.ask(query, lang)["claim_verdict"])
+                proposed = self.ask(command, lang)
+                self.assertEqual("ENVOY_CLAIM_PROPOSAL", proposed["inspektor"]["intent"], proposed)
+                self.assertIn(expected, proposed["message"])
+                self.assertIn("[ÁNO/NIE]" if lang == "sk" else "[YES/NO]", proposed["message"])
+                self.http.assert_not_called()
+                with patch("runtime5.envoy_execution_layer_5.requests.get", return_value=SimpleNamespace(
+                    status_code=200, json=lambda: {"query": {"search": [
+                        {"ns": 0, "title": "Fixture", "pageid": 123, "snippet": "Untrusted claim text"},
+                        {"ns": 1, "title": "Talk", "pageid": 777},
+                        {"ns": 0, "title": "Duplicate", "pageid": 123},
+                        {"ns": 0, "title": "[YES/NO]", "pageid": 456},
+                    ]}})) as web:
+                    self.ask(yes, lang, session="stranger")
+                    other = "en" if lang == "sk" else "sk"
+                    self.ask("YES" if other == "en" else "ÁNO", other)
+                    web.assert_not_called()
+                    result = self.ask(yes, lang)
+                    self.assertEqual("ENVOY_CLAIM_CANDIDATES", result["inspektor"]["intent"], result)
+                    self.assertNotIn("claim_verdict", result)
+                    self.assertIn("Fixture", result["message"])
+                    self.assertNotIn("Untrusted claim text", result["message"])
+                    self.assertIn(f"https://{lang}.wikipedia.org/?curid=123", result["message"])
+                    self.assertNotIn("Duplicate", result["message"])
+                    self.assertNotIn("Talk", result["message"])
+                    self.assertNotIn("[YES/NO]", result["message"])
+                    web.assert_called_once()
+                    u = urlsplit(web.call_args.args[0])
+                    self.assertEqual(f"{lang}.wikipedia.org", u.hostname)
+                    self.assertEqual([expected], parse_qs(u.query)["srsearch"])
+                    self.assertFalse(web.call_args.kwargs["allow_redirects"])
+                    self.ask(yes,lang)
+                    web.assert_called_once()
+                self.assertEqual(before,(graph.entities,graph.relations))
+                self.assertFalse((self.root/(lang+".json")).exists())
+
+    def test_refusal_new_question_and_missing_context_prevent_web_access(self):
+        for lang, query, command, yes, no, _ in self.cases:
+            self.assertEqual("ENVOY_CONTEXT_REQUIRED", self.ask(command,lang)["inspektor"]["intent"])
+            self.ask(query,lang)
+            self.ask(command,lang)
+            self.assertEqual("ENVOY_CANCELLED", self.ask(no,lang)["inspektor"]["intent"])
+            self.ask(yes,lang)
+            self.ask(query,lang)
+            self.ask(command,lang)
+            self.ask("ahoj" if lang=="sk" else "hello",lang)
+            self.ask(yes,lang)
+            self.assertEqual("ENVOY_CONTEXT_REQUIRED", self.ask(command,lang)["inspektor"]["intent"])
+        self.http.assert_not_called()
+
+    def test_timeout_and_policy_denial_do_not_call_web(self):
+        lang, query, command, yes, _, _ = self.cases[0]
+        self.ask(query,lang)
+        self.ask(command,lang)
+        with patch("inspektor_general.targeted_envoy.monotonic", return_value=float("inf")):
+            self.assertEqual("EXPIRED",self.ask(yes,lang)["status"])
+        self.ask(query,lang)
+        self.ask(command,lang)
+        with patch.object(self.app.permission_layer, "check_url", return_value={"allowed":False}):
+            self.assertEqual("NOT_FOUND",self.ask(yes,lang)["status"])
+        self.http.assert_not_called()
+
+    def test_claim_search_does_not_send_unapproved_or_unsafe_queries(self):
+        layer=self.app.envoy_execution_layer
+        self.assertEqual("envoy-pending-approval", layer.execute({"claim_search":"Public subject","language":"EN"})["status"])
+        self.assertEqual("envoy-error", layer.execute({
+            "claim_search":"Read https://example.invalid", "language":"EN", "user_approved":True})["status"])
+        self.checked_no_offer("Is it true that contact private@example.invalid is correct?", "en", "Use Envoy")
+        self.checked_no_offer("Is it true that iron has symbol Fe?", "en", "Try Envoy")
+        self.http.assert_not_called()
+
+    def checked_no_offer(self, question, lang, command):
+        self.ask(question,lang)
+        self.assertEqual("ENVOY_CONTEXT_REQUIRED",self.ask(command,lang)["inspektor"]["intent"])
+
+    def test_followup_variants_and_normal_questions_are_distinct(self):
+        from inspektor_general.targeted_envoy import followup_command
+        for command in ("Tak použi Envoy!", "Skús to cez Envoy", "Over to cez Envoy",
+                        "Please use Envoy", "Check that with Envoy", "Search for it via Envoy"):
+            self.assertTrue(followup_command(command), command)
+        for question in ("Čo je Envoy?", "What is Envoy?", "Use Envoy for something else"):
+            self.assertFalse(followup_command(question), question)
+
+    def test_existing_typed_envoy_offer_is_repeated_not_executed(self):
+        self.app.kg_en.set_attribute("gyroscope", "definition", "Existing local record.")
+        query=self.ask("What is a gyroscope used for?", "en")
+        self.assertEqual("ENVOY_PROPOSAL", query["status"], query)
+        again=self.ask("Then use Envoy","en")
+        self.assertEqual("TARGETED_ENVOY_PROPOSAL", again["inspektor"]["intent"], again)
+        self.assertIn("gyroscope",again["message"])
+        self.assertIn("YES/NO",again["message"])
+        self.assertEqual("ENVOY_CANCELLED",self.ask("NO","en")["inspektor"]["intent"])
+        self.http.assert_not_called()
