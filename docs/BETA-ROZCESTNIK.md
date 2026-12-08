@@ -31,6 +31,7 @@
 - **Behaviorálna ochrana v3.0.0** ([issue #33](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/issues/33)): mimo aktuálneho míľnika BETY, bez pevného termínu. Prototyp bol skúšaný iba v izolovanej kópii; do BETY sa nenasadil. Keď sa k téme vrátime, najprv v kópii overíme ochranu konkrétnych akcií a to, že bežné otázky v SK aj EN zostanú nedotknuté.
 
 - **Skúška viackrokového odvodzovania (TECHNIC + Audítor):** naplánované na neskôr, bez pevného termínu. V izolovanej kópii v SK aj EN overiť, či z dvoch samostatne doložených premís „kyslík je súčasťou vzduchu“ a „zemská atmosféra obsahuje vzduch“ TECHNIC odvodí „kyslík sa nachádza v zemskej atmosfére“. Použiť len vhodné vzťahy a zachovať ich smer. Odvodený záver v paneli jasne označiť a dohľadať obe premisy s ich zdrojmi. Negatívne skúšky: chýbajúca premisa, rozpor a obrátený vzťah nesmú viesť k nepodloženému záveru. Overiť aj inú tému, aby skúška nepotvrdzovala len konkrétny príklad. Zatiaľ neotestované; bez zmeny kódu či nasadenia.
+   - **Kontrolná skúška s pavúkom (živý SK panel, 8. decembra):** „Koľko nôh má živočích, ktorý si tká pavučinu?“ aj priame „Koľko nôh má pavúk?“ skončili ponukou Envoya pre nesprávne vybraný pojem. Najprv v kópii overiť rozlíšenie entity a požadovaného počtu pri priamej otázke v SK a EN; samostatne preveriť dostupnosť podkladu v grafe. Až potom skúšať odvodenie entity z opisu. Pridať ďalšie prípady mimo pavúka.
 
 ### Podmienky dokončenia
 
