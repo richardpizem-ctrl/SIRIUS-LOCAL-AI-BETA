@@ -45,6 +45,27 @@ def count_patterns(language):
         yield from ((("what", aspect), pattern) for pattern in patterns)
 
 
+def count_followup_topic(text, language):
+    """Extract the replacement name from an explicit elliptical question."""
+    prefix = r"(?:and what about|what about|and) " if language == "EN" else r"(?:a co|a čo|a) "
+    match = re.fullmatch(prefix + r"([^?!.;,]{1,80})\?", " ".join(text.split()), re.I)
+    if not match:
+        return None
+    term = match[1].strip(' "„“”')
+    if language == "EN":
+        term = re.sub(r"^(?:an?|the) ", "", term, flags=re.I)
+    # A name, not a clause, explicit procedure, generic pronoun or question.
+    stops = ({"is", "are", "does", "do", "has", "have", "and", "or", "it", "they", "how", "why", "what"}
+             if language == "EN" else
+             {"je", "su", "sú", "ma", "má", "maju", "majú", "a", "alebo", "to", "on", "ona",
+              "ono", "ako", "preco", "prečo", "co", "čo", "kolko", "koľko"})
+    words = term.split()
+    if (1 <= len(words) <= 4 and all(word.replace("-", "").isalpha() for word in words)
+            and not any(word.casefold() in stops for word in words)):
+        return term
+    return None
+
+
 NEW_ASPECTS = {INGREDIENTS, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF,
                *REFERENCE_PROPERTIES, *COUNT_LABELS}
 
