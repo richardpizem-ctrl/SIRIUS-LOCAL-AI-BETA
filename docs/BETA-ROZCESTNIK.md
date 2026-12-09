@@ -90,6 +90,12 @@ Professor navrhuje vzťahy, TECHNIC odvodzuje, Audítor kontroluje oporu tvrdeni
 
 V oddelenej testovacej kópii v SK aj EN overiť, že potvrdený nový poznatok po reštarte zobrazí ten istý názov a odkaz aj offline, vrátane prípadu presmerovania na skutočne použitý článok. Overiť tiež pôvodnú hlášku pri starých záznamoch a že bez potvrdenia sa nič nevyhľadá ani nezapíše. Kód a nasadenie na plochu nie sú súčasťou tohto zápisu.
 
+#### Ďalší bod po pauze: porovnanie snehu a ľadu (SK/EN)
+
+- Živý SK panel našiel oba pojmy, ale vypísal dve definície vedľa seba vrátane odbočky o lavíne. Používateľ nedostal priamo vysvetlený rozdiel.
+- Cieľ: pri porovnaní najprv pomenovať spoločný znak a podstatný rozdiel, potom zobraziť podklady pre oba pojmy. Sneh tvoria ľadové kryštáliky; ľad označuje vodu v tuhom skupenstve. Starému záznamu Envoy bez zaznamenanej URL nevymýšľať odkaz.
+- Skúška v izolovanej kópii: „Aký je rozdiel medzi snehom a ľadom?“ / „What’s the difference between snow and ice?“. Pridať aj iné dvojice, aby sa neopravila len táto jedna otázka. Bez zmeny kódu či nasadenia v tomto kroku.
+
 #### Regresná skúška: „Čo je sneh?“ (SK)
 
 Pozorované 5. decembra 2026: SIRIUS nemal lokálnu odpoveď. Po potvrdení „ÁNO“ Envoy načítal článok „Sneh“ zo slovenskej Wikipédie a uložil zhrnutie. Pri ďalšej otázke už odpovedal z grafu, ale detail uviedol „článok nezaznamenaný“.
