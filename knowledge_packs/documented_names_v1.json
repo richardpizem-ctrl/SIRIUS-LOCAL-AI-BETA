@@ -16,6 +16,38 @@
       "aspects": [["what", "definition"], ["what", "use"]],
       "source_title": "PubChem CID 176 – Acetic Acid",
       "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/176"
+    },
+    {
+      "language": "SK",
+      "alias": "pavúk",
+      "canonical": "pavúky (rad)",
+      "aspects": [["what", "leg_count"]],
+      "source_title": "Wikipédia: Pavúk, biologický význam",
+      "source_url": "https://sk.wikipedia.org/wiki/Pav%C3%BAk"
+    },
+    {
+      "language": "SK",
+      "alias": "mravec",
+      "canonical": "mravce",
+      "aspects": [["what", "leg_count"]],
+      "source_title": "Wikipédia: Mravce",
+      "source_url": "https://sk.wikipedia.org/wiki/Mravce"
+    },
+    {
+      "language": "EN",
+      "alias": "spider",
+      "canonical": "spider (animal)",
+      "aspects": [["what", "leg_count"]],
+      "source_title": "Australian Museum: The features of spiders",
+      "source_url": "https://australian.museum/learn/teachers/learning/spider-anatomy/"
+    },
+    {
+      "language": "EN",
+      "alias": "ant",
+      "canonical": "ants",
+      "aspects": [["what", "leg_count"]],
+      "source_title": "Texas Parks and Wildlife Department: Awesome Ants",
+      "source_url": "https://tpwd.texas.gov/education/resources/keep-texas-wild/awesome-ants/background-for-teachers"
     }
   ]
 }

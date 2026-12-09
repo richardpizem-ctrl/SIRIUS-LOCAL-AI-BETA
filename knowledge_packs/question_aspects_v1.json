@@ -2,6 +2,26 @@
   "schema": "sirius.question-aspects.v1",
   "languages": {
     "SK": {
+      "pavúky (rad)": {
+        "count_only": true,
+        "attributes": {
+          "leg_count": {
+            "value": 8,
+            "origin": "Australian Museum",
+            "source_url": "https://australian.museum/learn/teachers/learning/spider-anatomy/"
+          }
+        }
+      },
+      "mravce": {
+        "count_only": true,
+        "attributes": {
+          "leg_count": {
+            "value": 6,
+            "origin": "Texas Parks and Wildlife Department",
+            "source_url": "https://tpwd.texas.gov/education/resources/keep-texas-wild/awesome-ants/background-for-teachers"
+          }
+        }
+      },
       "vzduch": {
         "attributes": {
           "aliases": [
@@ -287,6 +307,26 @@
       }
     },
     "EN": {
+      "spider (animal)": {
+        "count_only": true,
+        "attributes": {
+          "leg_count": {
+            "value": 8,
+            "origin": "Australian Museum",
+            "source_url": "https://australian.museum/learn/teachers/learning/spider-anatomy/"
+          }
+        }
+      },
+      "ants": {
+        "count_only": true,
+        "attributes": {
+          "leg_count": {
+            "value": 6,
+            "origin": "Texas Parks and Wildlife Department",
+            "source_url": "https://tpwd.texas.gov/education/resources/keep-texas-wild/awesome-ants/background-for-teachers"
+          }
+        }
+      },
       "air": {
         "attributes": {
           "aliases": [

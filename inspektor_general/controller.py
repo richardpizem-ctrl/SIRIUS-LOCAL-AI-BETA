@@ -26,6 +26,8 @@ class ConversationSession:
     pending_topic_clarification: dict | None = None
     pending_envoy_meanings: tuple | None = None
     pending_envoy_meaning_lookup: tuple | None = None
+    selected_envoy_meaning: tuple | None = None
+    pending_envoy_meaning_count: tuple | None = None
 
 
 class InspectorGeneral:
@@ -174,6 +176,7 @@ class InspectorGeneral:
                     session.pending_claim_sources = None
                     session.pending_envoy_meanings = None
                     session.pending_envoy_meaning_lookup = None
+                    session.pending_envoy_meaning_count = None
                     message = session.last_source_details or (
                         "No previous answer in this session." if en else
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
@@ -199,6 +202,9 @@ class InspectorGeneral:
         meaning_result = self._envoy_meaning_turn(text, language, session)
         if meaning_result is not None:
             return meaning_result
+        count_result = self._selected_meaning_count(text, language, session)
+        if count_result is not None:
+            return count_result
 
         clarification = session.pending_topic_clarification
         session.pending_topic_clarification = None
@@ -497,6 +503,7 @@ class InspectorGeneral:
                 source, excerpt = payload.get("provenance"), payload.get("excerpt")
                 if (result.get("status") == "envoy-success" and isinstance(excerpt, str)
                         and excerpt.strip() and exact_source(source, row["title"], language)):
+                    session.selected_envoy_meaning = (topic, row["title"], now + 300)
                     return self.reply(excerpt, language, "ENVOY_MEANING_ANSWER",
                                       entity=row["title"].casefold(), response_source="wikipedia_envoy",
                                       article_provenance=source)
@@ -520,6 +527,80 @@ class InspectorGeneral:
                 return self.reply(prompt_options(topic, options, language), language,
                                   "ENVOY_MEANING_CHOICE", status="NEEDS_CLARIFICATION")
         return None
+
+    def _selected_meaning_count(self, text, language, session):
+        """Use a chosen subject only for matching counts within this conversation."""
+        from time import monotonic
+        from runtime5.envoy_aspects import count_evidence, exact_source
+        from .question_answering import answer_question, parse_input_question
+        from .question_types import COUNT_LABELS
+        from .topic_resolution import exact, spelling_equivalent, surface
+
+        now = monotonic()
+        en = language == "EN"
+        chosen, pending = session.selected_envoy_meaning, session.pending_envoy_meaning_count
+        session.pending_envoy_meaning_count = None
+        if not chosen or chosen[2] < now:
+            session.selected_envoy_meaning = None
+            return None
+        original, title, _ = chosen
+        if pending and pending[1] >= now:
+            aspect, _ = pending
+            if text.casefold() == ("no" if en else "nie"):
+                return self.reply("Canceled." if en else "Zrušené.", language, "ENVOY_MEANING_COUNT_CANCELLED")
+            if text.casefold() in ({"yes"} if en else {"ano", "áno"}):
+                result = self.runtime.envoy_execution_layer.execute({
+                    "entity": "envoy://local/" + title, "language": language,
+                    "user_approved": True, "targeted_aspect": aspect,
+                })
+                payload = result.get("normalized") or {}
+                source, evidence = payload.get("provenance"), payload.get("count")
+                if (result.get("status") == "envoy-success" and payload.get("aspect") == aspect
+                        and isinstance(evidence, dict) and exact_source(source, title, language)
+                        and count_evidence(title, evidence.get("sentence"), aspect, language) == evidence):
+                    label = COUNT_LABELS[("what", aspect)][int(en)].capitalize()
+                    message = f"{label} ({title}): {evidence['value']}."
+                    if evidence["pairs"] is not None:
+                        message += f" ({evidence['pairs']} × 2)"
+                    return self.reply(message, language, "ENVOY_MEANING_COUNT_ANSWER",
+                                      entity=title.casefold(), response_source="wikipedia_envoy_count",
+                                      article_provenance=source, count_evidence=evidence["sentence"])
+                return self.reply(
+                    "The selected article did not establish the requested count." if en else
+                    "Vybraný článok nedokladá požadovaný počet. Číslo nebudem hádať.",
+                    language, "ENVOY_MEANING_COUNT_NO_EVIDENCE", status="NOT_FOUND")
+        question, _ = parse_input_question(text, language)
+        if not en and (short := re.fullmatch(r"(?:a )?kolko ma (noh|kolies|sedadiel)", normalize(text))):
+            question = {"kind": "what", "topic": None,
+                        "aspect": {"noh": "leg_count", "kolies": "wheel_count", "sedadiel": "seat_count"}[short[1]]}
+        if not question or (aspect := (question["kind"], question["aspect"])) not in COUNT_LABELS:
+            session.selected_envoy_meaning = None
+            return None
+        requested = question["topic"]
+        if requested and not any(spelling_equivalent(surface(requested, language), surface(item, language))
+                                 for item in (original, title)):
+            session.selected_envoy_meaning = None
+            return None
+        self._clear_pending()
+        session.pending_envoy_aspect = session.pending_claim_sources = None
+        session.pending_tool = session.pending_directory = None
+        graph = self.runtime.kg_en if en else self.runtime.kg_sk
+        local = answer_question(graph, {**question, "topic": title}, language,
+                                raw_text=title, strict_topic=True)
+        trace = local.get("audit_trace") or {}
+        if trace.get("verdict") == "rejected" or local.get("status") == "AMBIGUOUS":
+            local["inspektor"] = {"intent": "SELECTED_MEANING_COUNT", "language": language}
+            return local
+        if trace.get("verdict") == "audited" and exact(local.get("entity", "")) == exact(title):
+            local["inspektor"] = {"intent": "SELECTED_MEANING_COUNT", "language": language}
+            return local
+        label = COUNT_LABELS[aspect][int(en)]
+        session.pending_envoy_meaning_count = (aspect[1], now + 120)
+        message = (f"I have no local evidence for the {label} of ‘{original}’. "
+                   f"Look for it in ‘{title}’ via Envoy? [YES/NO]" if en else
+                   f"Pre „{original}“ nemám doložený {label}. "
+                   f"Dohľadať ho cez Envoy v článku „{title}“? [ÁNO/NIE]")
+        return self.reply(message, language, "ENVOY_MEANING_COUNT_APPROVAL", status="ENVOY_PROPOSAL")
 
     def _grounded(self, question, text, language, session, *, contextual=False, clarifying=False):
         from .question_answering import answer_question

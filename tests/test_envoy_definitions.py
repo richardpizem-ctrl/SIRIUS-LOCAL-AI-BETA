@@ -172,6 +172,102 @@ class EnvoyDefinitions(unittest.TestCase):
             self.assertEqual("NO_PENDING_REQUEST", self.ask("YES", "en")["inspektor"]["intent"])
         self.assertEqual(before, len(self.calls))
 
+
+    def test_spider_followup_keeps_the_selected_sense_and_answers_from_local_count(self):
+        title = "Pavúky (rad)"
+        self._meaning_fixture("sk", "Pavúk", title, "Pavúk (pieseň)", "príslušník radu",
+                              "Pavúky patria medzi pavúkovce. Tento úvod neuvádza počet nôh.")
+        self.ask("Čo je pavúk?")
+        self.ask("ÁNO")
+        self.ask("1")
+        self.assertEqual("ENVOY_MEANING_ANSWER", self.ask("ÁNO")["inspektor"]["intent"])
+        before = len(self.calls)
+        for q in ("Koľko nôh má pavúk?", "A koľko má nôh?"):
+            got = self.ask(q)
+            self.assertEqual("SELECTED_MEANING_COUNT", got["inspektor"]["intent"], got)
+            self.assertEqual(["8"], [c["value"] for c in got["audit_trace"]["claims"]])
+            self.assertIn("Australian Museum", got["source_details"])
+        different = self.ask("Koľko nôh má mravec?")
+        self.assertEqual("GROUNDED_QUESTION", different["inspektor"]["intent"])
+        self.assertEqual(["6"], [c["value"] for c in different["audit_trace"]["claims"]])
+        self.assertEqual(before, len(self.calls))
+        self.assertFalse((self.root / "sk.json").exists())
+
+    def test_documented_counts_do_not_change_bare_spider_definition(self):
+        for lang, q, definition, count, source in (
+            ("sk", "Koľko nôh má pavúk?", "Čo je pavúk?", "8", "Australian Museum"),
+            ("sk", "Koľko nôh má mravec?", "Čo je mravec?", "6", "Texas Parks"),
+            ("en", "How many legs does a spider have?", "What is a spider?", "8", "Australian Museum"),
+            ("en", "How many legs does an ant have?", "What is an ant?", "6", "Texas Parks"),
+        ):
+            with self.subTest(q=q):
+                r = self.ask(q, lang)
+                self.assertEqual([count], [item["value"] for item in r["audit_trace"]["claims"]], r)
+                self.assertIn(source, r["source_details"])
+                self.assertIn("Doložený alternatívny názov" if lang == "sk" else "Documented alternate name",
+                              r["source_details"])
+                r = self.ask(definition, lang)
+                self.assertIn("[ÁNO/NIE]" if lang == "sk" else "[YES/NO]", r["message"])
+        self.assertFalse(self.calls)
+
+    def test_selected_count_online_uses_only_exact_article_after_new_consent(self):
+        self._meaning_fixture("en", "Crane", "Crane (vehicle)", "Crane (bird)", "equipment",
+                              "A crane is a lifting vehicle. The crane has four wheels.")
+        def select():
+            self.ask("What is a crane?", "en")
+            menu = self.ask("YES", "en")
+            self.assertIn("Crane (vehicle)", menu["message"], menu)
+            sel = self.ask("Crane (vehicle)", "en")
+            self.assertEqual("ENVOY_MEANING_APPROVAL", sel["inspektor"]["intent"], sel)
+            self.assertEqual("ENVOY_MEANING_ANSWER", self.ask("YES", "en")["inspektor"]["intent"])
+        select()
+        before = len(self.calls)
+        q = "How many wheels does it have?"
+        offer = self.ask(q, "en")
+        self.assertEqual("ENVOY_MEANING_COUNT_APPROVAL", offer["inspektor"]["intent"], offer)
+        self.assertIn("Crane (vehicle)", offer["message"])
+        self.assertEqual(before, len(self.calls))
+        self.assertEqual("NO_PENDING_REQUEST", self.ask("YES", "en", session="other")["inspektor"]["intent"])
+        cancel = self.ask("NO", "en")
+        self.assertEqual("ENVOY_MEANING_COUNT_CANCELLED", cancel["inspektor"]["intent"])
+        self.assertEqual(before, len(self.calls))
+        self.ask("How many wheels does a crane have?", "en")
+        result = self.ask("YES", "en")
+        self.assertEqual("ENVOY_MEANING_COUNT_ANSWER", result["inspektor"]["intent"], result)
+        self.assertIn(": 4.", result["message"])
+        self.assertIn("The crane has four wheels.", result["source_details"])
+        self.assertIn("en.wikipedia.org/wiki/Crane", result["source_details"])
+        self.assertEqual([["Crane (vehicle)"]], [p.get("titles") for _, p in self.calls[before:]])
+        self.assertFalse((self.root / "en.json").exists())
+        self.ask(q, "en")
+        before = len(self.calls)
+        self.ask("What is water?", "en")
+        self.assertEqual("NO_PENDING_REQUEST", self.ask("YES", "en")["inspektor"]["intent"])
+        self.assertEqual(before, len(self.calls))
+
+    def test_online_count_requires_exact_subject_and_no_conflicting_numbers(self):
+        from runtime5.envoy_aspects import count_evidence
+        for excerpt in ("A crane has twenty seats.", "A truck has four wheels.",
+                        "A crane has four wheels in some configurations.",
+                        "A crane has four wheels. A crane has six wheels."):
+            self.assertIsNone(count_evidence("Crane (vehicle)", excerpt, "wheel_count", "EN"), excerpt)
+        evidence = count_evidence("Pavúky (rad)", "Pavúky majú štyri páry kráčavých nôh.", "leg_count", "SK")
+        self.assertEqual(8, evidence["value"])
+        self.assertEqual(4, evidence["pairs"])
+
+    def test_other_selected_sense_does_not_get_animal_count(self):
+        self._meaning_fixture("sk", "Pavúk", "Pavúky (rad)", "Pavúk (pieseň)", "príslušník radu",
+                              "Pavúky sú skupina živočíchov.")
+        self.records["sk", "pavúk (pieseň)"] = page("Pavúk (pieseň)", "Pavúk je názov hudobnej skladby.", "sk")
+        self.ask("Čo je pavúk?")
+        self.ask("ÁNO")
+        self.ask("Pieseň")
+        self.assertEqual("ENVOY_MEANING_ANSWER", self.ask("ÁNO")["inspektor"]["intent"])
+        answer = self.ask("Koľko nôh má pavúk?")
+        self.assertEqual("ENVOY_MEANING_COUNT_APPROVAL", answer["inspektor"]["intent"], answer)
+        self.assertIn("Pavúk (pieseň)", answer["message"])
+        self.assertEqual("ENVOY_MEANING_COUNT_NO_EVIDENCE", self.ask("ÁNO")["inspektor"]["intent"])
+
     def test_source_persists_through_restart_and_source_view_is_offline(self):
         sources = (
             ("sk", "Čo je sneh?", "Sneh", page("Sneh", "Sneh tvoria ľadové kryštály.")),

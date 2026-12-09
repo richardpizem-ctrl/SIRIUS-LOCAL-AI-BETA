@@ -11,7 +11,7 @@ from . import question_types as types
 from runtime5.envoy_aspects import ASPECTS as ENVOY_ASPECTS, exact_source
 
 
-def knowledge_view(graph, language, *, include_causes=False):
+def knowledge_view(graph, language, *, include_causes=False, include_counts=False):
     """Read an explicit local supplement without modifying either saved graph."""
     entities = dict(graph.entities)
     path = Path(__file__).resolve().parents[1] / 'knowledge_packs' / 'question_aspects_v1.json'
@@ -22,6 +22,8 @@ def knowledge_view(graph, language, *, include_causes=False):
         for key, record in pack.get('languages', {}).get(language, {}).items():
             if not isinstance(record, dict) or not isinstance(record.get('attributes'), dict):
                 raise ValueError('Invalid question-aspects entity')
+            if record.get("count_only") and not include_counts:
+                continue
             # Keep current graph attributes authoritative. Only fill absent aspects.
             current = entities.get(key, {})
             attrs = dict(record['attributes'])
@@ -410,6 +412,8 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     try:
         if topic and question["kind"] == "why" and question["aspect"] == "general":
             entities = knowledge_view(graph, language, include_causes=True)
+        elif (question["kind"], question["aspect"]) in types.COUNT_LABELS:
+            entities = knowledge_view(graph, language, include_counts=True)
         else:
             entities = knowledge_view(graph, language)
         edges = _edges(graph)
@@ -485,6 +489,15 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         aspect = (question["kind"], question["aspect"])
         requested_name = original_term(raw_text, topic).strip(_QUOTES).strip()
         documented = lookup(requested_name, language, aspect)
+        if documented is not None and aspect in types.COUNT_LABELS:
+            from runtime5.TECHNIC import _attributes
+            from .topic_resolution import exact, spelling_equivalent, surface
+            spelling = surface(requested_name, language)
+            direct_counts = [name for name, row in graph.entities.items()
+                             if spelling_equivalent(spelling, name)
+                             and any(normalize(f) in types.ATTRIBUTE_KEYS[aspect] for f in _attributes(row))]
+            if len(direct_counts) == 1 and exact(direct_counts[0]) != exact(documented.canonical):
+                documented = None
         if question.get("joined_prefix"):
             # A recovered boundary may only look up a uniquely matching local
             # name. Do not recover a second typo or follow an alias from it.

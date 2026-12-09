@@ -130,12 +130,15 @@ def describe_response(result, language):
     if result.get("response_source") == "sirius_local_profile":
         return ("Source: built-in SIRIUS capability description; no web lookup." if en else
                 "Zdroj: zabudovaný opis SIRIUS-u; bez webového vyhľadávania.")
-    if result.get("response_source") == "wikipedia_envoy":
+    if result.get("response_source") in {"wikipedia_envoy", "wikipedia_envoy_count"}:
         article = result.get("article_provenance") or {}
         if article.get("article_title") and article.get("source_url"):
-            return ("Source: " if en else "Zdroj: ") + ", ".join(
+            source = ("Source: " if en else "Zdroj: ") + ", ".join(
                 article[key] for key in ("origin", "article_title", "source_url") if article.get(key)
             )
+            if result.get("response_source") == "wikipedia_envoy_count" and result.get("count_evidence"):
+                source += ("\nEvidence: " if en else "\nPodklad: ") + result["count_evidence"]
+            return source
         return ("Source: Wikipedia, retrieved by Envoy." if en else
                 "Zdroj: Wikipédia, načítaná cez Envoy.")
     return ("Source details are not available for this response." if en else
