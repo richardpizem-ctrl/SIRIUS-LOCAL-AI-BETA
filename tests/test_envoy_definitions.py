@@ -210,6 +210,44 @@ class EnvoyDefinitions(unittest.TestCase):
                 self.assertIn("[ÁNO/NIE]" if lang == "sk" else "[YES/NO]", r["message"])
         self.assertFalse(self.calls)
 
+    def test_passenger_car_typical_road_wheels_offline_with_scope_and_source(self):
+        for lang, query, entity, word in (
+            ("sk", "Koľko kolies má osobné auto?", "osobné auto", "bez rezervy a prívesu"),
+            ("sk", "Kolko kolies ma osobne auto?", "osobné auto", "bez rezervy a prívesu"),
+            ("sk", "Koľko kolies osobné auto má?", "osobné auto", "bez rezervy a prívesu"),
+            ("en", "How many wheels does a passenger car have?", "passenger car", "excluding the spare and any trailer"),
+            ("en", "What is the number of wheels on the passenger car?", "passenger car", "excluding the spare and any trailer"),
+        ):
+            with self.subTest(query=query):
+                answer = self.ask(query, lang)
+                trace = answer["audit_trace"]
+                self.assertEqual("audited", trace["verdict"], answer)
+                self.assertEqual(entity, trace["resolved_entity"], answer)
+                self.assertEqual(["4"], [claim["value"] for claim in trace["claims"]], answer)
+                self.assertIn(word, answer["message"])
+                self.assertIn("iowadot.gov/travel-tools/maps/map-data/traffic-counting", answer["source_details"])
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_passenger_car_count_is_not_inherited_by_other_vehicles_or_combinations(self):
+        for lang, query in (
+            ("sk", "Koľko kolies má auto?"),
+            ("sk", "Koľko kolies má vozidlo?"),
+            ("sk", "Koľko kolies má osobné auto s prívesom?"),
+            ("sk", "Koľko sedadiel má osobné auto?"),
+            ("sk", "Koľko kolies má kamion?"),
+            ("en", "How many wheels does a car have?"),
+            ("en", "How many wheels does a vehicle have?"),
+            ("en", "How many wheels does a passenger car with a trailer have?"),
+            ("en", "How many seats does a passenger car have?"),
+            ("en", "How many wheels does a truck have?"),
+        ):
+            with self.subTest(query=query):
+                answer = self.ask(query, lang)
+                self.assertFalse(answer.get("audit_trace", {}).get("claims"), answer)
+        self.assertFalse(self.calls)
+
     def test_selected_count_online_uses_only_exact_article_after_new_consent(self):
         self._meaning_fixture("en", "Crane", "Crane (vehicle)", "Crane (bird)", "equipment",
                               "A crane is a lifting vehicle. The crane has four wheels.")

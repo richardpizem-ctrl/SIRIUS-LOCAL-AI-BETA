@@ -13,6 +13,7 @@ SYMBOL = ("what", "symbol")
 LATIN_NAME = ("what", "latin_name")
 REFERENCE_PROPERTIES = {ATOMIC_NUMBER, SYMBOL, LATIN_NAME}
 # A count belongs to a named property of one topic, not to a keyword in prose.
+TYPICAL_ROAD_WHEEL_COUNT = "typical_road_wheel_count"
 COUNT_LABELS = {
     ("what", "leg_count"): ("počet nôh", "number of legs"),
     ("what", "wheel_count"): ("počet kolies", "number of wheels"),
@@ -59,6 +60,7 @@ ATTRIBUTE_KEYS = {
         (("what", "seat_count"), "pocet_sedadiel"),
     )},
 }
+ATTRIBUTE_KEYS[("what", "wheel_count")].add(TYPICAL_ROAD_WHEEL_COUNT)
 RELATION_KEYS = {
     INGREDIENTS: {"pozostava", "pozostavaju", "sklada sa z", "consists of", "contains", "obsahuje"},
     MATERIAL: MATERIAL_REL,
