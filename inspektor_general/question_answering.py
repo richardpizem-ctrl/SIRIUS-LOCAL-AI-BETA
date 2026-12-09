@@ -215,6 +215,32 @@ def route_question(text, language):
     return question, repaired, explicit
 
 
+# Only question prefixes and one missing boundary; never rewrite commands,
+# quoted filenames, approvals, or arbitrary words throughout a sentence.
+_JOINED_DEFINITION = {
+    "SK": (r"(čo|co|kto)(je|sú|su)\s+(.+)", r"(čo|co|kto)\s+(je|sú|su)([^\s]+(?:\s+.+)?)"),
+    # "What island?" must not be reinterpreted as "What is land?".
+    "EN": (r"(what|who)(is|are)\s+(.+)", r"(what|who)\s+(is|are)((?:the|an?)\s+.+)"),
+}
+
+
+def _joined_definition(text, language):
+    if not text.endswith("?") or len(text) > 160:
+        return None
+    for pattern in _JOINED_DEFINITION[language]:
+        match = re.fullmatch(pattern, text[:-1].rstrip(), flags=re.IGNORECASE)
+        if not match:
+            continue
+        head, verb, topic = match.groups()
+        words = topic.split()
+        if not 1 <= len(words) <= 6 or not all(word.isalpha() for word in words):
+            continue
+        parsed = parse_question(f"{head} {verb} {topic}?", language)
+        if parsed and parsed["aspect"] == "definition" and parsed["topic"]:
+            return {**parsed, "topic": topic, "joined_prefix": True}
+    return None
+
+
 def parse_input_question(text, language):
     """Read-only interpretation. Raw text remains available to other routes."""
     cleaned = _unwrap_question(text)
@@ -224,6 +250,8 @@ def parse_input_question(text, language):
         topic = question["topic"]
         quoted_topic = bool(topic and len(topic) >= 2 and topic[0] in _QUOTES and topic[-1] in _QUOTES)
         return question, repaired or quoted_topic
+    if question is None and (joined := _joined_definition(cleaned, language)):
+        return joined, True
     if len(cleaned) > 160 or not cleaned.rstrip().endswith("?"):
         return question, repaired
     words = normalize(cleaned).split()
@@ -457,7 +485,16 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         aspect = (question["kind"], question["aspect"])
         requested_name = original_term(raw_text, topic).strip(_QUOTES).strip()
         documented = lookup(requested_name, language, aspect)
-        if documented is not None:
+        if question.get("joined_prefix"):
+            # A recovered boundary may only look up a uniquely matching local
+            # name. Do not recover a second typo or follow an alias from it.
+            from runtime5.TECHNIC import _attributes
+            from .topic_resolution import exact, spelling_equivalent, surface
+            spelling = surface(topic, language)
+            eligible = [name for name, info in entities.items()
+                        if spelling_equivalent(spelling, name) and _attributes(info).get("type") != "alias"]
+            matches = sorted(name for name in eligible if exact(name) == spelling) or sorted(eligible)
+        elif documented is not None:
             entity, problem = resolve_documented(documented, requested_name, entities, edges)
             if problem == "conflict":
                 message = ("Several topics conflict with this name. Please specify the term." if en else
@@ -511,6 +548,10 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     if len(matches) != 1:
         if matches:
             message = ("Ambiguous name. Please specify: " if en else "Nejednoznačný názov. Spresni: ") + ", ".join(matches) + "."
+        elif question.get("joined_prefix"):
+            message = ("I could not match the topic locally after separating the words. "
+                       "Please repeat the question with spaces."
+                       if en else "Po oddelení slov som pojem nenašiel. Zopakuj otázku s medzerou.")
         else:
             message = ("I cannot identify the topic. Please specify the topic and what you want explained."
                        if en else "Neviem spoľahlivo určiť pojem. Spresni pojem a čo chceš vysvetliť.")
@@ -545,7 +586,8 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                 "knowledge_gap": True, "message": message, "response": message,
                 "audit_trace": trace}
     if not lines:
-        if aspect not in types.COUNT_LABELS and trace["verdict"] == "gap" and not any(item.negative for item in snapshot):
+        if (not question.get("joined_prefix") and aspect not in types.COUNT_LABELS
+                and trace["verdict"] == "gap" and not any(item.negative for item in snapshot)):
             base["targeted_envoy_eligible"] = True
         names = {
             ('what', 'classification'): ('kategóriu', 'a category'),

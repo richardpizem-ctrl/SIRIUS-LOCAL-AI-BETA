@@ -25,6 +25,60 @@ class QuestionInputTests(unittest.TestCase):
     def ask(self, query, lang='SK', session='test'):
         return self.inspector.process({'input': query, 'language': lang, 'session_id': session})
 
+    def test_joined_slovak_prefix_preserves_distinct_concepts(self):
+        for topic, meaning in (("zmrzlina", "Fixture frozen dessert."), ("omrzlina", "Fixture cold injury."),
+                               ("kométa", "Fixture astronomy definition.")):
+            self.runtime.kg_sk.entities[topic] = {"definition_brief": {"text": meaning, "origin": "Fixture"}}
+        for q, expected in (("Čo je zmrzlina?", "zmrzlina"), ("CO JEZMRZLINA?", "zmrzlina"),
+                            ("Čoje zmrzlina?", "zmrzlina"), ("Čo je omrzlina?", "omrzlina"),
+                            ("Čo jeomrzlina?", "omrzlina"), ("Čo jekométa?", "kométa")):
+            with self.subTest(q=q):
+                r = self.ask(q)
+                self.assertEqual(expected, r.get("entity"), r)
+                self.assertEqual("audited", r["audit_trace"]["verdict"])
+                self.assertIn("Fixture", r["source_details"])
+        self.assertEqual([], self.legacy)
+
+    def test_joined_prefix_preserves_spelling_when_names_normalize_to_same_key(self):
+        for topic, meaning in (("meranie", "Exact."), ("meránie", "Different."),
+                               ("automatizácia", "Exact subject."), ("automatizacia", "Alias data.")):
+            attrs = {"definition_brief": meaning}
+            if topic == "automatizacia":
+                attrs["type"] = "alias"
+            self.runtime.kg_sk.entities[topic] = attrs
+        for q, expected in (("Čo jemeránie?", "meránie"), ("Čo jemeranie?", "meranie"),
+                            ("Čo jeautomatizácia?", "automatizácia"),
+                            ("CO JEAUTOMATIZACIA?", "automatizácia")):
+            self.assertEqual(expected, self.ask(q).get("entity"), q)
+        self.assertEqual([], self.legacy)
+
+    def test_joined_english_prefix_does_not_split_nouns(self):
+        self.runtime.kg_en.entities["gyroscope"] = {"definition_brief": "Fixture device."}
+        self.runtime.kg_en.entities["land"] = {"definition_brief": "Fixture land."}
+        for q in ("What is a gyroscope?", "Whatis a gyroscope?", "What isa gyroscope?",
+                  "What isthe gyroscope?"):
+            self.assertEqual("gyroscope", self.ask(q, "EN").get("entity"), q)
+        self.assertEqual([], self.legacy)
+        self.assertIsNone(parse_input_question("What island?", "EN")[0])
+
+    def test_joined_prefix_requires_exact_local_match_and_no_envoy(self):
+        self.runtime.kg_sk.entities["omrzlina"] = {"definition_brief": "Fixture for a different topic."}
+        self.runtime.kg_en.entities["paint"] = {"definition_brief": "Fixture for paint."}
+        for lang, q, reply in (("SK", "Čo jezmrzlina?", "ÁNO"), ("EN", "Whatis a point?", "YES")):
+            answer = self.ask(q, lang)
+            self.assertEqual("NEEDS_CLARIFICATION", answer["status"], answer)
+            self.assertFalse(answer.get("entity"))
+            self.assertFalse(answer.get("evidence"))
+            self.assertEqual("NO_PENDING_REQUEST", self.ask(reply, lang)["inspektor"]["intent"])
+        self.assertEqual([], self.legacy)
+
+    def test_joined_prefix_does_not_touch_commands_approvals_or_paths(self):
+        for lang, q in (("SK", "terminal: CO JEZMRZLINA"), ("SK", "ÁNO"), ("EN", "YES"),
+                        ("EN", "What isthe C:/test?"), ("SK", "Čo jeC:\\Users?")):
+            parsed, repaired = parse_input_question(q, lang)
+            self.assertFalse(repaired)
+            self.assertFalse(parsed and parsed.get("joined_prefix"))
+
     def test_exact_recorded_leading_quote_preserves_context(self):
         self.ask('Ako funguje fotosyntéza?')
         r = self.ask('„A prečo?')
