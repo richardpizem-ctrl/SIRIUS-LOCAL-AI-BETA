@@ -33,6 +33,12 @@ The mapping is language- and question-specific. It does not create graph nodes, 
 
 SIRIUS answers supported questions about its identity, languages, abilities, rules and memory from a built-in description, in Slovak or English. Try “Aké sú tvoje lingvistické schopnosti?” or “What languages do you support?”. When SIRIUS asks you to clarify, “Áno, tvoje schopnosti” or “Yes, your abilities” selects the local explanation. It is not approval for Envoy or a terminal action.
 
+## Direct questions about counts (source tree)
+
+Supported Slovak and English questions can ask for the number of legs, wheels or seats of a named topic. The Inspector keeps the topic and property separate. The Auditor uses only a matching, explicitly stored integer count. If the count is missing or stored values conflict, no number is asserted and no malformed topic is forwarded to Envoy. The local periodic-table path for proton counts is unchanged.
+
+This changes question handling, not the contents of either knowledge graph. It does not import animal facts or identify an animal from a description. Tests use disposable values to check attribution, missing data and contradictions without writing to a live graph.
+
 ## Audited offline explanations (source tree)
 
 For supported Slovak and English questions, SIRIUS separates the definition, the mechanism, and the reason. The **Inspector General** keeps the topic across follow-ups. The **Analyst** proposes individual claims linked to local graph evidence; the **Auditor** checks the claims before the Inspector General returns the answer. If a claim cannot be supported, the system can try once more using only eligible direct facts. Otherwise it reports the gap or conflict.

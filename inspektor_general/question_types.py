@@ -12,7 +12,40 @@ ATOMIC_NUMBER = ("what", "atomic_number")
 SYMBOL = ("what", "symbol")
 LATIN_NAME = ("what", "latin_name")
 REFERENCE_PROPERTIES = {ATOMIC_NUMBER, SYMBOL, LATIN_NAME}
-NEW_ASPECTS = {INGREDIENTS, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF, *REFERENCE_PROPERTIES}
+# A count belongs to a named property of one topic, not to a keyword in prose.
+COUNT_LABELS = {
+    ("what", "leg_count"): ("počet nôh", "number of legs"),
+    ("what", "wheel_count"): ("počet kolies", "number of wheels"),
+    ("what", "seat_count"): ("počet sedadiel", "number of seats"),
+}
+_COUNT_SURFACES = {
+    "SK": {"noh": "leg_count", "kolies": "wheel_count", "sedadiel": "seat_count"},
+    "EN": {"legs": "leg_count", "wheels": "wheel_count", "seats": "seat_count"},
+}
+
+
+def count_value(value):
+    """Only unqualified, nonnegative integer counts; never parse a summary."""
+    if type(value) is int and 0 <= value < 10**9:
+        return str(value)
+    if isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]{0,8}", value):
+        return value
+    return None
+
+
+def count_patterns(language):
+    en = language == "EN"
+    for surface, aspect in _COUNT_SURFACES[language].items():
+        patterns = ((rf"how many {surface} (?:does|do) (.+?) have",
+                     rf"(?:what is (?:the )?)?number of {surface} (?:of|on|for) (.+)")
+                    if en else (rf"kolko {surface} (?:ma|maju) (.+)",
+                                rf"kolko {surface} (.+?) (?:ma|maju)",
+                                rf"(?:aky je )?pocet {surface} (.+)"))
+        yield from ((("what", aspect), pattern) for pattern in patterns)
+
+
+NEW_ASPECTS = {INGREDIENTS, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF,
+               *REFERENCE_PROPERTIES, *COUNT_LABELS}
 
 MATERIAL_REL = {"vyraba sa z", "vyrobene z", "stavia sa z", "material", "made from", "made of", "material of"}
 MILK_REL = {"druh mlieka", "milk type", *MATERIAL_REL}
@@ -21,6 +54,10 @@ ATTRIBUTE_KEYS = {
     MATERIAL: {"materials", "material", "made_from", "vyrobene_z"},
     MILK_TYPE: {"milk_type", "druh_mlieka"},
     USE: {"uses", "use", "purpose", "application", "applications", "usage", "aplikacia", "aplikacie", "ucel", "pouzitie", "vyuzitie", "stored_use_excerpt"},
+    **{aspect: {aspect[1], field} for aspect, field in (
+        (("what", "leg_count"), "pocet_noh"), (("what", "wheel_count"), "pocet_kolies"),
+        (("what", "seat_count"), "pocet_sedadiel"),
+    )},
 }
 RELATION_KEYS = {
     INGREDIENTS: {"pozostava", "pozostavaju", "sklada sa z", "consists of", "contains", "obsahuje"},
@@ -76,7 +113,7 @@ EN = (
 
 def parse(norm, language):
     en = language == "EN"
-    for (kind, aspect), regex in EN if en else SK:
+    for (kind, aspect), regex in (*(EN if en else SK), *count_patterns(language)):
         match = re.fullmatch(regex, norm)
         if match:
             name = next(part for part in match.groups() if part is not None)

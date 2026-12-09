@@ -126,3 +126,98 @@ class NaturalIntentTests(unittest.TestCase):
         result = self.fx.ask("Aký je rozdiel medzi kvetináčom a vodou?", "sk")
         self.assertNotIn("wrong municipality", result["message"])
         self.assertFalse(self.fx.calls)
+
+    def test_direct_counts_use_exact_entity_property_and_sources(self):
+        for lang, rows in (
+            ("sk", (("pavúk", "pocet_noh", 8, "Koľko nôh má pavúk?", "leg_count"),
+                    ("mravec", "leg_count", 6, "KOĽKO NÔH MRAVEC MÁ?", "leg_count"),
+                    ("bicykel", "pocet_kolies", 2, "Koľko kolies má bicykel?", "wheel_count"),
+                    ("školský autobus", "pocet_sedadiel", 30, "Koľko sedadiel má školský autobus?", "seat_count"))),
+            ("en", (("spider", "leg_count", 8, "How many legs does a spider have?", "leg_count"),
+                    ("ant", "leg_count", 6, "What is the number of legs of the ant?", "leg_count"),
+                    ("bicycle", "wheel_count", 2, "How many wheels does a bicycle have?", "wheel_count"),
+                    ("school bus", "seat_count", 30, "How many seats does a school bus have?", "seat_count"))),
+        ):
+            graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
+            for index, (entity, field, value, _, _) in enumerate(rows):
+                graph.add_entity(entity, {field: {"value": value, "origin": "Test fixture",
+                                                  "source_url": f"https://example.org/{lang}/{index}"}})
+            for index in (0, 1, 0, 2, 3):
+                entity, field, value, query, aspect = rows[index]
+                with self.subTest(query=query):
+                    answer = self.fx.ask(query, lang)
+                    trace = answer["audit_trace"]
+                    self.assertEqual(entity, answer["entity"])
+                    self.assertEqual(["what", aspect], trace["aspect"])
+                    self.assertEqual("audited", trace["verdict"])
+                    self.assertEqual([str(value)], [c["value"] for c in trace["claims"]])
+                    self.assertIn(f"https://example.org/{lang}/{index}", answer["source_details"])
+                    self.assertIn(f": {value}.", answer["message"])
+                    self.assertNotIn("[YES/NO]" if lang == "en" else "[ÁNO/NIE]", answer["message"])
+        self.assertFalse(self.fx.calls)
+
+    def test_count_gap_keeps_entity_without_borrowing_or_legacy_envoy(self):
+        for lang, entity, other, query, confirm in (
+            ("sk", "pavúk", "mravec", "Koľko nôh má pavúk?", "ÁNO"),
+            ("en", "spider", "ant", "How many legs does a spider have?", "YES"),
+        ):
+            graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
+            graph.add_entity(entity, {"leg_count": {"value": 8, "status": "proposed"},
+                                      "definition_brief": "Some prose with a number 7."})
+            graph.add_entity(other, {"leg_count": {"value": 6}})
+            # The recognized entity remains even if there is no eligible value.
+            gap = self.fx.ask(query, lang)
+            self.assertEqual("GROUNDED_QUESTION", gap["inspektor"]["intent"], gap)
+            self.assertEqual(entity, gap["entity"])
+            self.assertEqual(["what", "leg_count"], gap["audit_trace"]["aspect"])
+            self.assertEqual("gap", gap["audit_trace"]["verdict"])
+            self.assertEqual([], gap["audit_trace"]["claims"])
+            self.assertIn("number of legs" if lang == "en" else "počet nôh", gap["message"])
+            self.assertNotIn("[YES/NO]" if lang == "en" else "[ÁNO/NIE]", gap["message"])
+            self.fx.ask(confirm, lang)
+        self.assertFalse(self.fx.calls)
+
+    def test_count_conflict_refuses_to_pick_a_number(self):
+        for lang, entity, query in (
+            ("sk", "pavúk", "Koľko nôh má pavúk?"),
+            ("en", "spider", "How many legs does a spider have?"),
+        ):
+            graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
+            graph.add_entity(entity, {"leg_count": [{"value": "8", "origin": "fixture a"},
+                                                    {"value": 6, "origin": "fixture b"}]})
+            answer = self.fx.ask(query, lang)
+            self.assertEqual("rejected", answer["audit_trace"]["verdict"], answer)
+            self.assertIn("contradictory_evidence", answer["audit_trace"]["gaps"])
+            self.assertFalse(answer["audit_trace"]["claims"])
+        self.assertFalse(self.fx.calls)
+
+    def test_count_does_not_read_other_properties_and_keeps_proton_route(self):
+        for lang, entity, question, oxygen in (
+            ("sk", "testovacie vozidlo", "Koľko sedadiel má testovacie vozidlo?", "Koľko protónov má kyslík?"),
+            ("en", "test vehicle", "How many seats does the test vehicle have?", "How many protons does oxygen have?"),
+        ):
+            graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
+            graph.add_entity(entity, {"wheel_count": 4,
+                                      "seat_count": [True, -3, "about 20", "17 seats",
+                                                     {"value": 20, "scope": "optional configuration"}]})
+            answer = self.fx.ask(question, lang)
+            self.assertEqual("gap", answer["audit_trace"]["verdict"], answer)
+            self.assertEqual(["what", "seat_count"], answer["audit_trace"]["aspect"])
+            ref = self.fx.ask(oxygen, lang)
+            self.assertIn("IUPAC", ref["source_details"])
+            self.assertIn("8", ref["audit_trace"]["claims"][0]["value"])
+        self.assertFalse(self.fx.calls)
+
+    def test_description_is_not_a_name_and_cannot_start_envoy(self):
+        for lang, entity, query, confirm in (
+            ("sk", "pavúk", "Koľko nôh má živočích, ktorý si tká pavučinu?", "ÁNO"),
+            ("en", "spider", "How many legs does the animal that spins a web have?", "YES"),
+        ):
+            graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
+            graph.add_entity(entity, {"leg_count": 8})
+            answer = self.fx.ask(query, lang)
+            self.assertEqual("GROUNDED_QUESTION", answer["inspektor"]["intent"], answer)
+            self.assertEqual("NEEDS_CLARIFICATION", answer["status"])
+            self.assertFalse(answer.get("entity"))
+            self.fx.ask(confirm, lang)
+        self.assertFalse(self.fx.calls)
