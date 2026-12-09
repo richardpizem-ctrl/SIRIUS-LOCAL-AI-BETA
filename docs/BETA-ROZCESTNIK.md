@@ -34,7 +34,7 @@
 ### Na 9. decembra — skúška rozpoznania zlepenej otázky
 
 - V testovacej kópii porovnať „Čo je zmrzlina?“, „Čo jezmrzlina?“ a „Čo je omrzlina?“. Prvé dve majú smerovať na ten istý pojem, tretia na iný. Pridať ďalšie prípady chýbajúcej medzery v SK a EN bez pravidiel špecifických pre zmrzlinu. Pri neistej oprave si vypýtať spresnenie; neposielať skomoleninu do Envoya a nemeniť súhlas na vyhľadávanie.
-- V živom SK logu sa po potvrdení hľadalo `jezmrzliny`; nič sa nepridalo do grafu. Neskorší dopyt na `omrzlina` preveriť oddelene: z výpisu nie je zrejmé, aký vstup alebo potvrdenie mu predchádzali. Stav: naplánované, bez zmeny kódu či nasadenia.
+- V živom SK logu sa po potvrdení hľadalo `jezmrzliny`; nič sa nepridalo do grafu. Neskorší dopyt na `omrzlina` preveriť oddelene: z výpisu nie je zrejmé, aký vstup alebo potvrdenie mu predchádzali. Stav: [PR #70](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/70) otvorený, bez nasadenia. V Windows kópii na zlúčenom #69 prešlo 268 testov a 11 samostatných skúšok; 106 párov bežných a zlepených otázok (82 SK, 24 EN) zachovalo odpoveď aj zdroj. Bez jednoznačného miestneho pojmu si vypýta spresnenie bez Envoya. GitHub kontroly ešte čakajú.
 
 ### Na 9. decembra — vzorce ako vstup do znalostného grafu
 
