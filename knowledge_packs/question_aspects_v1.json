@@ -2,6 +2,16 @@
   "schema": "sirius.question-aspects.v1",
   "languages": {
     "SK": {
+      "osobné auto": {
+        "count_only": true,
+        "attributes": {
+          "typical_road_wheel_count": {
+            "value": 4,
+            "origin": "Iowa Department of Transportation",
+            "source_url": "https://iowadot.gov/travel-tools/maps/map-data/traffic-counting"
+          }
+        }
+      },
       "pavúky (rad)": {
         "count_only": true,
         "attributes": {
@@ -307,6 +317,16 @@
       }
     },
     "EN": {
+      "passenger car": {
+        "count_only": true,
+        "attributes": {
+          "typical_road_wheel_count": {
+            "value": 4,
+            "origin": "Iowa Department of Transportation",
+            "source_url": "https://iowadot.gov/travel-tools/maps/map-data/traffic-counting"
+          }
+        }
+      },
       "spider (animal)": {
         "count_only": true,
         "attributes": {
