@@ -44,6 +44,7 @@
 ### Samostatný krok — spresnenie významu v Envoyi
 
 - Pri nejednoznačnom výsledku má SIRIUS najprv využiť výslovný kontext otázky (napr. nohy či pavučina pri pavúkovi). Ak správny význam nevie jednoznačne doložiť, má ponúknuť používateľovi konkrétne názvy alebo krátke opisy možností, nie od neho žiadať presný názov neznámeho článku. Nespájať odlišné pojmy a nič nezapisovať bez potvrdenej zhody. Zachovať súhlas pred webovým vyhľadávaním; overiť v SK aj EN. Tento krok nie je súčasťou PR #69.
+- Reprodukcia 9. decembra v izolovanej kópii s mockom Wikipédie: SK `Pavúk` a EN kontrolný `Bass` po schválení načítali len rozlišovaciu stránku a neponúkli nájdené možnosti. Nadviazanie „Živočích“ / „The fish“ sa spracovalo ako nový pojem. Nevykonal sa sieťový dopyt bez ďalšieho súhlasu ani zápis do grafu. Overiť, že kandidáti ostanú v kontexte pôvodnej otázky; výber prenesie zvolený význam, nie doslovný text odpovede.
 
 ### Odložené na neskôr
 
