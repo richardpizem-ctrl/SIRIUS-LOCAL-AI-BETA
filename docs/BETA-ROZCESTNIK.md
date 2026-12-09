@@ -100,3 +100,7 @@ Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.
 - Zachovanie názvu a URL overovať samostatne podľa skúšky „Sneh“. Existujúci záznam o komunite pri skúške neprepisovať.
 
 [Predchádzajúce kroky a testy BETY a GAMY](WORK-CHECKPOINT-20261201.md)
+
+## Údržba testov
+
+- **Údržba GitHub Actions (otvorené):** Pri najbližšej úprave testov overiť prechod `actions/checkout@v4` a `actions/setup-python@v5` na podporované vydania pre Node.js 24. Nemeniť maticu Python 3.10/3.12 ani lokálnu inštaláciu. Overiť všetky štyri kontroly a potvrdiť, že varovanie o Node.js 20 zmizlo. Zatiaľ bez zmeny pracovných postupov.
