@@ -1,7 +1,7 @@
 """Orchestrate one independent audit and at most one bounded direct-only repair."""
 from pathlib import Path
 from . import analyst, auditor
-from .explanation_contract import RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, Claim, definition_relation, taxonomy_relation
+from .explanation_contract import RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, PRESENCE_CHAIN, Claim, definition_relation, taxonomy_relation
 from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS_OF, MILK_TYPE, USE, INGREDIENTS, COUNT_LABELS, TYPICAL_ROAD_WHEEL_COUNT
 
 MAX_RETRIES = 1
@@ -11,11 +11,15 @@ RULE_NAMES = {
     "stored_relation": ("uložený vzťah", "stored relation"),
     TAXONOMY: ("dva kroky typu „je druh“", "two explicit type-of links"),
     TAXONOMY_CHAIN: ("odvodené z doložených väzieb", "derived from sourced links"),
+    PRESENCE_CHAIN: ("odvodená prítomnosť látky", "derived material presence"),
     RELATED_DESCRIPTION: ("opis súvisiaceho pojmu", "related topic description"),
 }
 
 REASON_NAMES = {
     "alias_topic_mismatch": ("presmerovanie na iný pojem nie je podložené", "the redirection to a different topic is not supported"),
+    "missing_mixture_component": ("chýba väzba látka → zmes", "missing constituent → mixture evidence"),
+    "missing_mixture_location": ("chýba väzba zmes → miesto", "missing mixture → location evidence"),
+    "invalid_presence_chain": ("neplatná dôkazová cesta prítomnosti", "invalid presence evidence chain"),
     "missing_evidence": ("chýba podklad", "missing evidence"),
     "denied_by_anti_graph": ("zamietnuté v Anti-Grafe", "denied in Anti-Graph"),
     "contradictory_evidence": ("výslovný rozpor v podkladoch", "explicitly contradictory evidence"),
@@ -65,6 +69,8 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         items = [indexed[eid] for eid in c.evidence_ids]
         if c.rule in {TAXONOMY, TAXONOMY_CHAIN}:
             text = f"{c.subject} — {'is a type of' if en else 'je druh'} → {c.value}."
+        elif c.rule == PRESENCE_CHAIN:
+            text = f"{c.subject} — {'is present in' if en else 'nachádza sa v'} → {c.value}."
         elif c.rule == RELATED_DESCRIPTION:
             text = f"{c.subject}: {c.value}"
         elif (request.aspect == ("what", "definition") and c.rule == RELATION
@@ -184,7 +190,11 @@ def explain_trace(trace, language):
         if rule_id == TAXONOMY_CHAIN and len(claim["evidence_ids"]) == 1:
             rule_id = RELATION
         rule = RULE_NAMES[rule_id][int(en)]
-        lines.append(f"{claim['claim_id']}: {claim['value']} ({rule})")
+        value = claim["value"]
+        if rule_id == PRESENCE_CHAIN:
+            verb = "is present in" if en else "nachádza sa v"
+            value = f"{claim['subject']} — {verb} → {value}"
+        lines.append(f"{claim['claim_id']}: {value} ({rule})")
         for eid in claim["evidence_ids"]:
             evidence = items[eid]
             sources = ["unknown source" if en and s == "neznámy" else s

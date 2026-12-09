@@ -300,16 +300,19 @@ class InspectorGeneral:
         claim = fact_check.extract(text)
         from .classification_pack import reply as classification_reply
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
-        classification = classification_reply(graph, language, claim if claim is not None else text,
-                                              wrapped=claim is not None)
-        if classification is not None:
+        from .material_presence import reply as presence_reply
+        body = claim if claim is not None else text
+        local_check = presence_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None:
+            local_check = classification_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is not None:
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
             session.pending_topic_clarification = None
             session.pending_self = False
             session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             session.answer = {}
-            return classification
+            return local_check
         if claim is not None:
             self._clear_pending()
             session.pending_tool = session.pending_directory = None

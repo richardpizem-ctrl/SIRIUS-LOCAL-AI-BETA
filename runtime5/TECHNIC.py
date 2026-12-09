@@ -154,6 +154,22 @@ def membership_claim(fact):
     return (_node(fact["source"]), "membership", target)
 
 
+def material_presence_path(subject, target, evidence):
+    """Propose only constituent → mixture → location, not arbitrary composition."""
+    from inspektor_general.explanation_contract import MIXTURE_COMPONENT, MIXTURE_PRESENT
+
+    usable = [item for item in evidence if item.kind == "relation" and not item.negative]
+    for first in usable:
+        if first.predicate != MIXTURE_COMPONENT or first.subject != subject:
+            continue
+        for second in usable:
+            if (second.predicate == MIXTURE_PRESENT and second.subject == first.value
+                    and second.value == target and first.language == second.language
+                    and len({subject, first.value, target}) == 3):
+                return first.id, second.id
+    return ()
+
+
 def taxonomy_path(subject, target, evidence, limit=4):
     """Propose a short, directed type-of path; the auditor validates it independently."""
     from inspektor_general.explanation_contract import taxonomy_relation
