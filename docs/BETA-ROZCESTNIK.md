@@ -90,6 +90,12 @@ Professor navrhuje vzťahy, TECHNIC odvodzuje, Audítor kontroluje oporu tvrdeni
 
 V oddelenej testovacej kópii v SK aj EN overiť, že potvrdený nový poznatok po reštarte zobrazí ten istý názov a odkaz aj offline, vrátane prípadu presmerovania na skutočne použitý článok. Overiť tiež pôvodnú hlášku pri starých záznamoch a že bez potvrdenia sa nič nevyhľadá ani nezapíše. Kód a nasadenie na plochu nie sú súčasťou tohto zápisu.
 
+#### Zistenie z panela: Zem ako planéta (SK/EN)
+
+- Živý SK panel pri „Čo je Zem?“ rozpoznal `zem`, ale nenašiel samostatnú definíciu a ponúkol Envoy. `zem:7:0` nie je zoznam siedmich overených zdrojov. Otázku na poradie od Slnka panel spracoval ako názov pojmu („Od slnka je zem“).
+- Skontrolovať v izolovanej kópii, ktoré podklady sú k Zemi naozaj dostupné. Rozlíšiť planétu od zeme ako pôdy, preveriť možné rozporné záznamy o poradí, a zvlášť otestovať definíciu („Čo je planéta Zem?“ / „What is Earth?“) a poradie („Ktorá planéta od Slnka je Zem?“ / „What number planet from the Sun is Earth?“). Nezamieňať rozpoznanie otázky za chýbajúci fakt. Zatiaľ bez implementácie.
+- Ďalšie regresné prípady zo snímok: draslík a príslušnosť k chemickým prvkom; pri nepokrytých otázkach o železe či medi v atmosfére neponúkať hľadanie celej vety ako názvu článku. Kontrolný príklad „protónové číslo zlata“ už funguje.
+
 #### Ďalší bod po pauze: porovnanie snehu a ľadu (SK/EN)
 
 - Živý SK panel našiel oba pojmy, ale vypísal dve definície vedľa seba vrátane odbočky o lavíne. Používateľ nedostal priamo vysvetlený rozdiel.
