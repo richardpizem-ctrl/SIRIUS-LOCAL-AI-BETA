@@ -1,7 +1,7 @@
 """Orchestrate one independent audit and at most one bounded direct-only repair."""
 from pathlib import Path
 from . import analyst, auditor
-from .explanation_contract import RELATION, TAXONOMY, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, Claim, definition_relation, taxonomy_relation
+from .explanation_contract import RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, Claim, definition_relation, taxonomy_relation
 from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS_OF, MILK_TYPE, USE, INGREDIENTS, COUNT_LABELS, TYPICAL_ROAD_WHEEL_COUNT
 
 MAX_RETRIES = 1
@@ -10,6 +10,7 @@ RULE_NAMES = {
     "stored_attribute": ("uložený podklad", "stored attribute"),
     "stored_relation": ("uložený vzťah", "stored relation"),
     TAXONOMY: ("dva kroky typu „je druh“", "two explicit type-of links"),
+    TAXONOMY_CHAIN: ("odvodené z doložených väzieb", "derived from sourced links"),
     RELATED_DESCRIPTION: ("opis súvisiaceho pojmu", "related topic description"),
 }
 
@@ -62,7 +63,7 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
     lines = []
     for c in claims:
         items = [indexed[eid] for eid in c.evidence_ids]
-        if c.rule == TAXONOMY:
+        if c.rule in {TAXONOMY, TAXONOMY_CHAIN}:
             text = f"{c.subject} — {'is a type of' if en else 'je druh'} → {c.value}."
         elif c.rule == RELATED_DESCRIPTION:
             text = f"{c.subject}: {c.value}"
@@ -174,9 +175,15 @@ def explain_trace(trace, language):
         lines.append(f"{label}: {naming['alternate_name']} → {naming['canonical_name']}"
                      f" [{naming['source_title']}, {naming['source_url']}]")
     if trace.get("condition"):
-        lines.append(("Question condition: " if en else "Časť otázky na vysvetlenie: ") + trace["condition"])
+        if tuple(trace["aspect"]) == PACK_CLASSIFICATION:
+            lines.append(("Requested group: " if en else "Overovaná skupina: ") + trace["condition"])
+        else:
+            lines.append(("Question condition: " if en else "Časť otázky na vysvetlenie: ") + trace["condition"])
     for claim in trace["claims"]:
-        rule = RULE_NAMES[claim["rule_id"]][int(en)]
+        rule_id = claim["rule_id"]
+        if rule_id == TAXONOMY_CHAIN and len(claim["evidence_ids"]) == 1:
+            rule_id = RELATION
+        rule = RULE_NAMES[rule_id][int(en)]
         lines.append(f"{claim['claim_id']}: {claim['value']} ({rule})")
         for eid in claim["evidence_ids"]:
             evidence = items[eid]

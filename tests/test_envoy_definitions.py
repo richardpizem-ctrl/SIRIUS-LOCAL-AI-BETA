@@ -210,6 +210,113 @@ class EnvoyDefinitions(unittest.TestCase):
                 self.assertIn("[ÁNO/NIE]" if lang == "sk" else "[YES/NO]", r["message"])
         self.assertFalse(self.calls)
 
+    def test_invertebrate_pack_uses_sourced_chain_in_both_languages(self):
+        for lang, queries, labels in (
+            ("sk", ("Patria pavúky medzi bezstavovce?", "Je pravda, že pavúk je bezstavovec?",
+                    "Prečo je pavúk bezstavovec?", "Prečo patria pavúky medzi bezstavovce?"),
+             ("pavúky", "pavúkovce", "článkonožce", "bezstavovce")),
+            ("en", ("Are spiders invertebrates?", "Is it true that a spider is an invertebrate?",
+                    "Why is a spider an invertebrate?", "Do spiders belong to invertebrates?"),
+             ("spiders", "arachnids", "arthropods", "invertebrates")),
+        ):
+            for query in queries:
+                with self.subTest(query=query):
+                    answer = self.ask(query, lang)
+                    trace = answer["audit_trace"]
+                    self.assertEqual("audited", trace["verdict"], answer)
+                    self.assertEqual("sourced_taxonomy_chain", trace["claims"][0]["rule_id"])
+                    self.assertEqual(list(zip(labels, labels[1:])),
+                                     [(e["relation"]["source"], e["relation"]["target"]) for e in trace["evidence"]])
+                    self.assertIn("australian.museum/learn/animals/spiders/", answer["source_details"])
+                    self.assertIn("australian.museum/learn/animals/what-are-arthropods/", answer["source_details"])
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_invertebrate_pack_overview_and_other_examples(self):
+        for lang, overview, labels, examples in (
+            ("sk", "Ktoré živočíchy patria medzi bezstavovce?", ("Článkonožce", "Mäkkýše", "Obrúčkavce"),
+             ("pavúky", "mravce", "kraby", "slimáky", "chobotnice", "dážďovky", "pijavice")),
+            ("en", "Which animals are invertebrates?", ("Arthropods", "Molluscs", "Annelids"),
+             ("spiders", "ants", "crabs", "snails", "octopuses", "earthworms", "leeches")),
+        ):
+            answer = self.ask(overview, lang)
+            self.assertEqual("CLASSIFICATION_OVERVIEW", answer["inspektor"]["intent"], answer)
+            for label in labels + examples:
+                self.assertIn(label, answer["message"])
+            self.assertIn("australian.museum/learn/animals/molluscs/", answer["source_details"])
+            self.assertIn("nhm.uio.no/english/collections/zoological/helminth/", answer["source_details"])
+        for lang, q, length in (
+            ("sk", "Je pravda, že mravec je bezstavovec?", 3),
+            ("sk", "Je pravda, že slimák je bezstavovec?", 2),
+            ("en", "Is it true that earthworms are invertebrates?", 2),
+            ("en", "Is it true that crabs are invertebrates?", 3),
+        ):
+            answer = self.ask(q, lang)
+            self.assertEqual("supported", answer["claim_verdict"], answer)
+            self.assertEqual(length, len(answer["evidence"]))
+        self.assertFalse(self.calls)
+
+    def test_invertebrate_pack_missing_reversed_or_contradictory_evidence_fails_closed(self):
+        from inspektor_general import classification_pack as pack
+        nodes, sources, links, info, names = pack._load()
+        for lang, query in (
+            ("sk", "Je pravda, že pavúk je bezstavovec?"),
+            ("en", "Is it true that spiders are invertebrates?"),
+        ):
+            for j in range(3):
+                remaining = links[:j] + links[j+1:]
+                a, b, src = links[j]
+                for revised in (remaining, remaining + [[b, a, src]]):
+                    with self.subTest(lang=lang, removed=j, reverse=len(revised) == len(links)):
+                        with patch.object(pack, "_load", return_value=(nodes, sources, revised, info, names)):
+                            answer = self.ask(query, lang)
+                        self.assertEqual("unknown", answer["claim_verdict"], answer)
+                        self.assertFalse(answer["evidence"], answer)
+            with patch.object(pack, "_snapshot", wraps=pack._snapshot) as snapshot:
+                graph = self.app.kg_sk if lang == "sk" else self.app.kg_en
+                graph.relations.append({"source":nodes["arachnids"][lang.upper()][0], "relation":"is_a",
+                                        "target":nodes["arthropods"][lang.upper()][0], "negated":True})
+                response = self.ask(query, lang)
+                self.assertEqual("unknown", response["claim_verdict"])
+                self.assertIn("contradictory_evidence", response["audit_trace"]["gaps"])
+                snapshot.assert_called_once()
+        self.assertFalse(self.calls)
+
+    def test_invertebrate_auditor_rejects_bad_technic_proposals(self):
+        from dataclasses import replace
+        from inspektor_general import classification_pack as pack
+
+        question = "Je pravda, že pavúk je bezstavovec?"
+        for forged in (("E1", "E3"), ("E2", "E1", "E3"), ("E1", "E2", "E2", "E3"),
+                       ("E1", "E2", "E99"), ("E1", "E2", "E5")):
+            with self.subTest(path=forged), patch.object(pack, "taxonomy_path", return_value=forged):
+                answer = self.ask(question)
+                self.assertEqual("unknown", answer["claim_verdict"], answer)
+                self.assertEqual("rejected", answer["audit_trace"]["verdict"])
+                self.assertFalse(answer["evidence"])
+        labels, snapshot, disputed = pack._snapshot(pack._load(), self.app.kg_sk, "SK")
+        tampered = (replace(snapshot[0], sources=()), *snapshot[1:])
+        with patch.object(pack, "_snapshot", return_value=(labels, tampered, disputed)):
+            answer = self.ask(question)
+        self.assertIn("invalid_taxonomy", answer["audit_trace"]["gaps"])
+        self.assertFalse(self.calls)
+
+    def test_invertebrate_pack_honors_denials_and_preserves_other_question_types(self):
+        deny = {"schema": "sirius.answer-denials.v1",
+                "denied": [{"language":"SK", "subject":"pavúky (rad)", "predicate":"is_a", "value":"bezstavovec"}]}
+        (self.root / "anti_graph.json").write_text(json.dumps(deny), encoding="utf-8")
+        a = self.ask("Je pravda, že pavúk je bezstavovec?")
+        self.assertEqual("unknown", a["claim_verdict"], a)
+        self.assertIn("denied_by_anti_graph", a["audit_trace"]["gaps"])
+        a = self.ask("Is it true that spiders are not invertebrates?", "en")
+        self.assertEqual("contradicted", a["claim_verdict"], a)
+        a = self.ask("Is it true that spiders are insects?", "en")
+        self.assertEqual("unknown", a["claim_verdict"], a)
+        a = self.ask("Koľko nôh má pavúk?")
+        self.assertEqual(["8"], [c["value"] for c in a["audit_trace"]["claims"]])
+        self.assertFalse(self.calls)
+
     def test_short_count_followup_requeries_new_entity_and_source(self):
         for lang, first, spider, ant in (
             ("sk", "Koľko nôh má mravec?", "A pavúk?", "A čo mravec?"),

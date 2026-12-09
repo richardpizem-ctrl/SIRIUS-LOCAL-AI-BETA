@@ -154,6 +154,27 @@ def membership_claim(fact):
     return (_node(fact["source"]), "membership", target)
 
 
+def taxonomy_path(subject, target, evidence, limit=4):
+    """Propose a short, directed type-of path; the auditor validates it independently."""
+    from inspektor_general.explanation_contract import taxonomy_relation
+
+    outgoing = defaultdict(list)
+    for item in evidence:
+        if item.kind == "relation" and not item.negative and taxonomy_relation(item.predicate):
+            outgoing[item.subject].append(item)
+    queue = deque([(subject, (), frozenset({subject}))])
+    while queue:
+        node, path, seen = queue.popleft()
+        if node == target and path:
+            return path
+        if len(path) >= limit:
+            continue
+        for item in outgoing[node]:
+            if item.value not in seen:
+                queue.append((item.value, path + (item.id,), seen | {item.value}))
+    return ()
+
+
 def _domain(edge, entities):
     for data in (edge, _attributes(entities.get(edge["source"]))):
         for key in ("oblast", "domain", "oblasť"):
