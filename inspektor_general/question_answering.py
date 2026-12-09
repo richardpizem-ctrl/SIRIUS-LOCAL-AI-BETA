@@ -390,7 +390,16 @@ def find_question_topics(topic, entities, edges, language):
             spelling = normalize(name)
             if spelling == query:
                 return [], False  # A known but unresolved alias (e.g. cycle) is not a typo.
-            if _one_edit(query, spelling):
+            # Changing a word's initial letter can turn a valid, locally
+            # unknown term into a different known term (e.g. sleet/fleet).
+            # Keep the original request rather than silently assuming a typo.
+            initial_substitution = (
+                len(query) == len(spelling) and any(
+                    a != b and (i == 0 or query[i - 1] == " ")
+                    for i, (a, b) in enumerate(zip(query, spelling))
+                ) and sum(a != b for a, b in zip(query, spelling)) == 1
+            )
+            if not initial_substitution and _one_edit(query, spelling):
                 candidates.add(name)
     candidates = sorted(candidates)
     # On a crowded vocabulary ask for an exact name instead of choosing a subset.
