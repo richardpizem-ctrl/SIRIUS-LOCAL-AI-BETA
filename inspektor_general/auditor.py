@@ -1,7 +1,8 @@
 """Check claims against the original evidence snapshot, not an analyst's text."""
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from .explanation_contract import (
-    ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, CONDITIONAL_CAUSE, LIMIT, Claim, Draft, assertion,
+    ATTRIBUTE, RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CLASSIFICATION, CONDITIONAL_CAUSE, LIMIT, Claim, Draft, assertion,
     condition_matches, definition_relation, key, overview_relation, taxonomy_relation,
 )
 
@@ -80,7 +81,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         if (not isinstance(claim, Claim) or not isinstance(claim.evidence_ids, tuple)
                 or not all(isinstance(part, str) and part.strip()
                            for part in (claim.rule, claim.subject, claim.predicate, claim.value, *claim.evidence_ids))
-                or len(claim.evidence_ids) not in (1, 2)):
+                or len(claim.evidence_ids) not in (range(1, 5) if claim.rule == TAXONOMY_CHAIN else (1, 2))):
             return "invalid_claim"
         premises = tuple(indexed.get(eid) for eid in claim.evidence_ids)
         if any(item is None for item in premises):
@@ -149,6 +150,23 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 if label not in allowed:
                     return "wrong_question_aspect"
             return None
+        if claim.rule == TAXONOMY_CHAIN:
+            node = claim.subject
+            visited = {node}
+            if (request.aspect != PACK_CLASSIFICATION or claim.predicate != "taxonomy"
+                    or claim.value != request.condition):
+                return "wrong_question_aspect"
+            for item in premises:
+                source = dict(item.sources)
+                url = urlsplit(source.get("source_url", ""))
+                if (item.kind != "relation" or not taxonomy_relation(item.predicate)
+                        or item.subject != node or item.value in visited
+                        or not source.get("origin") or not source.get("title")
+                        or url.scheme != "https" or not url.hostname or url.username or url.password):
+                    return "invalid_taxonomy"
+                node = item.value
+                visited.add(node)
+            return None if node == claim.value else "invalid_taxonomy"
         if claim.rule == TAXONOMY and request.aspect == CLASSIFICATION:
             if len(premises) != 2 or claim.predicate != "taxonomy":
                 return "invalid_taxonomy"

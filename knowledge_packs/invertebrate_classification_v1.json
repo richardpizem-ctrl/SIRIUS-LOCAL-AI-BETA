@@ -1,0 +1,285 @@
+{
+  "schema": "sirius.classification.v1",
+  "nodes": {
+    "invertebrates": {
+      "SK": [
+        "bezstavovce",
+        "bezstavovec",
+        "bezstavovcov"
+      ],
+      "EN": [
+        "invertebrates",
+        "invertebrate"
+      ]
+    },
+    "arthropods": {
+      "SK": [
+        "článkonožce",
+        "článkonožec",
+        "článkonožcov"
+      ],
+      "EN": [
+        "arthropods",
+        "arthropod"
+      ]
+    },
+    "arachnids": {
+      "SK": [
+        "pavúkovce",
+        "pavúkovec",
+        "pavúkovcov"
+      ],
+      "EN": [
+        "arachnids",
+        "arachnid"
+      ]
+    },
+    "spiders": {
+      "SK": [
+        "pavúky",
+        "pavúk",
+        "pavúky (rad)",
+        "pavúkov"
+      ],
+      "EN": [
+        "spiders",
+        "spider",
+        "araneae"
+      ]
+    },
+    "insects": {
+      "SK": [
+        "hmyz"
+      ],
+      "EN": [
+        "insects",
+        "insect"
+      ]
+    },
+    "ants": {
+      "SK": [
+        "mravce",
+        "mravec",
+        "mravcov"
+      ],
+      "EN": [
+        "ants",
+        "ant"
+      ]
+    },
+    "crustaceans": {
+      "SK": [
+        "kôrovce",
+        "kôrovec",
+        "kôrovcov"
+      ],
+      "EN": [
+        "crustaceans",
+        "crustacean"
+      ]
+    },
+    "crabs": {
+      "SK": [
+        "kraby",
+        "krab"
+      ],
+      "EN": [
+        "crabs",
+        "crab"
+      ]
+    },
+    "molluscs": {
+      "SK": [
+        "mäkkýše",
+        "mäkkýš",
+        "mäkkýšov"
+      ],
+      "EN": [
+        "molluscs",
+        "mollusc",
+        "mollusks",
+        "mollusk"
+      ]
+    },
+    "snails": {
+      "SK": [
+        "slimáky",
+        "slimák"
+      ],
+      "EN": [
+        "snails",
+        "snail"
+      ]
+    },
+    "mussels": {
+      "SK": [
+        "slávky",
+        "slávka"
+      ],
+      "EN": [
+        "mussels",
+        "mussel"
+      ]
+    },
+    "octopuses": {
+      "SK": [
+        "chobotnice",
+        "chobotnica"
+      ],
+      "EN": [
+        "octopuses",
+        "octopus",
+        "octopods"
+      ]
+    },
+    "annelids": {
+      "SK": [
+        "obrúčkavce",
+        "obrúčkavec",
+        "obrúčkavcov"
+      ],
+      "EN": [
+        "annelids",
+        "annelid",
+        "segmented worms"
+      ]
+    },
+    "earthworms": {
+      "SK": [
+        "dážďovky",
+        "dážďovka"
+      ],
+      "EN": [
+        "earthworms",
+        "earthworm"
+      ]
+    },
+    "leeches": {
+      "SK": [
+        "pijavice",
+        "pijavica"
+      ],
+      "EN": [
+        "leeches",
+        "leech"
+      ]
+    }
+  },
+  "sources": {
+    "spiders": [
+      "Australian Museum",
+      "Spiders",
+      "https://australian.museum/learn/animals/spiders/"
+    ],
+    "arthropods": [
+      "Australian Museum",
+      "What are arthropods?",
+      "https://australian.museum/learn/animals/what-are-arthropods/"
+    ],
+    "insects": [
+      "Australian Museum",
+      "What are insects?",
+      "https://australian.museum/learn/animals/insects/what-are-insects/"
+    ],
+    "molluscs": [
+      "Australian Museum",
+      "Molluscs",
+      "https://australian.museum/learn/animals/molluscs/"
+    ],
+    "annelids": [
+      "Natural History Museum, University of Oslo",
+      "The helminth collection",
+      "https://www.nhm.uio.no/english/collections/zoological/helminth/"
+    ]
+  },
+  "links": [
+    [
+      "spiders",
+      "arachnids",
+      "spiders"
+    ],
+    [
+      "arachnids",
+      "arthropods",
+      "arthropods"
+    ],
+    [
+      "arthropods",
+      "invertebrates",
+      "arthropods"
+    ],
+    [
+      "ants",
+      "insects",
+      "insects"
+    ],
+    [
+      "insects",
+      "arthropods",
+      "arthropods"
+    ],
+    [
+      "crabs",
+      "crustaceans",
+      "arthropods"
+    ],
+    [
+      "crustaceans",
+      "arthropods",
+      "arthropods"
+    ],
+    [
+      "molluscs",
+      "invertebrates",
+      "molluscs"
+    ],
+    [
+      "snails",
+      "molluscs",
+      "molluscs"
+    ],
+    [
+      "mussels",
+      "molluscs",
+      "molluscs"
+    ],
+    [
+      "octopuses",
+      "molluscs",
+      "molluscs"
+    ],
+    [
+      "annelids",
+      "invertebrates",
+      "annelids"
+    ],
+    [
+      "earthworms",
+      "annelids",
+      "annelids"
+    ],
+    [
+      "leeches",
+      "annelids",
+      "annelids"
+    ]
+  ],
+  "overview": {
+    "root": "invertebrates",
+    "groups": [
+      "arthropods",
+      "molluscs",
+      "annelids"
+    ],
+    "examples": [
+      "spiders",
+      "ants",
+      "crabs",
+      "snails",
+      "mussels",
+      "octopuses",
+      "earthworms",
+      "leeches"
+    ]
+  }
+}

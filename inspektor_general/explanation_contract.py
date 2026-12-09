@@ -7,6 +7,8 @@ import unicodedata
 ATTRIBUTE = "stored_attribute"
 RELATION = "stored_relation"
 TAXONOMY = "taxonomy_two_steps"
+TAXONOMY_CHAIN = "sourced_taxonomy_chain"
+PACK_CLASSIFICATION = ("check", "taxonomy")
 RELATED_DESCRIPTION = "related_topic_description"
 CLASSIFICATION = ("what", "classification")
 CONDITIONAL_CAUSE = ("why", "condition")
