@@ -210,6 +210,117 @@ class EnvoyDefinitions(unittest.TestCase):
                 self.assertIn("[ÁNO/NIE]" if lang == "sk" else "[YES/NO]", r["message"])
         self.assertFalse(self.calls)
 
+    def test_atmospheric_presence_uses_two_distinct_sourced_premises(self):
+        for lang, queries, target, air, gas in (
+            ("sk", ("Nachádza sa kyslík v zemskej atmosfére?", "NACHADZA SA KYSLIK V ZEMSKA ATMOSFERE?",
+                    "Obsahuje zemská atmosféra kyslík?", "Je kyslík v atmosfére Zeme?",
+                    "Je pravda, že zemská atmosféra obsahuje kyslík?"),
+             "zemská atmosféra", "suchý vzduch", "kyslík"),
+            ("en", ("Is oxygen present in Earth’s atmosphere?", "Is there oxygen in Earth's atmosphere?",
+                    "Does Earth's atmosphere contain oxygen?", "Is oxygen in the atmosphere of Earth?",
+                    "Is it true that oxygen is present in Earth's atmosphere?"),
+             "Earth's atmosphere", "dry air", "oxygen"),
+        ):
+            for question in queries:
+                with self.subTest(question=question):
+                    answer = self.ask(question, lang)
+                    trace = answer["audit_trace"]
+                    self.assertEqual("audited", trace["verdict"], answer)
+                    self.assertEqual("sourced_material_presence", trace["claims"][0]["rule_id"])
+                    self.assertEqual([("component_of_mixture", gas, air), ("mixture_present_in", air, target)],
+                                     [(e["relation"]["relation"], e["relation"]["source"], e["relation"]["target"])
+                                      for e in trace["evidence"]])
+                    self.assertIn("science.nasa.gov", answer["source_details"])
+                    self.assertIn("www.noaa.gov/jetstream/atmosphere", answer["source_details"])
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_presence_supports_other_documented_constituents_and_negation(self):
+        for lang, question, label, expected in (
+            ("sk", "Je v atmosfére Zeme dusík?", "dusík", None),
+            ("sk", "Je pravda, že v atmosfére Zeme nie je kyslík?", "kyslík", "contradicted"),
+            ("sk", "Je pravda, že zemská atmosféra neobsahuje argón?", "argón", "contradicted"),
+            ("en", "Is it true that Earth's atmosphere has nitrogen?", "nitrogen", "supported"),
+            ("en", "Is it true that argon is not in Earth's atmosphere?", "argon", "contradicted"),
+        ):
+            with self.subTest(question=question):
+                answer = self.ask(question, lang)
+                self.assertEqual(expected, answer.get("claim_verdict"), answer)
+                self.assertEqual(label, answer["audit_trace"]["claims"][0]["subject"])
+        self.assertFalse(self.calls)
+
+    def test_presence_reports_each_missing_premise_without_envoy(self):
+        from inspektor_general import material_presence as presence
+        from dataclasses import replace
+        for lang, question in (
+            ("sk", "Je pravda, že kyslík je v zemskej atmosfére?"),
+            ("en", "Is it true that oxygen is in Earth's atmosphere?"),
+        ):
+            snapshot = presence._snapshot(lang.upper())
+            for index, reason in ((0, "missing_mixture_component"), (3, "missing_mixture_location")):
+                a = snapshot[index]
+                rest = snapshot[:index] + snapshot[index+1:]
+                for data in (rest, rest + (replace(a, subject=a.value, value=a.subject),)):
+                    with self.subTest(question=question, reason=reason), patch.object(presence, "_snapshot", return_value=data):
+                        answer = self.ask(question, lang)
+                        self.assertEqual("unknown", answer["claim_verdict"], answer)
+                        self.assertIn(reason, answer["audit_trace"]["gaps"])
+                        self.assertFalse(answer["evidence"])
+                        self.assertNotIn("Envoy", answer["message"])
+        self.assertFalse(self.calls)
+
+    def test_presence_auditor_rejects_bad_technic_proposals(self):
+        from dataclasses import replace
+        from inspektor_general import material_presence as presence
+        q = "Is it true that oxygen is in Earth's atmosphere?"
+        for forged in (("E1",), ("E4", "E1"), ("E2", "E4"), ("E1", "E99"), ("E1", "E1")):
+            with self.subTest(forged=forged), patch.object(presence, "material_presence_path", return_value=forged):
+                answer = self.ask(q, "en")
+                self.assertEqual("unknown", answer["claim_verdict"], answer)
+                self.assertFalse(answer["evidence"])
+        snapshot = presence._snapshot("EN")
+        for bad in (replace(snapshot[0], sources=()), replace(snapshot[0], language="SK")):
+            with patch.object(presence, "_snapshot", return_value=(bad, *snapshot[1:])), \
+                    patch.object(presence, "material_presence_path", return_value=("E1", "E4")):
+                answer = self.ask(q, "en")
+                self.assertEqual("unknown", answer["claim_verdict"], answer)
+        self.assertFalse(self.calls)
+
+    def test_presence_honors_local_conflicts_and_denials(self):
+        q = "Is it true that oxygen is in Earth's atmosphere?"
+        graph = self.app.kg_en
+        graph.relations.append({"source": "oxygen", "relation": "present_in",
+                                "target": "atmosphere of Earth", "negated": True})
+        answer = self.ask(q, "en")
+        self.assertIn("contradictory_evidence", answer["audit_trace"]["gaps"])
+        graph.relations.pop()
+        sk_graph = self.app.kg_sk
+        sk_graph.relations.append({"source": "suchy vzduch", "relation": "mixture_present_in",
+                                   "target": "zemska atmosfera", "polarity": "negative"})
+        response = self.ask("Je kyslík v zemskej atmosfére?")
+        self.assertIn("contradictory_evidence", response["audit_trace"]["gaps"])
+        denials = {"schema": "sirius.answer-denials.v1",
+                   "denied": [{"language":"EN", "subject":"dry air", "predicate":"mixture_present_in",
+                               "value":"atmosphere of Earth"}]}
+        (self.root / "anti_graph.json").write_text(json.dumps(denials), encoding="utf-8")
+        answer = self.ask(q, "en")
+        self.assertIn("denied_by_anti_graph", answer["audit_trace"]["gaps"])
+        self.assertFalse(self.calls)
+
+    def test_presence_keeps_scope_and_does_not_consume_other_requests(self):
+        from inspektor_general import material_presence as presence
+        for lang, question in (
+            ("SK", "Nachádza sa kyslík v atmosfére Marsu?"),
+            ("SK", "Nachádza sa argón v zemskej atmosfére vždy?"),
+            ("EN", "Is oxygen present in every layer of Earth's atmosphere?"),
+            ("EN", "Is ozone in Earth's atmosphere?"),
+            ("EN", "How much oxygen is in Earth's atmosphere?"),
+            ("EN", "Are spiders invertebrates?"),
+            ("EN", "Earth's atmosphere contains oxygen"),
+        ):
+            self.assertIsNone(presence.reply(self.app.kg_en, lang, question), question)
+
     def test_invertebrate_pack_uses_sourced_chain_in_both_languages(self):
         for lang, queries, labels in (
             ("sk", ("Patria pavúky medzi bezstavovce?", "Je pravda, že pavúk je bezstavovec?",

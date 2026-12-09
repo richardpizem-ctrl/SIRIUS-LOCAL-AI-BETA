@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 from .explanation_contract import (
     ATTRIBUTE, RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CLASSIFICATION, CONDITIONAL_CAUSE, LIMIT, Claim, Draft, assertion,
+    MIXTURE_COMPONENT, MIXTURE_PRESENT, PRESENCE, PRESENCE_CHAIN, PRESENT,
     condition_matches, definition_relation, key, overview_relation, taxonomy_relation,
 )
 
@@ -103,6 +104,22 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 return "denied_by_anti_graph"
             if ident in blocked:
                 return "contradictory_evidence"
+        if request.aspect == PRESENCE or claim.rule == PRESENCE_CHAIN:
+            if (request.aspect != PRESENCE or claim.rule != PRESENCE_CHAIN
+                    or claim.predicate != PRESENT or claim.value != request.condition or len(premises) != 2):
+                return "invalid_presence_chain"
+            first, second = premises
+            if (first.predicate != MIXTURE_COMPONENT or second.predicate != MIXTURE_PRESENT
+                    or first.subject != claim.subject or first.value != second.subject
+                    or second.value != claim.value or len({key(first.subject), key(first.value), key(second.value)}) != 3):
+                return "invalid_presence_chain"
+            for item in premises:
+                source = dict(item.sources)
+                url = urlsplit(source.get("source_url", ""))
+                if (item.kind != "relation" or not source.get("origin") or not source.get("title")
+                        or url.scheme != "https" or not url.hostname or url.username or url.password):
+                    return "invalid_presence_chain"
+            return None
         if claim.rule == RELATED_DESCRIPTION:
             if request.aspect != ("what", "overview") or len(premises) != 2:
                 return "wrong_question_aspect"
