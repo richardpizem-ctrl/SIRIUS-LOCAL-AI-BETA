@@ -29,7 +29,7 @@
 ### Priame otázky na počet — prvá časť míľnika
 
 - [PR #69](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/69): rozlišuje pojem a výslovne žiadaný počet nôh, kolies alebo sedadiel v SK/EN. Podložený počet zobrazí so zdrojom; chýbajúci alebo rozporný údaj nevymýšľa a neposiela nesprávny pojem do Envoya.
-- V izolovanej Windows kópii prešlo 263 testov a 11 samostatných akceptačných skúšok. Ďalšia kontrola na 106 existujúcich entitách (74 SK, 32 EN) potvrdila správne priradenie bez vymysleného počtu. Testovacie údaje o pavúkovi a mravcovi nie sú súčasťou grafu. Odvodzovanie podľa opisu je stále samostatný krok. Všetky štyri kontroly PR prešli; Richard zlúčil do main (`5d593e3`); kontroly Windows a výmeny znalostí prešli aj po zlúčení. Nasadené na existujúcu ikonu; 426 súborov overených, oba živé grafy a ikona nezmenené. Skúška v živom paneli ešte čaká.
+- V izolovanej Windows kópii prešlo 263 testov a 11 samostatných akceptačných skúšok. Ďalšia kontrola na 106 existujúcich entitách (74 SK, 32 EN) potvrdila správne priradenie bez vymysleného počtu. Testovacie údaje o pavúkovi a mravcovi nie sú súčasťou grafu. Odvodzovanie podľa opisu je stále samostatný krok. Všetky štyri kontroly PR prešli; Richard zlúčil do main (`5d593e3`); kontroly Windows a výmeny znalostí prešli aj po zlúčení. Nasadené na existujúcu ikonu; 426 súborov overených, oba živé grafy a ikona nezmenené. Živý SK panel overený: otázka na počet nôh pavúka požiadala o spresnenie bez Envoya; kyslík naďalej vrátil 8 s lokálnym podkladom IUPAC v C1/E1. Živý EN panel pre túto zmenu zatiaľ neoverený.
 
 ### Na 9. decembra — skúška rozpoznania zlepenej otázky
 
