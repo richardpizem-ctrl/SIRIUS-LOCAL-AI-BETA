@@ -129,7 +129,7 @@ Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.
 
 ## 9. decembra: dnešné opravy a skúšky SK/EN
 
-[PR #82](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/82) je otvorený, zatiaľ bez zlúčenia a nasadenia na plochu.
+[PR #82](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/82) je zlúčený v `52c3634`. Po zlúčení prešli všetky štyri kontroly GitHub Actions. Nasadené pod pôvodnú ikonu SIRIUS: 439 súborov overených, oba živé grafy a ikona nezmenené. Skúška v živom paneli po novom spustení zatiaľ nepotvrdená.
 
 - `H2O` aj `H₂O` nájdu existujúcu vodu s rovnakým podkladom, bez Envoya a bez duplicity. `Co` a `CO` sa nezamieňajú.
 - Zem: doložená definícia a poradie od Slnka; nejasná otázka odlíši planétu od pôdy. Rozporný starý údaj neprejde bez vysvetlenia. Podobné názvy ako šálka a Salka sa pri chybnom aliase ponúknu samostatne.
