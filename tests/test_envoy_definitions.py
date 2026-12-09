@@ -210,6 +210,83 @@ class EnvoyDefinitions(unittest.TestCase):
                 self.assertIn("[ÁNO/NIE]" if lang == "sk" else "[YES/NO]", r["message"])
         self.assertFalse(self.calls)
 
+    def test_short_count_followup_requeries_new_entity_and_source(self):
+        for lang, first, spider, ant in (
+            ("sk", "Koľko nôh má mravec?", "A pavúk?", "A čo mravec?"),
+            ("sk", "Kolko noh ma mravec?", "A pavuk?", "A mravec?"),
+            ("en", "How many legs does an ant have?", "And a spider?", "What about the ant?"),
+        ):
+            with self.subTest(lang=lang, spider=spider):
+                for query, count, source, absent in (
+                    (first, "6", "Texas Parks", "Australian Museum"),
+                    (spider, "8", "Australian Museum", "Texas Parks"),
+                    (ant, "6", "Texas Parks", "Australian Museum"),
+                ):
+                    answer = self.ask(query, lang)
+                    trace = answer["audit_trace"]
+                    self.assertEqual(["what", "leg_count"], trace["aspect"], answer)
+                    self.assertEqual([count], [item["value"] for item in trace["claims"]], answer)
+                    self.assertIn(source, answer["source_details"])
+                    self.assertNotIn(absent, answer["source_details"])
+                    if query != first:
+                        self.assertEqual("CONTEXT_FOLLOWUP", answer["inspektor"]["intent"])
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_short_count_followup_requires_immediate_context_and_new_evidence(self):
+        sessions = ("control", "different")
+        for lang, first, follow, unsupported, social in (
+            ("sk", "Koľko nôh má mravec?", "A pavúk?", "A neznámy model?", "Ahoj"),
+            ("en", "How many legs does an ant have?", "And a spider?", "What about an unknown model?", "Hello"),
+        ):
+            with self.subTest(lang=lang):
+                self.ask(first, lang, session=sessions[0])
+                isolated = self.ask(follow, lang, session=sessions[1])
+                self.assertNotEqual("CONTEXT_FOLLOWUP", isolated["inspektor"]["intent"])
+                self.assertFalse((isolated.get("audit_trace") or {}).get("claims"))
+                gap = self.ask(unsupported, lang, session=sessions[0])
+                self.assertEqual("CONTEXT_FOLLOWUP", gap["inspektor"]["intent"], gap)
+                self.assertFalse((gap.get("audit_trace") or {}).get("claims"))
+                self.assertNotIn("Texas Parks", gap["source_details"])
+                self.ask(first, lang, session=sessions[0])
+                self.ask(social, lang, session=sessions[0])
+                stale = self.ask(follow, lang, session=sessions[0])
+                self.assertNotEqual("CONTEXT_FOLLOWUP", stale["inspektor"]["intent"])
+                self.ask(first, lang, session=sessions[0])
+                self.ask("Čo je pavúk?" if lang == "sk" else "What is a spider?", lang, session=sessions[0])
+                different = self.ask(follow, lang, session=sessions[0])
+                self.assertNotEqual("CONTEXT_FOLLOWUP", different["inspektor"]["intent"])
+        self.assertFalse(self.calls)
+
+    def test_short_count_followup_keeps_source_inspection_but_not_cross_language_or_channel(self):
+        ant = "Koľko nôh má mravec?"
+        follow = "A pavúk?"
+        self.ask(ant)
+        en = self.ask("And a spider?", "en")
+        self.assertNotEqual("CONTEXT_FOLLOWUP", en["inspektor"]["intent"])
+        cli = self.app.process({"input": follow, "language": "SK", "session_id": "user", "channel": "cli"})
+        self.assertNotEqual("CONTEXT_FOLLOWUP", cli["inspektor"]["intent"])
+        source = self.ask("Odkiaľ to vieš?")
+        self.assertEqual("PROVENANCE", source["inspektor"]["intent"], source)
+        self.assertIn("Texas Parks", source["message"])
+        result = self.ask(follow)
+        self.assertEqual("CONTEXT_FOLLOWUP", result["inspektor"]["intent"])
+        self.assertIn("Australian Museum", result["source_details"])
+        self.assertFalse(self.calls)
+
+    def test_short_count_followup_carries_the_property_not_just_leg_count(self):
+        for lang, first, follow in (
+            ("sk", "Koľko kolies má osobné auto?", "A pavúk?"),
+            ("en", "How many wheels does a passenger car have?", "And a spider?"),
+        ):
+            self.ask(first, lang)
+            answer = self.ask(follow, lang)
+            self.assertEqual("CONTEXT_FOLLOWUP", answer["inspektor"]["intent"], answer)
+            self.assertEqual("wheel_count", answer["question"]["aspect"], answer)
+            self.assertFalse((answer.get("audit_trace") or {}).get("claims"))
+        self.assertFalse(self.calls)
+
     def test_passenger_car_typical_road_wheels_offline_with_scope_and_source(self):
         for lang, query, entity, word in (
             ("sk", "Koľko kolies má osobné auto?", "osobné auto", "bez rezervy a prívesu"),

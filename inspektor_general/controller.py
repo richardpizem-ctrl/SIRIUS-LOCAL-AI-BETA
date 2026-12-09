@@ -28,6 +28,7 @@ class ConversationSession:
     pending_envoy_meaning_lookup: tuple | None = None
     selected_envoy_meaning: tuple | None = None
     pending_envoy_meaning_count: tuple | None = None
+    count_followup_aspect: tuple | None = None
 
 
 class InspectorGeneral:
@@ -189,6 +190,11 @@ class InspectorGeneral:
                     result = {**result, "source_details": details}
                     session.last_source_details = details
                     session.last_source_trace = deepcopy(result.get("audit_trace"))
+                    from .question_types import COUNT_LABELS
+                    trace = result.get("audit_trace") or {}
+                    aspect = tuple(trace.get("aspect") or ())
+                    if trace.get("verdict") == "audited" and aspect in COUNT_LABELS and trace.get("claims"):
+                        session.count_followup_aspect = aspect
                 return result
             finally:
                 self._save(session)
@@ -197,6 +203,8 @@ class InspectorGeneral:
         from .question_answering import route_question, knowledge_view, find_question_topics
 
         en = language == "EN"
+        previous_count = session.count_followup_aspect
+        session.count_followup_aspect = None
         if not text:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
         # Read-only first aid takes priority over lookup, learning and actions.
@@ -315,6 +323,20 @@ class InspectorGeneral:
             graph = self.runtime.kg_en if en else self.runtime.kg_sk
             return compare(graph, pair, language)
         question, repaired_question, thematic = route_question(text, language)
+        if question is None and previous_count:
+            from .question_types import count_followup_topic
+
+            if topic := count_followup_topic(text, language):
+                self._clear_pending()
+                session.pending_tool = session.pending_directory = None
+                session.pending_self = False
+                # Only carry the requested property. A fresh audit resolves the
+                # replacement subject and must find its own numeric evidence.
+                kind, aspect = previous_count
+                result = self._grounded({"topic": topic, "kind": kind, "aspect": aspect},
+                                        topic, language, session)
+                result["inspektor"]["intent"] = "CONTEXT_FOLLOWUP"
+                return result
         from .documented_names import lookup as documented_name
         from .topic_resolution import original_term
         bare_term = text.strip('?"„“” ').strip()
