@@ -775,6 +775,15 @@ class EnvoyExecutionLayer5:
                     wiki_lead = article_lead(raw_extract)
                     if not (formation_query or habitat_query):
                         excerpt = complete_article_excerpt(wiki_lead)
+                        # Allow a bounded extension for an exact, sourced
+                        # article only when the normal boundary falls inside
+                        # a parenthetical. The result still needs a complete,
+                        # balanced sentence; never save a clipped fragment.
+                        if (not excerpt and provenance and page.get("ns", 0) == 0
+                                and final_title.casefold() == entity_name.casefold()):
+                            prefix = " ".join(wiki_lead.split())[:450]
+                            if prefix.count("(") > prefix.count(")"):
+                                excerpt = complete_article_excerpt(wiki_lead, max_chars=750)
                         if not excerpt or not provenance:
                             return {
                                 "status": "envoy-incomplete",

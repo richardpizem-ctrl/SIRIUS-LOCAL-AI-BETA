@@ -331,6 +331,68 @@ class EnvoyDefinitions(unittest.TestCase):
                     self.assertEqual(offline["source_details"], shown["source_details"])
                 self.assertEqual(len(self.calls), old_calls)
 
+    def test_unknown_definition_does_not_substitute_a_different_initial(self):
+        for lang, asked, other, definition, questions in (
+            ("sk", "Zmrzlina", "omrzlina", "Zmrzlina je mrazený dezert.",
+             ("CO JE ZMRZLINA?", "Čo je zmrzlina?")),
+            ("en", "Fleet", "sleet", "A fleet is a group of ships.",
+             ("WHAT IS A FLEET?", "What is a fleet?")),
+        ):
+            with self.subTest(lang=lang):
+                graph = self.app.kg_sk if lang == "sk" else self.app.kg_en
+                graph.add_entity(other, {"definition_brief": "Local record for a different subject."})
+                self.records[lang, asked.casefold()] = page(asked, definition, lang)
+                yes, no = ("ÁNO", "NIE") if lang == "sk" else ("YES", "NO")
+                before = len(self.calls)
+                for q in questions:
+                    offer = self.ask(q, lang)
+                    self.assertIn(f"[{yes}/{no}]", offer["message"], offer)
+                    self.assertIn(asked.casefold(), offer["message"].casefold(), offer)
+                    self.assertNotIn(other, offer["message"].casefold(), offer)
+                    self.assertEqual(len(self.calls), before)
+                    self.ask(no, lang)
+                    self.assertEqual(len(self.calls), before)
+                self.ask(questions[0], lang)
+                result = self.ask(yes, lang)
+                self.assertEqual("OK", result["status"], result)
+                self.assertIn(definition, result["message"])
+                titles = [p["titles"][0].casefold() for _, p in self.calls[before:] if "titles" in p]
+                self.assertEqual([asked.casefold()], titles)
+                self.app = self.runtime()
+                offline = self.ask(questions[1], lang)
+                self.assertIn(definition, offline["message"], offline)
+                self.assertEqual(asked.casefold(), offline["entity"].casefold())
+                exact = self.ask(("Čo je " if lang == "sk" else "What is ") + other + "?", lang)
+                self.assertIn("Local record for a different subject", exact["message"], exact)
+
+    def test_exact_definition_allows_bounded_complete_long_first_sentence(self):
+        for lang, name, query in (
+            ("sk", "Zmrzlina", "Čo je zmrzlina?"),
+            ("en", "Frozen dessert", "What is a frozen dessert?"),
+        ):
+            with self.subTest(lang=lang):
+                lead = name + " is described by (" + "a bounded example; " * 34 + "the final qualifier)."
+                self.assertTrue(450 < len(lead) <= 750)
+                self.records[lang, name.casefold()] = page(name, lead + " Unfinished tail", lang)
+                answer = self.accepted(query, lang)
+                self.assertEqual("OK", answer["status"], answer)
+                self.assertIn(lead, answer["message"], answer)
+                self.assertNotIn("Unfinished tail", answer["message"])
+                self.app = self.runtime()
+                self.assertIn(lead, self.ask(query, lang)["message"])
+
+    def test_long_definition_without_a_safe_boundary_is_not_saved(self):
+        for title, text in (
+            ("Overlong opening", "This example mentions " + "many topics; " * 65 + "a final topic."),
+            ("Broken opening", "The example begins (" + "many topics; " * 45 + "but leaves it open."),
+        ):
+            with self.subTest(title=title):
+                self.records["en", title.casefold()] = page(title, text, "en")
+                answer = self.accepted("What is " + title + "?", "en")
+                self.assertEqual("NOT_FOUND", answer["status"], answer)
+                self.assertNotIn(title.casefold(), self.app.kg_en.entities)
+                self.assertFalse((self.root / "en.json").exists())
+
     def test_ambiguity_never_writes_or_chooses_first_sense(self):
         cases = (
             ("sk", "Meniskus", "Meniskus môže byť: útvar alebo optický pojem."),
