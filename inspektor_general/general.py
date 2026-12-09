@@ -2,7 +2,7 @@
 from pathlib import Path
 from . import analyst, auditor
 from .explanation_contract import RELATION, TAXONOMY, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, Claim, definition_relation, taxonomy_relation
-from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS_OF, MILK_TYPE, USE, INGREDIENTS
+from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS_OF, MILK_TYPE, USE, INGREDIENTS, COUNT_LABELS
 
 MAX_RETRIES = 1
 
@@ -70,6 +70,9 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
               and definition_relation(c.predicate, c.value, request.language) and not taxonomy_relation(c.predicate)):
             subject = c.subject[:1].upper() + c.subject[1:]
             text = f"{subject} is a chemical element." if en else f"{subject} je chemický prvok."
+        elif request.aspect in COUNT_LABELS:
+            label = COUNT_LABELS[request.aspect][int(en)].capitalize()
+            text = f"{label} ({c.subject}): {c.value}."
         elif c.rule == RELATION and request.aspect in REFERENCE_PROPERTIES:
             subject = c.subject[:1].upper() + c.subject[1:]
             text = f"{subject} {c.predicate} {c.value}."

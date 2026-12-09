@@ -545,7 +545,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                 "knowledge_gap": True, "message": message, "response": message,
                 "audit_trace": trace}
     if not lines:
-        if trace["verdict"] == "gap" and not any(item.negative for item in snapshot):
+        if aspect not in types.COUNT_LABELS and trace["verdict"] == "gap" and not any(item.negative for item in snapshot):
             base["targeted_envoy_eligible"] = True
         names = {
             ('what', 'classification'): ('kategóriu', 'a category'),
@@ -567,7 +567,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             types.MILK_TYPE: ('druh použitého mlieka', 'type of milk'),
             types.USE: ('použitie', 'use'),
         })
-        requested = names.get(aspect, ('príčiny', 'causes'))[int(en)]
+        requested = types.COUNT_LABELS.get(aspect, names.get(aspect, ('príčiny', 'causes')))[int(en)]
         if aspect == types.USERS_OF:
             if consumer is not None:
                 message = (f"I have no stored evidence of a use link between '{consumer}' and '{entity}'." if en else
@@ -632,6 +632,18 @@ def _collect_evidence(request, entities, edges):
                 add(entity, "relation", fact["relation"], fact["target"], fact["provenance"], False)
         return tuple(rows)
     attrs = _attributes(entities[entity])
+    if aspect in types.COUNT_LABELS:
+        for label, raw in attrs.items():
+            if normalize(label) not in types.ATTRIBUTE_KEYS[aspect]:
+                continue
+            for item in raw if isinstance(raw, list) else (raw,):
+                record = item if isinstance(item, dict) else {"value": item}
+                if not final_record(record) or record.get("scope") or record.get("unit"):
+                    continue
+                value = types.count_value(record.get("value", record.get("text")))
+                if value is not None:
+                    add(entity, "attribute", label, value, _provenance(record, {}), voted_negative(record))
+        return tuple(rows)
     if aspect == CONDITIONAL_CAUSE:
         table = attrs.get("causes_by_condition")
         if not isinstance(table, dict):

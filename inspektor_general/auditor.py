@@ -5,7 +5,7 @@ from .explanation_contract import (
     condition_matches, definition_relation, key, overview_relation, taxonomy_relation,
 )
 
-from .question_types import REVERSE_ASPECTS, MILK_TYPE, milk_value
+from .question_types import REVERSE_ASPECTS, MILK_TYPE, COUNT_LABELS, count_value, milk_value
 from .topic_resolution import check_topic
 
 ANTI_GRAPH_LIMIT = 128 * 1024
@@ -52,6 +52,16 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
     indexed = {item.id: item for item in evidence}
     if len(evidence) != len(indexed) or len(evidence) > LIMIT:
         return Verdict("rejected", reasons=("invalid_evidence_snapshot",))
+    if request.aspect in COUNT_LABELS:
+        def count_candidate(item):
+            return (item.kind == "attribute" and item.language == request.language
+                    and key(item.subject) == key(request.entity) and key(item.predicate) in attribute_keys
+                    and isinstance(item.value, str) and count_value(item.value) == item.value)
+
+        positives = {item.value for item in evidence if count_candidate(item) and not item.negative}
+        negatives = {item.value for item in evidence if count_candidate(item) and item.negative}
+        if len(positives) > 1 or positives & negatives:
+            return Verdict("rejected", rejected=draft.claims, reasons=("contradictory_evidence",))
     if not draft.claims:
         return Verdict("gap", reasons=("missing_evidence",))
     def audit_identity(identity):
@@ -115,6 +125,8 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             if len(premises) != 1:
                 return "wrong_number_of_premises"
             p = premises[0]
+            if request.aspect in COUNT_LABELS and not count_candidate(p):
+                return "wrong_question_aspect"
             if ((claim.subject, claim.predicate, claim.value) != (p.subject, p.predicate, p.value)
                     or (claim.rule == ATTRIBUTE and p.kind != "attribute")
                     or (claim.rule == RELATION and p.kind != "relation")):
