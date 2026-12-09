@@ -445,12 +445,53 @@ class EnvoyDefinitions(unittest.TestCase):
         self.assertFalse((self.root / "sk.json").exists())
         self.assertFalse((self.root / "en.json").exists())
 
+    def test_nosebleed_guidance_is_offline_and_distinct_from_wound_care(self):
+        for lang, query in (
+            ("sk", "Ako zastaviť krvácanie z nosa?"),
+            ("sk", "AKO ZASTAVIT KRVACANIE Z NOSA?"),
+            ("sk", "Čo robiť pri krvácaní z nosa?"),
+            ("sk", "Čo robiť, keď mi tečie krv z nosa?"),
+            ("sk", "Prvá pomoc pri krvácaní z nosa?"),
+            ("en", "How do I stop a nosebleed?"),
+            ("en", "How to stop bleeding from the nose?"),
+            ("en", "First aid for a nosebleed?"),
+            ("en", "What should I do if I have a nosebleed?"),
+            ("en", "My nose is bleeding"),
+        ):
+            with self.subTest(query=query):
+                prior = self.ask("What is an unknown model?" if lang == "en" else "Čo je neznámy model?", lang)
+                self.assertEqual("ENVOY_PROPOSAL", prior["status"])
+                answer = self.ask(query, lang)
+                self.assertEqual("OK", answer["status"], answer)
+                self.assertEqual("PROCEDURE_QUESTION", answer["inspektor"]["intent"], answer)
+                self.assertEqual("nosebleed" if lang == "en" else "krvácanie z nosa", answer["entity"])
+                self.assertIn("bend forward" if lang == "en" else "predkloň", answer["message"])
+                self.assertIn("10 to 15 minutes" if lang == "en" else "10 až 15 minút", answer["message"])
+                self.assertIn("urgent medical help" if lang == "en" else "urgentnú zdravotnú pomoc", answer["message"])
+                self.assertNotIn("gauze" if lang == "en" else "gázou", answer["message"])
+                self.assertIn("https://www.nhs.uk/conditions/nosebleed/", answer["source_details"])
+                self.assertEqual("NO_PENDING_REQUEST", self.ask("YES" if lang == "en" else "ÁNO", lang)["inspektor"]["intent"])
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_nosebleed_definition_and_cause_are_not_first_aid_procedures(self):
+        from inspektor_general.controller import normalize
+        from inspektor_general.procedure_questions import first_aid_reply
+
+        for lang, query in (
+            ("SK", "Čo je krvácanie z nosa?"),
+            ("SK", "Prečo mi tečie krv z nosa?"),
+            ("EN", "What is a nosebleed?"),
+            ("EN", "Why is my nose bleeding?"),
+        ):
+            with self.subTest(query=query):
+                self.assertIsNone(first_aid_reply(normalize(query), lang))
+
     def test_wound_pressure_not_returned_for_other_kinds_of_bleeding(self):
         for lang, query in (
             ("sk", "Čo robiť pri vnútornom krvácaní?"),
-            ("sk", "Čo robiť pri krvácaní z nosa?"),
             ("en", "What should I do about internal bleeding?"),
-            ("en", "First aid for a nosebleed?"),
             ("sk", "Ako zastaviť vnútorné krvácanie?"),
             ("en", "How to stop internal bleeding?"),
         ):
