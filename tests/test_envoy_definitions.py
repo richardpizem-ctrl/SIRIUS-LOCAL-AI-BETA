@@ -418,6 +418,48 @@ class EnvoyDefinitions(unittest.TestCase):
         self.assertFalse((self.root / "sk.json").exists())
         self.assertFalse((self.root / "en.json").exists())
 
+    def test_wound_bleeding_questions_take_priority_and_use_reviewed_source(self):
+        for lang, query in (
+            ("sk", "AKO ZASTAVIT KRVACANIE?"),
+            ("sk", "Čo robiť pri krvácaní?"),
+            ("sk", "CO ROBIT PRI KRVACANI Z RANY?"),
+            ("sk", "Čo mám robiť pri silnom krvácaní?"),
+            ("en", "How do I stop bleeding?"),
+            ("en", "What should I do about severe bleeding from a wound?"),
+            ("en", "First aid for a bleeding wound?"),
+        ):
+            with self.subTest(query=query):
+                prior = self.ask("What is an unknown model?" if lang == "en" else "Čo je neznámy model?", lang)
+                self.assertEqual("ENVOY_PROPOSAL", prior["status"])
+                answer = self.ask(query, lang)
+                self.assertEqual("OK", answer["status"], answer)
+                self.assertEqual("PROCEDURE_QUESTION", answer["inspektor"]["intent"], answer)
+                message = answer["message"]
+                self.assertLess(message.index("emergency number" if lang == "en" else "tiesňovú linku"),
+                                message.index("press firmly" if lang == "en" else "nepretržite tlač"))
+                self.assertIn("press around" if lang == "en" else "po jeho stranách", message)
+                self.assertNotIn("Technologick", message)
+                self.assertIn("https://www.redcross.org/", answer["source_details"])
+                self.assertEqual("NO_PENDING_REQUEST", self.ask("YES" if lang == "en" else "ÁNO", lang)["inspektor"]["intent"])
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_wound_pressure_not_returned_for_other_kinds_of_bleeding(self):
+        for lang, query in (
+            ("sk", "Čo robiť pri vnútornom krvácaní?"),
+            ("sk", "Čo robiť pri krvácaní z nosa?"),
+            ("en", "What should I do about internal bleeding?"),
+            ("en", "First aid for a nosebleed?"),
+            ("sk", "Ako zastaviť vnútorné krvácanie?"),
+            ("en", "How to stop internal bleeding?"),
+        ):
+            with self.subTest(query=query):
+                answer = self.ask(query, lang)
+                self.assertEqual("NOT_FOUND", answer["status"], answer)
+                self.assertNotIn("redcross.org", answer["source_details"])
+        self.assertFalse(self.calls)
+
     def test_procedure_is_not_a_definition_or_manufacture_query(self):
         self.app.kg_sk.add_entity("omrzlina", {"definition_brief": "Local definition of frostbite."})
         definition = self.ask("Čo je omrzlina?")
