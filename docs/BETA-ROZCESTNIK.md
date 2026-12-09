@@ -96,6 +96,13 @@ V oddelenej testovacej kópii v SK aj EN overiť, že potvrdený nový poznatok 
 - Skontrolovať v izolovanej kópii, ktoré podklady sú k Zemi naozaj dostupné. Rozlíšiť planétu od zeme ako pôdy, preveriť možné rozporné záznamy o poradí, a zvlášť otestovať definíciu („Čo je planéta Zem?“ / „What is Earth?“) a poradie („Ktorá planéta od Slnka je Zem?“ / „What number planet from the Sun is Earth?“). Nezamieňať rozpoznanie otázky za chýbajúci fakt. Zatiaľ bez implementácie.
 - Ďalšie regresné prípady zo snímok: draslík a príslušnosť k chemickým prvkom; pri nepokrytých otázkach o železe či medi v atmosfére neponúkať hľadanie celej vety ako názvu článku. Kontrolný príklad „protónové číslo zlata“ už funguje.
 
+#### Živočíchy: doložené zaradenie, cesta a prirovnanie (SK/EN)
+
+- Cieľ do nedele 13. decembra 2026: prvá skúška v izolovanej kópii, nie kompletná živočíšna ríša ani sľub nasadenia. Spoločný vrchol je **Živočíchy / zvieratá (Animalia)**. Rozšíriť existujúci balík bezstavovcov o doložené príklady stavovcov. „Bezstavovce“ je súhrnné označenie, nie taxonomická čeľaď. Mäsožravosť, bylinožravosť a všežravosť evidovať zvlášť ako znaky potravy.
+- **Najprv fakt, potom prirovnanie:** pri neznámom druhu najprv jednoznačne určiť druh a vyhľadať doklad o čeľadi. Ak podklad chýba, Envoy iba po súhlase; navrhnutú väzbu uložiť až po potvrdení. Až keď sú oba druhy doložené, môže Inšpektor novú entitu prirovnať k známej: napr. „leopard patrí do rovnakej čeľade ako lev“. Podobnosť, potrava alebo vzhľad nie sú dôkazom zaradenia.
+- **Test nového D:** pridať len jeden doložený vzťah druh → čeľaď, bez priamych duplicít k vyšším skupinám. TECHNIC má odvodiť vyššie zaradenie; Audítor má ukázať každý podklad. Obrátená otázka má vedieť nájsť nový druh medzi príkladmi čeľade, nie prevrátiť význam „patrí medzi“. Pri chýbajúcej, obrátenej alebo rozpore odporujúcej premise záver nepotvrdiť. Zo spoločnej čeľade neodvodzovať automaticky rovnakú potravu, správanie ani prostredie. Overiť v SK aj EN, aj na druhoch, podľa ktorých pravidlo nevzniklo.
+- **Záložný variant – Prieskumník:** ak TECHNIC a Inšpektor nevedia využiteľné spojenia spoľahlivo nájsť a vysvetliť, zvážiť samostatný modul iba na čítanie. Explicitne by sledoval typ, smer, zdroj, chýbajúce kroky a rozpory a odovzdával návrh TECHNIC-u a Audítorovi. Nemá nahradiť Audítora ani zapisovať do grafu bez potvrdenia. Zatiaľ ho nepridávať.
+
 #### Ďalší bod po pauze: porovnanie snehu a ľadu (SK/EN)
 
 - Živý SK panel našiel oba pojmy, ale vypísal dve definície vedľa seba vrátane odbočky o lavíne. Používateľ nedostal priamo vysvetlený rozdiel.
