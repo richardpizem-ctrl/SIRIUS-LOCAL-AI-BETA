@@ -396,10 +396,10 @@ class EnvoyExecutionLayer5:
                     "srnamespace": 0, "srsearch": claim, "srlimit": 5, "format": "json"}))
         targeted_aspect = request.get("targeted_aspect")
         if targeted_aspect is not None:
-            from .envoy_aspects import ASPECTS, aspect_excerpt, exact_source, suitable_topic
+            from .envoy_aspects import ASPECTS, COUNT_FIELDS, aspect_excerpt, count_evidence, exact_source, suitable_topic
             entity_name = url.removeprefix("envoy://local/")
             if (not url.startswith("envoy://local/") or not suitable_topic(entity_name)
-                    or targeted_aspect not in tuple(spec[0] for spec in ASPECTS.values())):
+                    or targeted_aspect not in {*(spec[0] for spec in ASPECTS.values()), *COUNT_FIELDS}):
                 return {"status": "envoy-error"}
             # For a known topic, query only its exact article. Do not send the
             # whole question to the web or treat a similarly named page as proof.
@@ -517,6 +517,12 @@ class EnvoyExecutionLayer5:
                 provenance = self._page_source(page, wiki_lang)
                 if not exact_source(provenance, entity_name, language):
                     return {"status": "envoy-not-found"}
+                if targeted_aspect in COUNT_FIELDS:
+                    count = count_evidence(page["title"], page.get("extract"), targeted_aspect, language)
+                    if count is None:
+                        return {"status": "envoy-not-found"}
+                    return {"status": "envoy-success", "normalized": {
+                        "aspect": targeted_aspect, "count": count, "provenance": provenance}}
                 excerpt = aspect_excerpt(page["title"], page.get("extract"), targeted_aspect,
                                          "EN" if is_en else "SK")
                 if not excerpt:

@@ -23,6 +23,7 @@ class DocumentedName:
 @lru_cache(maxsize=1)
 def _load():
     from .topic_resolution import exact
+    from .question_types import COUNT_LABELS
     path = Path(__file__).resolve().parents[1] / "knowledge_packs" / "documented_names_v1.json"
     try:
         pack = json.loads(path.read_text(encoding="utf-8"))
@@ -39,7 +40,7 @@ def _load():
                     or not all(isinstance(s, str) and 0 < len(s.strip()) <= 200
                                for s in (alias, canonical, title))
                     or exact(alias) == exact(canonical) or not aspects
-                    or any(a not in {("what", "definition"), ("what", "use")} for a in aspects)):
+                    or any(a not in {("what", "definition"), ("what", "use"), *COUNT_LABELS} for a in aspects)):
                 return ()
             result.append(DocumentedName(row["language"], alias, canonical, aspects, title, url))
         return tuple(result)

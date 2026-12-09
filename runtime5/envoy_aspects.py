@@ -22,6 +22,50 @@ PATTERNS = {
 }
 
 
+COUNT_FIELDS = {
+    "leg_count": (r"(?:kráčavých )?nôh|nohy", r"(?:walking )?legs?"),
+    "wheel_count": (r"kolies|kolesá", r"wheels?"),
+    "seat_count": (r"sedadiel|sedadlá", r"seats?"),
+}
+_NUMBERS = {
+    "SK": {"nula": 0, "jednu": 1, "dve": 2, "tri": 3, "štyri": 4, "päť": 5, "šesť": 6,
+           "sedem": 7, "osem": 8, "deväť": 9, "desať": 10, "jedenásť": 11, "dvanásť": 12},
+    "EN": dict(zip("zero one two three four five six seven eight nine ten eleven twelve".split(), range(13))),
+}
+
+
+def count_evidence(title, article, aspect, language):
+    """Match complete, unqualified count sentences about exactly the article subject."""
+    if aspect not in COUNT_FIELDS or not isinstance(article, str) or not suitable_topic(title):
+        return None
+    en = language == "EN"
+    numbers = _NUMBERS[language]
+    subject = re.sub(r"\s+\([^()]+\)$", "", title)
+    subject = re.escape(subject)
+    if en:
+        plural = "" if subject.casefold().endswith("s") else "s?"
+        subject = r"(?:(?:a|an|the) )?" + subject + plural
+    noun = COUNT_FIELDS[aspect][int(en)]
+    quantity = r"(?P<count>0|[1-9][0-9]{0,5}|" + "|".join(numbers) + ")"
+    pair = r"(?P<pair> pairs? of)" if en else r"(?P<pair> pár(?:y|ov)?)"
+    verb = r"(?:has|have)" if en else r"(?:má|majú)"
+    pattern = re.compile(rf"{subject} {verb} {quantity}{pair}? (?:{noun})\.", re.I)
+    found = {}
+    for paragraph in article[:50000].splitlines():
+        line = " ".join(paragraph.split())
+        for sentence in re.split(r"(?<=[.!?])\s+", line):
+            match = pattern.fullmatch(sentence)
+            if match:
+                value = match["count"].casefold()
+                count = int(value) if value.isascii() and value.isdigit() else numbers[value]
+                total = count * (2 if match["pair"] else 1)
+                found.setdefault(total, (sentence, count if match["pair"] else None))
+    if len(found) != 1:
+        return None
+    value, (sentence, pairs) = next(iter(found.items()))
+    return {"value": value, "sentence": sentence, "pairs": pairs}
+
+
 def suitable_topic(entity):
     return isinstance(entity, str) and bool(re.fullmatch(r"[\w][\w ()’'\-]{0,119}", entity))
 

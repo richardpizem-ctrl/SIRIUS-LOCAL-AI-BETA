@@ -80,6 +80,7 @@ def _bundled_aliases():
             (language, key(alias), key(entity))
             for language, entities in pack["languages"].items()
             for entity, item in entities.items()
+            if not item.get("count_only")
             for alias in item["attributes"].get("aliases", ())
         )
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
