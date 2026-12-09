@@ -127,6 +127,17 @@ Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.
 
 [Predchádzajúce kroky a testy BETY a GAMY](WORK-CHECKPOINT-20261201.md)
 
+## 9. decembra: dnešné opravy a skúšky SK/EN
+
+[PR #82](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/82) je otvorený, zatiaľ bez zlúčenia a nasadenia na plochu.
+
+- `H2O` aj `H₂O` nájdu existujúcu vodu s rovnakým podkladom, bez Envoya a bez duplicity. `Co` a `CO` sa nezamieňajú.
+- Zem: doložená definícia a poradie od Slnka; nejasná otázka odlíši planétu od pôdy. Rozporný starý údaj neprejde bez vysvetlenia. Podobné názvy ako šálka a Salka sa pri chybnom aliase ponúknu samostatne.
+- Zaradenie chemických prvkov využíva lokálnu tabuľku IUPAC; o železe či medi v zemskej atmosfére bez podkladu SIRIUS odpovie „neviem potvrdiť“, nie „nie“ ani Envoy s celou vetou.
+- Sneh a ľad: spoločná vlastnosť a rozdiel s oddelenými dôkazmi. Starý záznam Envoy sa neprepisuje.
+- Živočíchy: existujúci TECHNIC a Audítor zvládli vyššie zaradenie, opačný výpis príkladov aj spoločnú čeľaď pri dvoch samostatne doložených väzbách. Nový druh D bol overený v testovacom balíku s jedinou doloženou hranou do čeľade. Nejde o automatické učenie neznámych druhov; stravu ani ďalšie vlastnosti nededí. Prieskumník nepridaný.
+- Windows kópia: 327 testov, 11 samostatných skúšok, korpus 106 pôvodných entít (74 SK, 32 EN), 236 otázok pokrývajúcich 118 prvkov v oboch jazykoch a 16 offline otázok cez skutočný vstup. Zhoda 441 kontrolných súčtov. Samostatne prešlo 53 testov cez vstup existujúcej kontroly GitHub Actions. Ikona, plocha a živé grafy bez zmeny.
+
 ## Údržba testov
 
 - **Údržba GitHub Actions (otvorené):** Pri najbližšej úprave testov overiť prechod `actions/checkout@v4` a `actions/setup-python@v5` na podporované vydania pre Node.js 24. Nemeniť maticu Python 3.10/3.12 ani lokálnu inštaláciu. Overiť všetky štyri kontroly a potvrdiť, že varovanie o Node.js 20 zmizlo. Zatiaľ bez zmeny pracovných postupov.
