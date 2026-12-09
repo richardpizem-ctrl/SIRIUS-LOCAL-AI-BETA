@@ -41,6 +41,10 @@
 - V testovacej kópii overiť, že `H2O` aj `H₂O` nájdu existujúcu entitu `voda` / `water` s jej pôvodným podkladom, bez Envoya a bez vytvorenia duplicitnej entity. V živom SK paneli `CO JE H2O?` hľadalo samostatný pojem; lokálny balík pritom už obsahuje vzorec v definícii vody v SK aj EN.
 - Použiť všeobecné, doložené mapovanie aj pre ďalšie vzorce; v protiskúške nezamieňať prvky a zlúčeniny, pri ktorých záleží na veľkosti písmen (napr. `Co` a `CO`). Neznáme alebo nejednoznačné vzorce nepriraďovať odhadom. Ak sa skúška 9. decembra nestihne, presunúť ju na 10. decembra. Stav: naplánované; bez zmeny aplikácie.
 
+### Samostatný krok — spresnenie významu v Envoyi
+
+- Pri nejednoznačnom výsledku má SIRIUS najprv využiť výslovný kontext otázky (napr. nohy či pavučina pri pavúkovi). Ak správny význam nevie jednoznačne doložiť, má ponúknuť používateľovi konkrétne názvy alebo krátke opisy možností, nie od neho žiadať presný názov neznámeho článku. Nespájať odlišné pojmy a nič nezapisovať bez potvrdenej zhody. Zachovať súhlas pred webovým vyhľadávaním; overiť v SK aj EN. Tento krok nie je súčasťou PR #69.
+
 ### Odložené na neskôr
 
 - **Behaviorálna ochrana v3.0.0** ([issue #33](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/issues/33)): mimo aktuálneho míľnika BETY, bez pevného termínu. Prototyp bol skúšaný iba v izolovanej kópii; do BETY sa nenasadil. Keď sa k téme vrátime, najprv v kópii overíme ochranu konkrétnych akcií a to, že bežné otázky v SK aj EN zostanú nedotknuté.
