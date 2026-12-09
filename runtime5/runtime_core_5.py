@@ -270,20 +270,6 @@ class RuntimeCore:
             "3. Pri masívnom tepnovom (striekajúcom) krvácaní priložiť škrtidlo / turniket nad ranu smerom k srdcu.",
             "4. Postihnutého uložiť do polohy proti šoku (nohy mierne nahor), zaistiť tepelný komfort a okamžite volať 155."
         ],
-        ("resuscitovat", "cloveka"): [
-            "1. Skontrolovať bezpečnosť prostredia a overiť vedomie (oslovenie, zatrasenie ramenami).",
-            "2. Zakloniť hlavu postihnutého, zdvihnúť bradu a 10 sekúnd kontrolovať prítomnosť normálneho dýchania.",
-            "3. Okamžite privolať záchrannú zdravotnú službu (155 alebo 112) a dať telefón na hlasitý odposluch.",
-            "4. Umiestniť pätu dlane do stredu hrudníka a začať stláčanie hrudníka (hĺbka 5–6 cm, tempo 100–120/min).",
-            "5. Pokračovať nepretržite v pomere 30 stlačení ku 2 záchranným vdychom až do príchodu záchranárov."
-        ],
-        ("resuscitovať", "človeka"): [
-            "1. Skontrolovať bezpečnosť prostredia a overiť vedomie (oslovenie, zatrasenie ramenami).",
-            "2. Zakloniť hlavu postihnutého, zdvihnúť bradu a 10 sekúnd kontrolovať prítomnosť normálneho dýchania.",
-            "3. Okamžite privolať záchrannú zdravotnú službu (155 alebo 112) a dať telefón na hlasitý odposluch.",
-            "4. Umiestniť pätu dlane do stredu hrudníka a začať stláčanie hrudníka (hĺbka 5–6 cm, tempo 100–120/min).",
-            "5. Pokračovať nepretržite v pomere 30 stlačení ku 2 záchranným vdychom až do príchodu záchranárov."
-        ],
         ("poskytnut", "prvu pomoc"): [
             "1. Zaistiť bezpečnosť záchrancu aj postihnutého na mieste udalosti.",
             "2. Skontrolovať životné funkcie: vedomie a voľnosť dýchacích ciest.",
@@ -1486,11 +1472,6 @@ class RuntimeCore:
                 norm_action = self.parser._normalize(action) if hasattr(self.parser, "_normalize") else action
                 norm_target = self.parser._normalize(target_obj) if hasattr(self.parser, "_normalize") else target_obj
                 norm_target = self._canonicalize_slovak_case(norm_target)
-
-            if not norm_target:
-                if norm_action in ("resuscitovat", "ozivovat"):
-                    norm_action, norm_target = "resuscitovat", "cloveka"
-                    target_obj = "človeka"
 
             target_candidates = {norm_target, target_obj}
             if hasattr(self.parser, "_normalize"):

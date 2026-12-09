@@ -47,6 +47,94 @@ _NOSEBLEED = {
            "a blow to the head, or if you feel weak or dizzy or have trouble breathing. For heavy bleeding or "
            "difficulty breathing, call your local emergency number."),
 }
+# ERC Guidelines 2025, Adult Basic Life Support, Figure 2 and guidance.
+_ERC_BLS = {
+    "origin": "European Resuscitation Council",
+    "article_title": "ERC Guidelines 2025: Adult Basic Life Support",
+    "source_url": "https://www.erc.edu/media/wrhj5sye/gl2025-04-bls-e.pdf#page=4",
+}
+_CPR_REQUEST = {
+    "SK": re.compile(
+        r"ako (?:(?:mam|mame|treba) )?(?:(?:resuscitovat|ozivit|ozivovat)"
+        r"(?: (?:cloveka|osobu|dospeleho(?: cloveka| muza)?|dospelu osobu|dieta|dojca|babatko|novorodenca))?"
+        r"|(?:robit|vykonat|zacat) (?:kpr|resuscitaciu)(?: (?:dospeleho|dietata|dojcata|u dospeleho|u dietata))?"
+        r"|pouzit (?:aed|defibrilator)(?: (?:pri kpr|u dospeleho|u dietata))?)"
+    ),
+    "EN": re.compile(
+        r"how (?:to |(?:do|should|can) (?:i|we|you) )"
+        r"(?:(?:do|give|perform|start) (?:adult |child |infant )?cpr"
+        r"(?: (?:on|for) (?:an? )?(?:adult|person|child|baby|infant|newborn))?"
+        r"|resuscitate (?:an? )?(?:adult|person|child|baby|infant|newborn|someone)"
+        r"|use (?:an? |the )?(?:aed|defibrillator)"
+        r"(?: on (?:an? )?(?:adult|child|baby|infant))?)"
+    ),
+}
+_CPR_FORMS = {
+    "SK": {"zastave srdca", "srdcovej zastave", "zastave obehu", "resuscitacii dospeleho"},
+    "EN": {"cardiac arrest", "suspected cardiac arrest", "adult cardiac arrest", "adult cpr"},
+}
+_CPR_SUBJECT = {
+    "SK": r"(?:(?:dospely(?: clovek| muz)?|dospela osoba|clovek|osoba|muz|zena|otec|mama|matka|niekto|dieta|dojca|babatko|novorodenec) )?",
+    "EN": r"(?:(?:the |an? |my )?(?:adult|person|man|woman|father|mother|dad|mom|child|baby|infant|newborn)|someone|he|she|they) ",
+}
+_CPR_REPORT = {
+    "SK": re.compile(
+        _CPR_SUBJECT["SK"]
+        + r"(?:nereaguje|je v bezvedomi)(?:,? (?:a|ale)|,)? (?:nedycha(?: normalne)?|len lapa po dychu|dycha normalne)"
+        r"(?:(?:,|[.;])? co (?:(?:mam|mame) )?robit)?"
+    ),
+    "EN": re.compile(
+        _CPR_SUBJECT["EN"]
+        + r"(?:is |are )?(?:unresponsive|unconscious|not responding)(?:,? (?:and|but)|,)? "
+        r"(?:(?:is |are )?(?:not breathing(?: normally)?|only gasping|breathing normally)|(?:isn['’]t|aren['’]t) breathing(?: normally)?)"
+        r"(?:(?:,|[.;])? what (?:should i|do i|to) do)?"
+    ),
+}
+_CPR_CHILD = {
+    "SK": re.compile(r"\b(?:dieta|dietata|dietati|dojca|dojcata|babatko|babatka|novorodenca|novorodenec)\b"),
+    "EN": re.compile(r"\b(?:child|baby|infant|newborn)\b"),
+}
+_CPR_NORMAL = {
+    "SK": re.compile(r"\bdycha normalne\b"),
+    "EN": re.compile(r"(?<!not )(?<!n't )(?<!n’t )\bbreathing normally\b"),
+}
+_CPR_TEXT = {
+    "SK": (
+        "Ak človek nereaguje, hneď volaj miestnu tiesňovú linku (na Slovensku 155 alebo 112). "
+        "Ak je bezpečné pristúpiť, zapni hlasitý odposluch, skontroluj dýchanie a riaď sa pokynmi operátora.\n"
+        "Ak dospelý nedýcha normálne alebo len občas lapá po dychu, začni KPR. "
+        "Oboma rukami stláčaj stred hrudníka do hĺbky 5 až 6 cm, 100 až 120-krát za minútu. "
+        "Po každom stlačení nechaj hrudník úplne uvoľniť. "
+        "Ak vieš robiť záchranné vdychy, striedaj 30 stlačení a 2 vdychy; inak stláčaj bez prestávok.\n"
+        "Ak je tam niekto ďalší, pošli ho po AED. Hneď ako je AED k dispozícii, zapni ho, "
+        "prilož elektródy na holý hrudník podľa obrázka a riaď sa pokynmi prístroja. "
+        "Počas analýzy a prípadného výboja sa človeka nikto nesmie dotýkať. "
+        "Keď to AED dovolí, hneď pokračuj v KPR podľa pokynov až do prevzatia záchranármi."
+    ),
+    "EN": (
+        "If the person is unresponsive, call your local emergency number now. "
+        "If it is safe to approach, put the phone on speaker, check breathing and follow the dispatcher’s instructions.\n"
+        "If an adult is not breathing normally or is only gasping, start CPR. "
+        "With both hands, push in the centre of the chest, 5 to 6 cm deep, 100 to 120 times a minute. "
+        "Let the chest rise fully after each push. If trained in rescue breaths, give 2 breaths after every 30 pushes; "
+        "otherwise keep pressing without pausing.\n"
+        "Send another person for an AED if possible. Switch it on as soon as it arrives, put the pads on bare skin "
+        "as shown and follow the device prompts. Nobody should touch the person while the AED checks the rhythm "
+        "or delivers a shock. Resume CPR promptly when the AED allows and follow instructions until responders take over."
+    ),
+}
+_CPR_CALL = {
+    "SK": "Ak ide o skutočnú udalosť, volaj hneď miestnu tiesňovú linku (na Slovensku 155 alebo 112). ",
+    "EN": "If this is happening now, call your local emergency number immediately. ",
+}
+_CPR_CHILD_ONLY = {
+    "SK": "Povedz operátorovi, že ide o dieťa, a uveď jeho vek. Riaď sa jeho pokynmi na resuscitáciu dieťaťa.",
+    "EN": "Tell the dispatcher that this is a child and give their age. Follow the dispatcher’s instructions for paediatric resuscitation.",
+}
+_CPR_NORMAL_ONLY = {
+    "SK": "Ak nereaguje, ale dýcha normálne, nezačínaj stláčanie hrudníka. Sleduj dýchanie a riaď sa pokynmi operátora.",
+    "EN": "If they are unresponsive but breathing normally, do not start chest compressions. Monitor breathing and follow the dispatcher’s instructions.",
+}
 # American Red Cross, with the emergency number localized by the reader.
 _RED_CROSS = {
     "origin": "American Red Cross",
@@ -84,6 +172,29 @@ _FROSTBITE = {
 def first_aid_reply(normalized, language):
     """Match an explicit procedure form; only reviewed facts can answer it."""
     match = _HEAD[language].fullmatch(normalized)
+    cpr_report = _CPR_REPORT[language].fullmatch(normalized)
+    if (cpr_report or _CPR_REQUEST[language].fullmatch(normalized)
+            or (match and match[1] in _CPR_FORMS[language])):
+        if _CPR_CHILD[language].search(normalized):
+            return {
+                "message": _CPR_CALL[language] + _CPR_CHILD_ONLY[language],
+                "entity": "pomoc dieťaťu" if language == "SK" else "child emergency",
+                "response_source": "local_first_aid_reference",
+                "article_provenance": {
+                    "origin": "Resuscitation Council UK",
+                    "article_title": "Paediatric Life Support (basic and advanced)",
+                    "source_url": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/paediatric-basic-life-support-guidelines",
+                },
+            }
+        response = _CPR_TEXT[language]
+        if cpr_report and _CPR_NORMAL[language].search(normalized):
+            response = _CPR_CALL[language] + _CPR_NORMAL_ONLY[language]
+        return {
+            "message": response,
+            "entity": "resuscitácia dospelého" if language == "SK" else "adult CPR",
+            "response_source": "local_first_aid_reference",
+            "article_provenance": dict(_ERC_BLS),
+        }
     stop = _BLEEDING_STOP[language].fullmatch(normalized)
     if ((match and match[1] in _NOSEBLEED_FORMS[language])
             or (stop and stop[1] in _NOSEBLEED_FORMS[language])

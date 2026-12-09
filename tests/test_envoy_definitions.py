@@ -488,6 +488,70 @@ class EnvoyDefinitions(unittest.TestCase):
             with self.subTest(query=query):
                 self.assertIsNone(first_aid_reply(normalize(query), lang))
 
+    def test_adult_cpr_and_aed_are_sourced_offline_and_take_priority(self):
+        for lang, query in (
+            ("sk", "AKO RESUSCITOVAT CLOVEKA?"),
+            ("sk", "Ako mám resuscitovať dospelého?"),
+            ("sk", "Ako použiť AED?"),
+            ("sk", "Čo robiť pri zástave srdca?"),
+            ("sk", "Nereaguje a nedýcha normálne, čo mám robiť?"),
+            ("sk", "Človek nereaguje, len lapá po dychu."),
+            ("en", "How do I perform CPR on an adult?"),
+            ("en", "How do I use an AED?"),
+            ("en", "What should I do about cardiac arrest?"),
+            ("en", "Someone is unresponsive and not breathing normally, what should I do?"),
+            ("en", "He is unresponsive and only gasping."),
+            ("en", "My father is unresponsive and is not breathing normally."),
+            ("en", "They are unresponsive and aren’t breathing normally."),
+        ):
+            with self.subTest(query=query):
+                prior = self.ask("What is an unknown model?" if lang == "en" else "Čo je neznámy model?", lang)
+                self.assertEqual("ENVOY_PROPOSAL", prior["status"])
+                answer = self.ask(query, lang)
+                self.assertEqual("PROCEDURE_QUESTION", answer["inspektor"]["intent"], answer)
+                self.assertEqual("OK", answer["status"], answer)
+                self.assertEqual("adult CPR" if lang == "en" else "resuscitácia dospelého", answer["entity"])
+                msg = answer["message"]
+                self.assertIn("emergency number" if lang == "en" else "tiesňovú linku", msg.split(".")[0])
+                self.assertIn("100 to 120" if lang == "en" else "100 až 120", msg)
+                self.assertIn("AED", msg)
+                self.assertIn("erc.edu/media/wrhj5sye/gl2025-04-bls-e.pdf", answer["source_details"])
+                self.assertEqual("NO_PENDING_REQUEST", self.ask("YES" if lang == "en" else "ÁNO", lang)["inspektor"]["intent"])
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_cpr_does_not_apply_adult_compressions_to_children_or_normal_breathing(self):
+        for lang, query in (
+            ("sk", "Ako resuscitovať dieťa?"),
+            ("sk", "Dieťa nereaguje a nedýcha."),
+            ("sk", "Nereaguje, ale dýcha normálne."),
+            ("en", "How to do CPR on a baby?"),
+            ("en", "The child is unresponsive and not breathing."),
+            ("en", "She is unresponsive but breathing normally."),
+        ):
+            with self.subTest(query=query):
+                answer = self.ask(query, lang)
+                self.assertEqual("PROCEDURE_QUESTION", answer["inspektor"]["intent"], answer)
+                self.assertIn("emergency number" if lang == "en" else "tiesňovú linku", answer["message"])
+                self.assertNotIn("100", answer["message"])
+        self.assertFalse(self.calls)
+
+    def test_cpr_does_not_intercept_definitions_or_metaphors(self):
+        from inspektor_general.controller import normalize
+        from inspektor_general.procedure_questions import first_aid_reply
+
+        for lang, query in (
+            ("SK", "Čo je resuscitácia?"),
+            ("SK", "Čo je AED?"),
+            ("SK", "Ako oživiť firmu?"),
+            ("EN", "What is CPR?"),
+            ("EN", "What is an AED?"),
+            ("EN", "How do I revive an old laptop?"),
+        ):
+            with self.subTest(query=query):
+                self.assertIsNone(first_aid_reply(normalize(query), lang))
+
     def test_wound_pressure_not_returned_for_other_kinds_of_bleeding(self):
         for lang, query in (
             ("sk", "Čo robiť pri vnútornom krvácaní?"),
