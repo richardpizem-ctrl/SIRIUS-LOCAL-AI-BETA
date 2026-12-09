@@ -20,6 +20,33 @@ _BLEEDING_STOP = {
     "SK": re.compile(r"ako (?:mam |mame )?zastavit (.+)"),
     "EN": re.compile(r"how (?:to |do (?:i|we|you) )stop (.+)"),
 }
+_NOSEBLEED_FORMS = {
+    "SK": {"krvacanie z nosa", "krvacani z nosa", "silnom krvacani z nosa",
+           "silne krvacanie z nosa", "krv z nosa"},
+    "EN": {"nosebleed", "a nosebleed", "nosebleeds", "a heavy nosebleed",
+           "nasal bleeding", "bleeding from the nose", "bleeding from my nose"},
+}
+_NOSEBLEED_WHEN = {
+    "SK": re.compile(r"co (?:(?:mam|mame|treba) )?robit,? (?:ked|ak) (?:mi |mu |jej )?(?:tecie krv z nosa|krvaca z nosa|krvaca nos|krvacam z nosa)"),
+    "EN": re.compile(r"(?:what (?:should (?:i|we|you) |to )?do (?:if|when) (?:my|your|someone's) nose (?:is bleeding|bleeds)|(?:my nose is bleeding|i have a nosebleed)(?:,? what (?:should i|to) do)?)"),
+}
+_NHS_NOSEBLEED = {
+    "origin": "NHS",
+    "article_title": "Nosebleed",
+    "source_url": "https://www.nhs.uk/conditions/nosebleed/",
+}
+_NOSEBLEED = {
+    "SK": ("Posaď sa a predkloň hlavu. Nezakláňaj ju. Prstami stlač mäkkú časť nosa "
+           "tesne nad nosnými dierkami a drž bez púšťania 10 až 15 minút. Dýchaj ústami. "
+           "Ak krvácanie po 10 až 15 minútach neprestane, je silné, začalo po údere do hlavy "
+           "alebo cítiš slabosť, závrat či máš ťažkosti s dýchaním, vyhľadaj urgentnú zdravotnú pomoc. "
+           "Pri silnom krvácaní alebo ťažkostiach s dýchaním volaj miestnu tiesňovú linku."),
+    "EN": ("Sit upright and bend forward rather than tipping your head back. Squeeze the soft part of your nose "
+           "just above the nostrils, holding it for 10 to 15 minutes without letting go. Breathe through your mouth. "
+           "Get urgent medical help if it is still bleeding after 10 to 15 minutes, if bleeding is heavy or followed "
+           "a blow to the head, or if you feel weak or dizzy or have trouble breathing. For heavy bleeding or "
+           "difficulty breathing, call your local emergency number."),
+}
 # American Red Cross, with the emergency number localized by the reader.
 _RED_CROSS = {
     "origin": "American Red Cross",
@@ -58,6 +85,15 @@ def first_aid_reply(normalized, language):
     """Match an explicit procedure form; only reviewed facts can answer it."""
     match = _HEAD[language].fullmatch(normalized)
     stop = _BLEEDING_STOP[language].fullmatch(normalized)
+    if ((match and match[1] in _NOSEBLEED_FORMS[language])
+            or (stop and stop[1] in _NOSEBLEED_FORMS[language])
+            or _NOSEBLEED_WHEN[language].fullmatch(normalized)):
+        return {
+            "message": _NOSEBLEED[language],
+            "entity": "krvácanie z nosa" if language == "SK" else "nosebleed",
+            "response_source": "local_first_aid_reference",
+            "article_provenance": dict(_NHS_NOSEBLEED),
+        }
     if ((match and match[1] in _BLEEDING_FORMS[language])
             or (stop and stop[1] in _BLEEDING_FORMS[language])):
         return {
