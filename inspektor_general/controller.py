@@ -304,7 +304,13 @@ class InspectorGeneral:
         body = claim if claim is not None else text
         local_check = presence_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
+            from .element_classification import reply as element_reply
+            local_check = element_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None:
             local_check = classification_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None:
+            from .earth_reference import reply as earth_reply
+            local_check = earth_reply(graph, language, body, wrapped=claim is not None)
         if local_check is not None:
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
@@ -667,6 +673,18 @@ class InspectorGeneral:
                     f"SIRIUS: Rozumiem, že myslíš „{text}“, ale nemám k nemu spoľahlivo priradený miestny záznam. Nič som neuložil.")
             else:
                 session.pending_topic_clarification = dict(question)
+                # Accent folding can collapse distinct terms, e.g. šálka
+                # (cup) and Salka (municipality). Show the two spellings;
+                # a rejected alias is never a definition or identity proof.
+                from .topic_resolution import exact
+                trace = result["audit_trace"]
+                asked, target = trace.get("requested_term"), trace.get("resolved_entity")
+                if (language == "SK" and asked and target and exact(asked) != exact(target)
+                        and normalize(asked) == normalize(target)):
+                    result["candidates"] = [asked, target]
+                    result["message"] = (
+                        f"SIRIUS: Myslíš „{asked}“ alebo „{target}“? "
+                        "Tieto heslá neviem bezpečne stotožniť. Napíš „Myslím …“.")
         if pending is not None:
             _, sk, en = ASPECTS[tuple(result["audit_trace"]["aspect"])]
             result["message"] += (f"\nSearch Wikipedia via Envoy for {en} for ‘{pending.entity}’? [YES/NO]"

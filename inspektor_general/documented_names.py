@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -14,10 +15,20 @@ class DocumentedName:
     aspects: tuple
     source_title: str
     source_url: str
+    match: str = "name"
 
     def evidence(self):
         return {"alternate_name": self.alias, "canonical_name": self.canonical,
                 "source_title": self.source_title, "source_url": self.source_url}
+
+
+def _notation(term, language):
+    # Chemical symbol case is meaningful. Convert only subscript digits,
+    # never compatibility-normalize the letters or accept lookalikes.
+    term = term.strip()
+    if language == "EN":
+        term = re.sub(r"^(?i:a|an|the)\s+", "", term)
+    return term.translate(str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789"))
 
 
 @lru_cache(maxsize=1)
@@ -34,6 +45,12 @@ def _load():
             alias, canonical = row["alias"], row["canonical"]
             title, url = row["source_title"], row["source_url"]
             aspects = tuple(tuple(a) for a in row["aspects"])
+            match = row.get("match", "name")
+            if match not in {"name", "formula"}:
+                return ()
+            if match == "formula" and (not re.fullmatch(r"(?:[A-Z][a-z]?[0-9]*)+", alias)
+                                       or aspects != (("what", "definition"),)):
+                return ()
             link = urlsplit(url)
             if (row["language"] not in {"SK", "EN"} or link.scheme != "https"
                     or not link.hostname or link.username or link.password
@@ -42,7 +59,7 @@ def _load():
                     or exact(alias) == exact(canonical) or not aspects
                     or any(a not in {("what", "definition"), ("what", "use"), *COUNT_LABELS} for a in aspects)):
                 return ()
-            result.append(DocumentedName(row["language"], alias, canonical, aspects, title, url))
+            result.append(DocumentedName(row["language"], alias, canonical, aspects, title, url, match))
         return tuple(result)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return ()
@@ -52,7 +69,8 @@ def lookup(requested, language, aspect):
     from .topic_resolution import spelling_equivalent, surface
     asked = surface(requested, language)
     matches = tuple(row for row in _load() if row.language == language and aspect in row.aspects
-                    and spelling_equivalent(asked, row.alias))
+                    and (_notation(requested, language) == row.alias if row.match == "formula"
+                         else spelling_equivalent(asked, row.alias)))
     return matches[0] if len(matches) == 1 else None
 
 
@@ -61,17 +79,22 @@ def resolve(row, requested, entities, edges):
     from runtime5.TECHNIC import ALIASES, _attributes, _label
     from .topic_resolution import exact, key, surface
     canonical = exact(row.canonical)
-    name = key(surface(requested, row.language))
+    if row.match == "formula":
+        name = _notation(requested, row.language)
+        identity = lambda value: _notation(value, row.language)
+    else:
+        name = key(surface(requested, row.language))
+        identity = key
     # A homonym already present in the graph or a conflicting relation must
     # not be hidden. Do not let graph aliases vouch for the canonical target.
     for stored in entities:
         if exact(stored) != canonical and _attributes(entities[stored]).get("type") != "alias":
-            if name in {key(stored), key(_label(stored, entities))}:
+            if name in {identity(stored), identity(_label(stored, entities))}:
                 return None, "conflict"
     for edge in edges:
         if key(edge["relation"]) not in ALIASES:
             continue
-        if key(edge["source"]) == name and exact(edge["target"]) != canonical:
+        if identity(edge["source"]) == name and exact(edge["target"]) != canonical:
             return None, "conflict"
         if exact(edge["source"]) == canonical:
             return None, "conflict"

@@ -37,6 +37,7 @@ def natural_pair(text, language):
 
 def compare(graph, pair, language):
     from .question_answering import answer_question
+    from .comparison_profiles import compare_profiles, comparison_view
     en = language == "EN"
     heading = "Comparison using local evidence:" if en else "Porovnanie podľa lokálnych podkladov:"
     clarify = ("Please name the two topics you want to compare." if en else
@@ -46,12 +47,16 @@ def compare(graph, pair, language):
     if not pair:
         message = clarify
     else:
-        rows, entities = [], []
+        graph = comparison_view(graph, language)
+        rows, entities, eligible = [], [], True
         for term in pair:
             row = answer_question(graph, {"topic": term, "kind": "what", "aspect": "definition"},
                                   language, raw_text=term, strict_topic=True)
             label = row.get("entity") or term
             entities.append(row.get("entity"))
+            trace = row.get("audit_trace") or {}
+            eligible &= row["status"] == "OK" and trace.get("verdict") in {"audited", "gap"}
+            eligible &= not trace.get("retries")
             if row["status"] == "OK" and not row.get("knowledge_gap"):
                 rows.append(row["message"].removeprefix("SIRIUS: "))
             elif row["status"] in {"AMBIGUOUS", "NEEDS_CLARIFICATION"} and row.get("audit_trace"):
@@ -70,6 +75,15 @@ def compare(graph, pair, language):
                             for part in details)
             status = ("NOT_FOUND", "PARTIAL", "OK")[supported]
             message = heading + "\n" + "\n".join(rows)
+            comparison = compare_profiles(entities, language) if eligible else None
+            if comparison is not None:
+                conclusion, details = comparison
+                message = heading + "\n" + conclusion
+                status = "OK"
+            elif status == "OK":
+                gap = ("I have separate descriptions, but no supported comparison on the same property."
+                       if en else "Mám samostatné opisy, ale nie doložené porovnanie tej istej vlastnosti.")
+                message = gap + "\n" + "\n".join(rows)
     message = "SIRIUS: " + message
     return {"status": status, "message": message, "response": message,
             "comparison_audit": details,
