@@ -1377,7 +1377,9 @@ class RuntimeCore:
                 msg = f"SIRIUS [Envoy]: {fail_err}"
                 self._color_log(msg)
                 status = "NEEDS_CLARIFICATION" if envoy_result.get("status") == "envoy-ambiguous" else "NOT_FOUND"
-                return {"status": status, "entity": ent_name, "message": msg, "response": msg, "dispatcher_result": {"message": msg}}
+                return {"status": status, "entity": ent_name, "message": msg, "response": msg,
+                        "envoy_choices": envoy_result.get("envoy_choices", ()),
+                        "dispatcher_result": {"message": msg}}
 
         if self._awaiting_envoy_confirmation:
             if clean_input in ("nie", "no", "n") or clean_input.startswith("nie ") or clean_input.startswith("no "):

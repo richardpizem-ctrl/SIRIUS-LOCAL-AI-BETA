@@ -24,6 +24,8 @@ class ConversationSession:
     unverified_claim: object = None
     pending_claim_sources: object = None
     pending_topic_clarification: dict | None = None
+    pending_envoy_meanings: tuple | None = None
+    pending_envoy_meaning_lookup: tuple | None = None
 
 
 class InspectorGeneral:
@@ -170,6 +172,8 @@ class InspectorGeneral:
                 if norm in self.SOURCE_QUESTIONS[language]:
                     session.pending_envoy_aspect = None
                     session.pending_claim_sources = None
+                    session.pending_envoy_meanings = None
+                    session.pending_envoy_meaning_lookup = None
                     message = session.last_source_details or (
                         "No previous answer in this session." if en else
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
@@ -192,6 +196,10 @@ class InspectorGeneral:
         en = language == "EN"
         if not text:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
+        meaning_result = self._envoy_meaning_turn(text, language, session)
+        if meaning_result is not None:
+            return meaning_result
+
         clarification = session.pending_topic_clarification
         session.pending_topic_clarification = None
         if clarification:
@@ -447,6 +455,12 @@ class InspectorGeneral:
             result = dict(result)
             result["inspektor"] = {"intent": "RUNTIME", "language": language}
             entity = result.get("entity") or result.get("dispatcher_result", {}).get("entity")
+            options = result.pop("envoy_choices", ())
+            if result.get("status") == "NEEDS_CLARIFICATION" and options and entity:
+                from runtime5.envoy_meanings import TTL, prompt_options
+                session.pending_envoy_meanings = (entity, tuple(options), monotonic() + TTL)
+                return self.reply(prompt_options(entity, options, language), language,
+                                  "ENVOY_MEANING_CHOICE", status="NEEDS_CLARIFICATION")
             if not (yes or no):
                 session.answer = {}
             if (result.get("status") == "OK" and entity and not (yes or no)
@@ -457,6 +471,55 @@ class InspectorGeneral:
                     session.answer = {"input": text, "entity": entity,
                                       "message": result.get("message", result.get("response", ""))}
         return result
+
+    def _envoy_meaning_turn(self, text, language, session):
+        from time import monotonic
+        from runtime5.envoy_aspects import exact_source
+        from runtime5.envoy_meanings import TTL, prompt_lookup, prompt_options, select_option
+
+        en = language == "EN"
+        cancel = text.casefold() == ("no" if en else "nie")
+        confirm = text.casefold() in ({"yes"} if en else {"ano", "áno"})
+        meanings = session.pending_envoy_meanings
+        selected = session.pending_envoy_meaning_lookup
+        session.pending_envoy_meanings = session.pending_envoy_meaning_lookup = None
+        now = monotonic()
+        if selected and selected[2] >= now:
+            topic, row, _ = selected
+            if cancel:
+                return self.reply("Canceled." if en else "Zrušené.", language, "ENVOY_MEANING_CANCELLED")
+            if confirm:
+                result = self.runtime.envoy_execution_layer.execute({
+                    "entity": "envoy://local/" + row["title"], "language": language,
+                    "user_approved": True, "targeted_aspect": "definition",
+                })
+                payload = result.get("normalized") or {}
+                source, excerpt = payload.get("provenance"), payload.get("excerpt")
+                if (result.get("status") == "envoy-success" and isinstance(excerpt, str)
+                        and excerpt.strip() and exact_source(source, row["title"], language)):
+                    return self.reply(excerpt, language, "ENVOY_MEANING_ANSWER",
+                                      entity=row["title"].casefold(), response_source="wikipedia_envoy",
+                                      article_provenance=source)
+                message = ("I could not verify a complete definition for the selected meaning."
+                           if en else "Pre vybraný význam som nenašiel úplnú doloženú definíciu.")
+                return self.reply(message, language, "ENVOY_MEANING_NO_EVIDENCE", status="NOT_FOUND")
+        if meanings and meanings[2] >= now:
+            topic, options, expiry = meanings
+            if cancel:
+                return self.reply("Canceled." if en else "Zrušené.", language, "ENVOY_MEANING_CANCELLED")
+            if choice := select_option(text, options, language):
+                self._clear_pending()
+                session.pending_tool = session.pending_directory = None
+                session.pending_envoy_aspect = session.pending_claim_sources = None
+                session.pending_envoy_meaning_lookup = (topic, choice, now + TTL)
+                return self.reply(prompt_lookup(topic, choice, language), language,
+                                  "ENVOY_MEANING_APPROVAL", status="ENVOY_PROPOSAL")
+            if confirm or (len(text.split()) <= 3 and not re.search(r"[?:]", text)
+                           and all(word.isalpha() for word in text.rstrip(".!").split())):
+                session.pending_envoy_meanings = (topic, options, expiry)
+                return self.reply(prompt_options(topic, options, language), language,
+                                  "ENVOY_MEANING_CHOICE", status="NEEDS_CLARIFICATION")
+        return None
 
     def _grounded(self, question, text, language, session, *, contextual=False, clarifying=False):
         from .question_answering import answer_question

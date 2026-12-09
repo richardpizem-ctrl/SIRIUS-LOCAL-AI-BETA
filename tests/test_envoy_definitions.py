@@ -34,6 +34,7 @@ class EnvoyDefinitions(unittest.TestCase):
         stack.enter_context(patch("sirius_paths.DATA_ROOT", self.root))
         stack.enter_context(patch("socket.socket.connect", side_effect=AssertionError("real network")))
         self.records, self.results, self.redirects, self.calls = {}, {}, {}, []
+        self.meaning_html = {}
         self.http = stack.enter_context(patch("runtime5.envoy_execution_layer_5.requests.get", side_effect=self.api))
         self.app = self.runtime()
 
@@ -55,7 +56,13 @@ class EnvoyDefinitions(unittest.TestCase):
         lang = u.hostname[:2]
         params = parse_qs(u.query)
         self.calls.append((lang, params))
-        if params["action"] == ["opensearch"]:
+        if params["action"] == ["parse"]:
+            assert params["prop"] == ["text"], params
+            assert params["formatversion"] == ["2"], params
+            title = params["page"][0]
+            raw = self.meaning_html.get((lang, title.casefold()))
+            data = {"parse": {"title": title, "text": raw}} if raw else {"error": {}}
+        elif params["action"] == ["opensearch"]:
             query = params["search"][0]
             data = [query, self.results.get((lang, query.casefold()), [])]
         elif params.get("list") == ["search"]:
@@ -80,6 +87,90 @@ class EnvoyDefinitions(unittest.TestCase):
         self.assertIn("[YES/NO]" if lang == "en" else "[ÁNO/NIE]", start["message"], start)
         self.assertEqual(len(self.calls), before)
         return self.ask("YES" if lang == "en" else "ÁNO", lang)
+
+    def _meaning_fixture(self, lang, name, wanted, other, description, extract):
+        self.records[lang, name.casefold()] = page(name, f"Fixture alternatives for {name}.", lang, ambiguous=True)
+        self.records[lang, wanted.casefold()] = page(wanted, extract, lang)
+        def link(title):
+            return "/wiki/" + quote(title.replace(" ", "_"))
+        self.meaning_html[lang, name.casefold()] = (
+            f'<div class="mw-parser-output"><h2>Meanings</h2><ul><li>{description}: <a href="#cite">[1]</a> <a href="{link(wanted)}">{wanted}</a></li>'
+            f'<li><a href="{link(other)}">{other}</a></li>'
+            '<li><a href="https://example.org/wiki/unrelated">Unrelated</a></li></ul></div>')
+        self.results[lang, name.casefold()] = [name]
+
+    def test_spider_meaning_requires_choice_and_separate_exact_consent(self):
+        species = "Pavúky (rad)"
+        definition = "Pavúky sú rad pavúkovcov. Dospelé pavúky majú štyri páry kráčavých nôh."
+        self._meaning_fixture("sk", "Pavúk", species, "Pavúk (pieseň)", "príslušník radu", definition)
+        started = self.ask("Čo je pavúk?")
+        self.assertIn("[ÁNO/NIE]", started["message"])
+        self.assertEqual([], self.calls)
+        choices = self.ask("ÁNO")
+        self.assertEqual("ENVOY_MEANING_CHOICE", choices["inspektor"]["intent"], choices)
+        self.assertIn("Živočích", choices["message"])
+        self.assertIn("Pavúk (pieseň)", choices["message"])
+        self.assertNotIn("Unrelated", choices["message"])
+        self.assertEqual(["Pavúk"], [p["titles"][0] for _, p in self.calls if "titles" in p])
+        before = len(self.calls)
+        self.assertEqual("ENVOY_MEANING_CHOICE", self.ask("ÁNO")["inspektor"]["intent"])
+        self.assertEqual("NO_PENDING_REQUEST", self.ask("ÁNO", session="other")["inspektor"]["intent"])
+        offered = self.ask("Živočích.")
+        self.assertEqual("ENVOY_MEANING_APPROVAL", offered["inspektor"]["intent"], offered)
+        self.assertIn("živočích – pavúk", offered["message"])
+        self.assertIn("[ÁNO/NIE]", offered["message"])
+        self.assertEqual(before, len(self.calls))
+        answer = self.ask("ÁNO")
+        self.assertEqual("ENVOY_MEANING_ANSWER", answer["inspektor"]["intent"], answer)
+        self.assertIn(definition, answer["message"])
+        self.assertEqual(species, answer["article_provenance"]["article_title"])
+        self.assertIn("sk.wikipedia.org/wiki/Pav", answer["source_details"])
+        self.assertEqual([( "sk", [species])], [(lang, p.get("titles")) for lang, p in self.calls[before:]])
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertNotIn("pavúk", self.app.kg_sk.entities)
+        self.assertEqual("NO_PENDING_REQUEST", self.ask("ÁNO")["inspektor"]["intent"])
+
+    def test_english_meaning_and_cancel_new_turn_and_language_boundaries(self):
+        definition = "Bass is the name of several kinds of fish that live in fresh or salt water."
+        self._meaning_fixture("en", "Bass", "Bass (fish)", "Bass (music)", "fish", definition)
+        def options():
+            self.assertIn("[YES/NO]", self.ask("What is Bass?", "en")["message"])
+            return self.ask("YES", "en")
+        self.assertIn("Bass (music)", options()["message"])
+        before = len(self.calls)
+        self.assertEqual("ENVOY_MEANING_APPROVAL", self.ask("The fish.", "en")["inspektor"]["intent"])
+        self.assertEqual("NO_PENDING_REQUEST", self.ask("ÁNO", "sk")["inspektor"]["intent"])
+        self.assertEqual("ENVOY_MEANING_CANCELLED", self.ask("NO", "en")["inspektor"]["intent"])
+        self.assertEqual(before, len(self.calls))
+        options()
+        self.assertEqual("ENVOY_MEANING_APPROVAL", self.ask("1", "en")["inspektor"]["intent"])
+        before = len(self.calls)
+        self.assertEqual("OK", self.ask("What is water?", "en")["status"])
+        self.assertEqual("NO_PENDING_REQUEST", self.ask("YES", "en")["inspektor"]["intent"])
+        self.assertEqual(before, len(self.calls))
+        options()
+        self.assertEqual("ENVOY_MEANING_APPROVAL", self.ask("The fish.", "en")["inspektor"]["intent"])
+        self.assertIn(definition, self.ask("YES", "en")["message"])
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_meaning_lookup_rejects_another_article_and_expired_selection(self):
+        self._meaning_fixture("en", "Bass", "Bass (fish)", "Bass (music)", "fish",
+                              "Bass are fish found in various kinds of aquatic environments.")
+        self.ask("What is Bass?", "en")
+        self.ask("YES", "en")
+        self.ask("The fish", "en")
+        self.records["en", "bass (fish)"] = page("Bass (music)", "Bass is a musical term for a low range.", "en")
+        result = self.ask("YES", "en")
+        self.assertEqual("ENVOY_MEANING_NO_EVIDENCE", result["inspektor"]["intent"])
+        self.assertNotIn("musical term", result["message"])
+        self.assertFalse((self.root / "en.json").exists())
+        self.ask("What is Bass?", "en")
+        self.ask("YES", "en")
+        self.ask("The fish", "en")
+        before = len(self.calls)
+        with patch("time.monotonic", return_value=10**12):
+            self.assertEqual("NO_PENDING_REQUEST", self.ask("YES", "en")["inspektor"]["intent"])
+        self.assertEqual(before, len(self.calls))
 
     def test_source_persists_through_restart_and_source_view_is_offline(self):
         sources = (
