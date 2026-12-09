@@ -739,8 +739,28 @@ class EnvoyExecutionLayer5:
                     confirmed_redirect = target != entity_name.casefold() and target == final_title.casefold()
                     habitat_choices = self._habitat_disambiguation_choices(raw_extract) if habitat_query else []
                     if self._is_disambiguation(page) and not habitat_choices:
+                        choices = []
+                        if not formation_query and not habitat_query:
+                            from .envoy_aspects import suitable_topic
+                            from .envoy_meanings import extract_options
+                            if suitable_topic(final_title) and page.get("ns", 0) == 0:
+                                options_url = (f"https://{wiki_lang}.wikipedia.org/w/api.php?" +
+                                               urllib.parse.urlencode({"action": "parse", "page": final_title,
+                                                   "prop": "text", "format": "json", "formatversion": "2"}))
+                                try:
+                                    if approved_url(options_url):
+                                        options_response = requests.get(options_url, headers=headers,
+                                                                        timeout=5, allow_redirects=False)
+                                        if options_response.status_code == 200 and len(options_response.text) <= 500000:
+                                            row = options_response.json().get("parse", {})
+                                            if (row.get("title", "").casefold() == final_title.casefold()
+                                                    and row.get("ns", 0) == 0):
+                                                choices = extract_options(row.get("text"), final_title, language)
+                                except (requests.RequestException, ValueError, TypeError, AttributeError) as e:
+                                    log5(f"[EnvoyExecutionLayer5] Meaning list unavailable: {e}")
                         return {
                             "status": "envoy-ambiguous",
+                            "envoy_choices": choices,
                             "error": ("This term has multiple meanings. Please specify the field or a full article title."
                                       if is_en else "Pojem má viac významov. Uveď odbor alebo celý názov článku."),
                         }
