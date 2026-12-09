@@ -19,6 +19,16 @@ _OVERVIEW = {
     "SK": re.compile(r"(?:co su bezstavovce|co patri medzi bezstavovce|(?:ktore|ake) (?:zivocichy|zvierata|skupiny zivocichov) patria medzi bezstavovce|(?:uved )?(?:priklady|prehlad) bezstavovcov|co vies o bezstavovcoch|ake su skupiny bezstavovcov|ktore bezstavovce poznas)"),
     "EN": re.compile(r"(?:what are invertebrates|which (?:animals|animal groups) are invertebrates|(?:give )?examples of invertebrates|what animals belong to invertebrates|what do you know about invertebrates)"),
 }
+_EXAMPLES = {
+    "SK": re.compile(r"(?:uved )?priklady (.+?)|(?:ktore|ake) (?:zivocichy|zvierata) patria medzi (.+?)"),
+    "EN": re.compile(r"(?:(?:list|give) )?examples of (.+?)|which animals (?:are|belong to) (.+?)"),
+}
+
+_SAME_FAMILY = {
+    "SK": re.compile(r"(?:patria|patri) (.+?) a (.+?) do (?:tej istej|rovnakej) celade"),
+    "EN": re.compile(r"(?:do|does) (.+?) and (.+?) belong to (?:the )?same family|are (.+?) and (.+?) in (?:the )?same family"),
+}
+
 _DECLARATIVE = {
     "SK": re.compile(r"(.+?) (je|su|patri medzi|patria medzi|nie je|nie su|nepatri medzi|nepatria medzi) (.+)"),
     "EN": re.compile(r"(.+?) (is not|are not|belongs to|belong to|is|are) (.+)"),
@@ -59,8 +69,10 @@ def _load():
         if len({(a, b) for a, b, _ in links}) != len(links):
             return None
         groups, examples = overview["groups"], overview["examples"]
-        if (overview["root"] not in nodes or len(groups) > 8 or len(examples) > 16
-                or any(n not in nodes for n in groups + examples)):
+        families = overview.get("families", [])
+        if (overview["root"] not in nodes or len(groups) > 8 or len(examples) > 16 or len(families) > 8
+                or any(n not in nodes for n in groups + examples + families)
+                or len(set(families)) != len(families)):
             return None
         return nodes, sources, links, overview, aliases
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -151,9 +163,17 @@ def reply(graph, language, body, *, wrapped=False):
     if not data or len(body) > 180:
         return None
     _, _, _, info, aliases = data
-    overview = bool(not wrapped and _OVERVIEW[language].fullmatch(key(body.strip().rstrip("?.! "))))
-    pair = None if overview else _pair(body, language, aliases[language], wrapped)
-    if not overview and pair is None:
+    norm = key(body.strip().rstrip("?.! "))
+    overview = bool(not wrapped and _OVERVIEW[language].fullmatch(norm))
+    analogy = None
+    if not wrapped and (match := _SAME_FAMILY[language].fullmatch(norm)):
+        left, right = (_node(aliases[language], term, language) for term in match.groups() if term)
+        analogy = (left, right) if left and right and left != right else None
+    examples_of = None
+    if not overview and not wrapped and (match := _EXAMPLES[language].fullmatch(norm)):
+        examples_of = _node(aliases[language], next(x for x in match.groups() if x), language)
+    pair = None if overview or examples_of else _pair(body, language, aliases[language], wrapped)
+    if not overview and not examples_of and analogy is None and pair is None:
         return None
     en = language == "EN"
     from sirius_paths import DATA_ROOT
@@ -174,6 +194,32 @@ def reply(graph, language, body, *, wrapped=False):
 
     def audit(a, b):
         return _audit(labels[a], labels[b], language, evidence, denied, disputed)
+
+    if analogy:
+        # Comparison is explanatory only: each named entity must have a separate,
+        # audited direct link to the same explicitly designated family.
+        a, b = analogy
+        families = []
+        for example in analogy:
+            supported = {}
+            for family in info.get("families", ()):
+                trace = audit(example, family)
+                if trace["verdict"] == "audited" and len(trace["evidence"]) == 1:
+                    supported[family] = trace
+            families.append(supported)
+        if len(families[0]) == len(families[1]) == 1 and families[0].keys() == families[1].keys():
+            family = next(iter(families[0]))
+            message = (f"Yes. {labels[a].capitalize()} and {labels[b]} belong to the same family: {labels[family]}."
+                       if en else f"Áno. {labels[a].capitalize()} a {labels[b]} patria do rovnakej čeľade: {labels[family]}.")
+            parts = [{"label": labels[example], "audit_trace": traces[family]}
+                     for example, traces in zip(analogy, families)]
+        else:
+            message = ("I cannot verify a shared family from my local evidence."
+                       if en else "Spoločnú čeľaď neviem potvrdiť z miestnych podkladov.")
+            parts = []
+        return {"entity": labels[a], "message": message, "response": message, "status": "OK",
+                "knowledge_gap": not parts, "comparison_audit": parts,
+                "inspektor": {"intent": "CLASSIFICATION_COMPARISON", "language": language}}
 
     if overview:
         parts, rows = [], []
@@ -196,6 +242,28 @@ def reply(graph, language, body, *, wrapped=False):
         header = "Examples of invertebrate groups (not a complete list):" if en else "Príklady skupín bezstavovcov (nie úplný zoznam):"
         message = "\n".join([header, *rows]) if rows else ("I have no supported examples." if en else "Nemám doložené príklady.")
         return {"entity": labels[root], "status": "OK" if rows else "NOT_FOUND",
+                "message": message, "response": message, "comparison_audit": parts,
+                "inspektor": {"intent": "CLASSIFICATION_OVERVIEW", "language": language}}
+
+    if examples_of:
+        # Inverse lookup lists only descendants whose forward paths survive audit.
+        # It never reverses the type-of predicate or implies a complete list.
+        target = labels[examples_of]
+        parts = []
+        for example in labels:
+            if example == examples_of:
+                continue
+            trace = audit(example, examples_of)
+            if trace["verdict"] == "audited":
+                parts.append({"label": labels[example], "audit_trace": trace})
+            if len(parts) == 12:
+                break
+        if parts:
+            prefix = "Supported examples (not exhaustive): " if en else "Doložené príklady (neúplný zoznam): "
+            message = prefix + ", ".join(part["label"] for part in parts) + "."
+        else:
+            message = "I have no supported examples." if en else "Nemám doložené príklady."
+        return {"entity": target, "status": "OK" if parts else "NOT_FOUND",
                 "message": message, "response": message, "comparison_audit": parts,
                 "inspektor": {"intent": "CLASSIFICATION_OVERVIEW", "language": language}}
 

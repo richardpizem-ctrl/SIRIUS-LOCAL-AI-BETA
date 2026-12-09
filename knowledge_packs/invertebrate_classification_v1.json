@@ -163,6 +163,101 @@
         "leeches",
         "leech"
       ]
+    },
+    "animals": {
+      "SK": [
+        "živočíchy",
+        "zvieratá",
+        "živočích",
+        "zviera",
+        "animalia",
+        "živočíšna ríša",
+        "živočíchov",
+        "zvierat"
+      ],
+      "EN": [
+        "animals",
+        "animal",
+        "animalia",
+        "animal kingdom"
+      ]
+    },
+    "vertebrates": {
+      "SK": [
+        "stavovce",
+        "stavovec",
+        "stavovcov"
+      ],
+      "EN": [
+        "vertebrates",
+        "vertebrate"
+      ]
+    },
+    "mammals": {
+      "SK": [
+        "cicavce",
+        "cicavec",
+        "cicavcov"
+      ],
+      "EN": [
+        "mammals",
+        "mammal"
+      ]
+    },
+    "canids": {
+      "SK": [
+        "psovité",
+        "psovité šelmy",
+        "canidae",
+        "psovitých",
+        "psovitých šeliem"
+      ],
+      "EN": [
+        "canids",
+        "canid",
+        "canidae"
+      ]
+    },
+    "felids": {
+      "SK": [
+        "mačkovité",
+        "mačkovité šelmy",
+        "felidae",
+        "mačkovitých",
+        "mačkovitých šeliem"
+      ],
+      "EN": [
+        "felids",
+        "felid",
+        "felidae",
+        "cat family"
+      ]
+    },
+    "lion": {
+      "SK": [
+        "lev",
+        "lev pustinný",
+        "panthera leo"
+      ],
+      "EN": [
+        "lion",
+        "lions",
+        "panthera leo"
+      ]
+    },
+    "wolf": {
+      "SK": [
+        "vlk",
+        "vlk dravý",
+        "vlk sivý",
+        "canis lupus"
+      ],
+      "EN": [
+        "wolf",
+        "wolves",
+        "gray wolf",
+        "canis lupus"
+      ]
     }
   },
   "sources": {
@@ -190,6 +285,31 @@
       "Natural History Museum, University of Oslo",
       "The helminth collection",
       "https://www.nhm.uio.no/english/collections/zoological/helminth/"
+    ],
+    "animals": [
+      "Australian Museum",
+      "What are worms?",
+      "https://australian.museum/learn/species-identification/ask-an-expert/what-are-worms/"
+    ],
+    "mammals": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Mammalia",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=179913"
+    ],
+    "felids": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Felidae",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=180580"
+    ],
+    "wolf": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Canis lupus",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=180596"
+    ],
+    "lion": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Panthera leo",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=183803"
     ]
   },
   "links": [
@@ -262,6 +382,41 @@
       "leeches",
       "annelids",
       "annelids"
+    ],
+    [
+      "invertebrates",
+      "animals",
+      "animals"
+    ],
+    [
+      "vertebrates",
+      "animals",
+      "animals"
+    ],
+    [
+      "mammals",
+      "vertebrates",
+      "mammals"
+    ],
+    [
+      "canids",
+      "mammals",
+      "wolf"
+    ],
+    [
+      "felids",
+      "mammals",
+      "felids"
+    ],
+    [
+      "lion",
+      "felids",
+      "lion"
+    ],
+    [
+      "wolf",
+      "canids",
+      "wolf"
     ]
   ],
   "overview": {
@@ -280,6 +435,10 @@
       "octopuses",
       "earthworms",
       "leeches"
+    ],
+    "families": [
+      "felids",
+      "canids"
     ]
   }
 }

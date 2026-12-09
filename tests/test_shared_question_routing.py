@@ -464,6 +464,9 @@ class SharedRouting(unittest.TestCase):
                 self.assertEqual("NEEDS_CLARIFICATION", result["status"])
                 self.assertEqual([], result["evidence"])
                 self.assertNotIn("WRONG_TOPIC", result["message"])
+                if asked == "šálka":
+                    self.assertEqual(["šálka", "salka"], result["candidates"])
+                    self.assertIn("„šálka“ alebo „salka“", result["message"])
                 self.assertEqual("rejected", result["audit_trace"]["verdict"])
                 self.assertEqual(["alias_topic_mismatch"], result["audit_trace"]["gaps"])
                 self.assertEqual(asked, result["audit_trace"]["requested_term"])
@@ -671,3 +674,15 @@ class SharedRouting(unittest.TestCase):
         self.assertEqual("rejected",r["audit_trace"]["verdict"])
         self.assertEqual([],r["evidence"])
         self.assertEqual([],self.legacy)
+
+
+def load_tests(loader, suite, pattern):
+    # Windows CI runs this regression file by exact name. Include the
+    # focused suites there; full discovery already runs them separately.
+    if pattern == "test_shared_question_routing.py":
+        for name in (
+            "test_animal_taxonomy", "test_chemical_notation", "test_comparison_profiles",
+            "test_earth_reference", "test_element_classification",
+        ):
+            suite.addTests(loader.loadTestsFromName(name))
+    return suite

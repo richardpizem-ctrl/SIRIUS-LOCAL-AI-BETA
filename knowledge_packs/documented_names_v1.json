@@ -48,6 +48,12 @@
       "aspects": [["what", "leg_count"]],
       "source_title": "Texas Parks and Wildlife Department: Awesome Ants",
       "source_url": "https://tpwd.texas.gov/education/resources/keep-texas-wild/awesome-ants/background-for-teachers"
-    }
+    },
+    {"language": "SK", "alias": "H2O", "canonical": "voda", "aspects": [["what", "definition"]], "source_title": "PubChem CID 962 - Water", "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/962", "match": "formula"},
+    {"language": "SK", "alias": "Co", "canonical": "kobalt", "aspects": [["what", "definition"]], "source_title": "PubChem - Periodic Table", "source_url": "https://pubchem.ncbi.nlm.nih.gov/periodic-table/", "match": "formula"},
+    {"language": "SK", "alias": "CO", "canonical": "oxid uhoľnatý", "aspects": [["what", "definition"]], "source_title": "PubChem CID 281 - Carbon Monoxide", "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/281", "match": "formula"},
+    {"language": "EN", "alias": "H2O", "canonical": "water", "aspects": [["what", "definition"]], "source_title": "PubChem CID 962 - Water", "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/962", "match": "formula"},
+    {"language": "EN", "alias": "Co", "canonical": "cobalt", "aspects": [["what", "definition"]], "source_title": "PubChem - Periodic Table", "source_url": "https://pubchem.ncbi.nlm.nih.gov/periodic-table/", "match": "formula"},
+    {"language": "EN", "alias": "CO", "canonical": "carbon monoxide", "aspects": [["what", "definition"]], "source_title": "PubChem CID 281 - Carbon Monoxide", "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/281", "match": "formula"}
   ]
 }

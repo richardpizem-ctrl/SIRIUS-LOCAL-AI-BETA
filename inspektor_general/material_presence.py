@@ -13,6 +13,7 @@ from .explanation_contract import (
     Claim, Draft, Evidence, Request, key,
 )
 from .general import _result
+from .element_classification import exact_element_name
 
 
 _COMPOSITION = ("NASA", "The Atmosphere: Getting a Handle on Carbon Dioxide",
@@ -65,9 +66,11 @@ def _parse(body, language, wrapped):
             continue
         if match := pattern.fullmatch(normalized):
             gas = next(part for part in match.groups() if part is not None)
-            # Exact documented gas names only; leave numerical, region-specific,
-            # and unrelated questions to their original handlers.
-            label = _GASES[language].get(gas.removesuffix(" present") if language == "EN" else gas)
+            # Recognize the presence question independently of available facts.
+            # Known element names without a supported presence path are gaps, not
+            # disproofs or whole-sentence Wikipedia titles.
+            term = gas.removesuffix(" present") if language == "EN" else gas
+            label = _GASES[language].get(term) or exact_element_name(term, language)
             if label:
                 return label, neg
     return None
@@ -139,6 +142,8 @@ def reply(graph, language, body, *, wrapped=False):
     path = material_presence_path(gas, target, evidence)
     if denied is None:
         verdict = auditor.Verdict("rejected", reasons=("anti_graph_unavailable",))
+    elif not path and gas not in _GASES[language].values():
+        verdict = auditor.Verdict("gap", reasons=("missing_material_presence_evidence",))
     elif not path:
         have = {(e.subject, e.predicate, e.value) for e in evidence if not e.negative}
         gaps = tuple(reason for triple, reason in (
