@@ -199,6 +199,18 @@ class InspectorGeneral:
         en = language == "EN"
         if not text:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
+        # Read-only first aid takes priority over lookup, learning and actions.
+        from .procedure_questions import first_aid_reply
+        if procedure := first_aid_reply(norm, language):
+            self._clear_pending()
+            session.answer = {}
+            session.pending_tool = session.pending_directory = None
+            session.pending_self = False
+            session.pending_envoy_aspect = session.pending_topic_clarification = None
+            session.unverified_claim = session.pending_claim_sources = None
+            session.pending_envoy_meanings = session.pending_envoy_meaning_lookup = None
+            session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
+            return self.reply(language=language, intent="PROCEDURE_QUESTION", **procedure)
         meaning_result = self._envoy_meaning_turn(text, language, session)
         if meaning_result is not None:
             return meaning_result

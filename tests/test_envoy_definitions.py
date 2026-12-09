@@ -393,6 +393,46 @@ class EnvoyDefinitions(unittest.TestCase):
                 self.assertNotIn(title.casefold(), self.app.kg_en.entities)
                 self.assertFalse((self.root / "en.json").exists())
 
+    def test_frostbite_procedure_is_offline_and_clears_old_consent(self):
+        for lang, query, entity in (
+            ("sk", "CO ROBIŤ PRI OMRZLINE?", "omrzlina"),
+            ("sk", "Co robit pri omrzlinach?", "omrzlina"),
+            ("sk", "Čo mám robiť pri omrzlinách?", "omrzlina"),
+            ("sk", "Prvá pomoc pri omrzline?", "omrzlina"),
+            ("en", "What should I do about frostbite?", "frostbite"),
+            ("en", "What should I do if someone has frostbite?", "frostbite"),
+            ("en", "First aid for frostbite?", "frostbite"),
+        ):
+            with self.subTest(query=query):
+                prior = self.ask("What is an unknown model?" if lang == "en" else "Čo je neznámy model?", lang)
+                self.assertEqual("ENVOY_PROPOSAL", prior["status"])
+                answer = self.ask(query, lang)
+                self.assertEqual("PROCEDURE_QUESTION", answer["inspektor"]["intent"], answer)
+                self.assertEqual("OK", answer["status"], answer)
+                self.assertEqual(entity, answer["entity"])
+                self.assertIn("medical help" if lang == "en" else "zdravotnú pomoc", answer["message"])
+                self.assertIn("emergency number" if lang == "en" else "tiesňovú linku", answer["message"])
+                self.assertIn("https://www.nhs.uk/conditions/frostbite/", answer["source_details"])
+                self.assertEqual("NO_PENDING_REQUEST", self.ask("YES" if lang == "en" else "ÁNO", lang)["inspektor"]["intent"])
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_procedure_is_not_a_definition_or_manufacture_query(self):
+        self.app.kg_sk.add_entity("omrzlina", {"definition_brief": "Local definition of frostbite."})
+        definition = self.ask("Čo je omrzlina?")
+        self.assertIn("Local definition", definition["message"])
+        make = self.ask("Z čoho sa vyrába syr?")
+        self.assertNotEqual("PROCEDURE_QUESTION", make["inspektor"]["intent"])
+        self.assertEqual("material", make["question"]["aspect"], make)
+        for lang, query in (("sk", "Čo robiť pri poruche stroja?"),
+                            ("en", "What should I do about an unknown injury?")):
+            answer = self.ask(query, lang)
+            self.assertEqual("PROCEDURE_QUESTION", answer["inspektor"]["intent"], answer)
+            self.assertEqual("NOT_FOUND", answer["status"], answer)
+            self.assertNotIn("NHS", answer["source_details"])
+        self.assertFalse(self.calls)
+
     def test_ambiguity_never_writes_or_chooses_first_sense(self):
         cases = (
             ("sk", "Meniskus", "Meniskus môže byť: útvar alebo optický pojem."),
