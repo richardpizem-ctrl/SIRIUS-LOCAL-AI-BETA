@@ -145,6 +145,12 @@ Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.
 - **Skúšky SK/EN:** „Čo je sklo?“ / “What is glass?”; „Z čoho sa vyrába sklo?“ / “What is glass made from?”; „Aké suroviny sa používajú na výrobu skla?“ / “What raw materials are used to make glass?”; kontrola „Ako sa vyrába sklo?“ / “How is glass made?”. Overiť aj podobné otázky na existujúcich pojmoch, aby oprava nebola výnimkou len pre sklo.
 - **Očakávanie:** Použiť relevantný lokálny podklad a zobraziť jeho zdroj. Ak pojem existuje, ale podklad o surovinách chýba, pomenovať presne túto medzeru a ponúknuť cielený Envoy až na výslovný súhlas. Bez hádania a bez zásahu do živého grafu počas skúšok.
 
+## Otvorené: otázka na meno SIRIUS-u
+
+- **Nahlásené 13. decembra 2026:** Na „AKO SA VOLÁŠ?“ panel odpovedal, že pre činnosť „sa voláš“ nemá technologický postup (`intent=RUNTIME`). Presné miesto nesprávneho smerovania treba overiť v kóde; nejde o doplnenie pojmu do grafu.
+- **Očakávanie a skúšky v kópii:** „Ako sa voláš?“, „Ako sa volas?“, „Jak sa voláš?“, „Kto si?“ / „What’s your name?“, „What are you called?“, „Who are you?“ majú ísť do existujúcej vetvy identity a odpovedať v jazyku rozhrania bez Envoya a bez zápisu do grafu.
+- **Kontroly proti vedľajším chybám:** „Ako sa volá hlavné mesto Slovenska?“ / „What is the capital of Slovakia called?“ nemá odpovedať menom asistenta; „Ako sa vyrába sklo?“ / „How is glass made?“ má zostať otázkou na postup.
+
 ## Údržba testov
 
 - **Údržba GitHub Actions (otvorené):** Pri najbližšej úprave testov overiť prechod `actions/checkout@v4` a `actions/setup-python@v5` na podporované vydania pre Node.js 24. Nemeniť maticu Python 3.10/3.12 ani lokálnu inštaláciu. Overiť všetky štyri kontroly a potvrdiť, že varovanie o Node.js 20 zmizlo. Zatiaľ bez zmeny pracovných postupov.
