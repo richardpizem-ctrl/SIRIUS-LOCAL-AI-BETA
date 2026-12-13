@@ -158,6 +158,12 @@ Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.
 - **Diagnostika v izolovanej kópii:** Porovnať „Aký je rozdiel medzi magnetizmom a elektromagnetizmom?“ s „Porovnaj magnetizmus a elektromagnetizmus“ a v EN s „What is the difference between magnetism and electromagnetism?“. Oddelene overiť rozpoznanie skloňovaných názvov a načítanie už uložených definícií z Envoya do porovnania. Skúsiť aj inú dvojicu, aby nevznikla výnimka len pre tieto dva pojmy.
 - **Očakávanie:** Použiť dostupné lokálne podklady aj offline po reštarte, zachovať zdroj pri každom pojme a uviesť len doložený rozdiel. Ak existujú definície, ale nepodkladajú konkrétny rozdiel, jasne povedať, že chýba opora pre porovnanie, nie že chýbajú oba pojmy. Nevyžadovať opätovné učenie ani automaticky volať Envoy.
 
+### Ďalšia chyba porovnávania: chémia verzus fyzika
+
+- **Nahlásené 13. decembra 2026 (SK panel):** Pri otázke „Aký je rozdiel medzi chémiou a fyzikou?“ SIRIUS zobrazil definíciu fyziky, no pri chémii požiadal o výber medzi „chemia“ a „chémia“. Rozdiel neuviedol. Pri fyzike zobrazil uložený podklad s označením `externá_znalostná_báza`, bez presnej URL.
+- **Skúšky v kópii:** Porovnať „Aký je rozdiel medzi chémiou a fyzikou?“, „Aky je rozdiel medzi chemiou a fyzikou?“ a „Porovnaj chémiu a fyziku“. Overiť, či zápisy `chemia` a `chémia` označujú tú istú entitu. Ak áno, ponúknuť len jeden pojem; pri rozdielnych významoch zachovať spresnenie. Pridať EN skúšku „What is the difference between chemistry and physics?“ a kontrolu skutočnej nejednoznačnosti (`bass`).
+- **Očakávanie:** Použiť oddelené podklady oboch pojmov a uviesť len doložený rozdiel. Ak chýba podklad len pre jeden pojem alebo pre samotný rozdiel, pomenovať to presne; nevymýšľať URL ani nezlučovať grafové záznamy len podľa odstránenej diakritiky.
+
 ## Údržba testov
 
 - **Údržba GitHub Actions (otvorené):** Pri najbližšej úprave testov overiť prechod `actions/checkout@v4` a `actions/setup-python@v5` na podporované vydania pre Node.js 24. Nemeniť maticu Python 3.10/3.12 ani lokálnu inštaláciu. Overiť všetky štyri kontroly a potvrdiť, že varovanie o Node.js 20 zmizlo. Zatiaľ bez zmeny pracovných postupov.
