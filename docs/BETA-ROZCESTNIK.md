@@ -152,6 +152,12 @@ Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.
 - **Kontrolné otázky na sebapopis:** V SK paneli „Kto si?“ podľa hlásenia funguje a snímka po „Čo je tvojou úlohou?“ ukazuje opis schopností a hraníc. Po oprave musí „Kto si?“ / „Who are you?“ naďalej odpovedať na identitu a „Čo je tvojou úlohou?“ / „What is your role?“ na úlohu a schopnosti, nie len menom.
 - **Kontroly proti vedľajším chybám:** „Ako sa volá hlavné mesto Slovenska?“ / „What is the capital of Slovakia called?“ nemá odpovedať menom asistenta; „Ako sa vyrába sklo?“ / „How is glass made?“ má zostať otázkou na postup.
 
+## Otvorené: porovnanie magnetizmu a elektromagnetizmu
+
+- **Nahlásené 13. decembra 2026 (SK panel):** Samostatná otázka na magnetizmus zobrazila definíciu so zdrojom. Pri elektromagnetizme Envoy po výslovnom súhlase získal definíciu a log potvrdil jej uloženie s presnou URL. Napriek tomu opakované porovnanie pre oba pojmy hlásilo „nemám použiteľný lokálny podklad“ a neukázalo zdroje.
+- **Diagnostika v izolovanej kópii:** Porovnať „Aký je rozdiel medzi magnetizmom a elektromagnetizmom?“ s „Porovnaj magnetizmus a elektromagnetizmus“ a v EN s „What is the difference between magnetism and electromagnetism?“. Oddelene overiť rozpoznanie skloňovaných názvov a načítanie už uložených definícií z Envoya do porovnania. Skúsiť aj inú dvojicu, aby nevznikla výnimka len pre tieto dva pojmy.
+- **Očakávanie:** Použiť dostupné lokálne podklady aj offline po reštarte, zachovať zdroj pri každom pojme a uviesť len doložený rozdiel. Ak existujú definície, ale nepodkladajú konkrétny rozdiel, jasne povedať, že chýba opora pre porovnanie, nie že chýbajú oba pojmy. Nevyžadovať opätovné učenie ani automaticky volať Envoy.
+
 ## Údržba testov
 
 - **Údržba GitHub Actions (otvorené):** Pri najbližšej úprave testov overiť prechod `actions/checkout@v4` a `actions/setup-python@v5` na podporované vydania pre Node.js 24. Nemeniť maticu Python 3.10/3.12 ani lokálnu inštaláciu. Overiť všetky štyri kontroly a potvrdiť, že varovanie o Node.js 20 zmizlo. Zatiaľ bez zmeny pracovných postupov.
