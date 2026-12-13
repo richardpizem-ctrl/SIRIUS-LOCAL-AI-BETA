@@ -138,6 +138,13 @@ Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.
 - Živočíchy: existujúci TECHNIC a Audítor zvládli vyššie zaradenie, opačný výpis príkladov aj spoločnú čeľaď pri dvoch samostatne doložených väzbách. Nový druh D bol overený v testovacom balíku s jedinou doloženou hranou do čeľade. Nejde o automatické učenie neznámych druhov; stravu ani ďalšie vlastnosti nededí. Prieskumník nepridaný.
 - Windows kópia: 327 testov, 11 samostatných skúšok, korpus 106 pôvodných entít (74 SK, 32 EN), 236 otázok pokrývajúcich 118 prvkov v oboch jazykoch a 16 offline otázok cez skutočný vstup. Zhoda 441 kontrolných súčtov. Samostatne prešlo 53 testov cez vstup existujúcej kontroly GitHub Actions. Ikona, plocha a živé grafy bez zmeny.
 
+## Otvorené: sklo — rozpoznanie pojmu a surovín
+
+- **Nahlásené 13. decembra 2026:** SIRIUS podľa skúšky v paneli nevedel spracovať pojem „sklo“ vrátane otázky „Z čoho sa vyrába sklo?“. Príčina zatiaľ nie je potvrdená.
+- **Diagnostika v izolovanej kópii:** Oddelene overiť, či sa `sklo` / `glass` nájde v lokálnom grafe, či otázka smeruje na suroviny a či pre ne existuje doložený podklad. Definícia, suroviny a výrobný postup sú odlišné požiadavky.
+- **Skúšky SK/EN:** „Čo je sklo?“ / “What is glass?”; „Z čoho sa vyrába sklo?“ / “What is glass made from?”; „Aké suroviny sa používajú na výrobu skla?“ / “What raw materials are used to make glass?”; kontrola „Ako sa vyrába sklo?“ / “How is glass made?”. Overiť aj podobné otázky na existujúcich pojmoch, aby oprava nebola výnimkou len pre sklo.
+- **Očakávanie:** Použiť relevantný lokálny podklad a zobraziť jeho zdroj. Ak pojem existuje, ale podklad o surovinách chýba, pomenovať presne túto medzeru a ponúknuť cielený Envoy až na výslovný súhlas. Bez hádania a bez zásahu do živého grafu počas skúšok.
+
 ## Údržba testov
 
 - **Údržba GitHub Actions (otvorené):** Pri najbližšej úprave testov overiť prechod `actions/checkout@v4` a `actions/setup-python@v5` na podporované vydania pre Node.js 24. Nemeniť maticu Python 3.10/3.12 ani lokálnu inštaláciu. Overiť všetky štyri kontroly a potvrdiť, že varovanie o Node.js 20 zmizlo. Zatiaľ bez zmeny pracovných postupov.
