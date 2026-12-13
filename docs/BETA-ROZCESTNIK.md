@@ -148,7 +148,8 @@ Pozorované 5. decembra 2026: Envoy uložil zhrnutie končiace skratkou „resp.
 ## Otvorené: otázka na meno SIRIUS-u
 
 - **Nahlásené 13. decembra 2026:** Na „AKO SA VOLÁŠ?“ panel odpovedal, že pre činnosť „sa voláš“ nemá technologický postup (`intent=RUNTIME`). Presné miesto nesprávneho smerovania treba overiť v kóde; nejde o doplnenie pojmu do grafu.
-- **Očakávanie a skúšky v kópii:** „Ako sa voláš?“, „Ako sa volas?“, „Jak sa voláš?“, „Kto si?“ / „What’s your name?“, „What are you called?“, „Who are you?“ majú ísť do existujúcej vetvy identity a odpovedať v jazyku rozhrania bez Envoya a bez zápisu do grafu.
+- **Očakávanie a skúšky v kópii:** „Ako sa voláš?“, „Ako sa volas?“, „Jak sa voláš?“ / „What’s your name?“, „What are you called?“ majú ísť do existujúcej vetvy identity a odpovedať v jazyku rozhrania bez Envoya a bez zápisu do grafu.
+- **Kontrolné otázky na sebapopis:** V SK paneli „Kto si?“ podľa hlásenia funguje a snímka po „Čo je tvojou úlohou?“ ukazuje opis schopností a hraníc. Po oprave musí „Kto si?“ / „Who are you?“ naďalej odpovedať na identitu a „Čo je tvojou úlohou?“ / „What is your role?“ na úlohu a schopnosti, nie len menom.
 - **Kontroly proti vedľajším chybám:** „Ako sa volá hlavné mesto Slovenska?“ / „What is the capital of Slovakia called?“ nemá odpovedať menom asistenta; „Ako sa vyrába sklo?“ / „How is glass made?“ má zostať otázkou na postup.
 
 ## Údržba testov
