@@ -30,6 +30,7 @@ class ConversationSession:
     pending_envoy_meaning_count: tuple | None = None
     count_followup_aspect: tuple | None = None
     recipe_followup_entity: str | None = None
+    pending_envoy_recipe: object = None
 
 
 class InspectorGeneral:
@@ -174,6 +175,7 @@ class InspectorGeneral:
             self._load(session)
             try:
                 if norm in self.SOURCE_QUESTIONS[language]:
+                    session.pending_envoy_recipe = None
                     session.pending_envoy_aspect = None
                     session.pending_claim_sources = None
                     session.pending_envoy_meanings = None
@@ -219,6 +221,8 @@ class InspectorGeneral:
         en = language == "EN"
         previous_count = session.count_followup_aspect
         session.count_followup_aspect = None
+        pending_recipe = session.pending_envoy_recipe
+        session.pending_envoy_recipe = None
         previous_recipe_entity = session.recipe_followup_entity
         session.recipe_followup_entity = None
         if not text:
@@ -235,6 +239,16 @@ class InspectorGeneral:
             session.pending_envoy_meanings = session.pending_envoy_meaning_lookup = None
             session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             return self.reply(language=language, intent="PROCEDURE_QUESTION", **procedure)
+        if pending_recipe is not None:
+            exact_reply = text.casefold()
+            if exact_reply == ("no" if en else "nie"):
+                self._clear_pending()
+                return self.reply("Cancelled." if en else "Zrušené.", language, "ENVOY_CANCELLED")
+            if exact_reply in ({"yes"} if en else {"áno", "ano"}):
+                from .recipe_envoy import approved_recipe
+                self._clear_pending()
+                result = approved_recipe(self.runtime, pending_recipe, language)
+                return self.reply(language=language, intent="ENVOY_RECIPE_RESULT", **result)
         meaning_result = self._envoy_meaning_turn(text, language, session)
         if meaning_result is not None:
             return meaning_result
@@ -367,8 +381,14 @@ class InspectorGeneral:
             session.pending_topic_clarification = None
             session.answer = {}
             intent = "RECIPE_QUESTION" if culinary else "PREPARATION_QUESTION"
-            return self.reply(language=language, intent=intent,
-                              **recipe_reply(graph, language, candidate, culinary=culinary))
+            result = recipe_reply(graph, language, candidate, culinary=culinary)
+            if culinary:
+                from .recipe_envoy import recipe_offer
+                if offer := recipe_offer(self.runtime, graph, result, language):
+                    session.pending_envoy_recipe, message = offer
+                    return self.reply(language=language, intent="ENVOY_RECIPE_PROPOSAL",
+                                      **{**result, "status": "ENVOY_PROPOSAL", "message": message})
+            return self.reply(language=language, intent=intent, **result)
 
         from .comparison_questions import natural_pair, compare
 

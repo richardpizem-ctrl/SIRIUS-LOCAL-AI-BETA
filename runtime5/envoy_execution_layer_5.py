@@ -247,12 +247,14 @@ class EnvoyExecutionLayer5:
         return search_term.capitalize(), ""
 
     @staticmethod
-    def _article_url(title, wiki_lang):
+    def _article_url(title, wiki_lang, *, recipe=False):
         params = {
             "action": "query", "titles": title, "prop": "extracts|info|pageprops",
             "inprop": "url", "ppprop": "disambiguation", "explaintext": 1, "exsectionformat": "wiki",
             "format": "json", "redirects": 1,
         }
+        if recipe:
+            params.pop("explaintext")  # Keep structured recipe lists.
         return f"https://{wiki_lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(params)
 
     @staticmethod
@@ -399,11 +401,12 @@ class EnvoyExecutionLayer5:
             from .envoy_aspects import ASPECTS, COUNT_FIELDS, aspect_excerpt, count_evidence, exact_source, suitable_topic
             entity_name = url.removeprefix("envoy://local/")
             if (not url.startswith("envoy://local/") or not suitable_topic(entity_name)
-                    or targeted_aspect not in {*(spec[0] for spec in ASPECTS.values()), *COUNT_FIELDS}):
+                    or targeted_aspect not in {*(spec[0] for spec in ASPECTS.values()), *COUNT_FIELDS, "recipe"}
+                    or (targeted_aspect == "recipe" and language not in {"SK", "EN"})):
                 return {"status": "envoy-error"}
             # For a known topic, query only its exact article. Do not send the
             # whole question to the web or treat a similarly named page as proof.
-            target_search_url = self._article_url(entity_name, wiki_lang)
+            target_search_url = self._article_url(entity_name, wiki_lang, recipe=targeted_aspect == "recipe")
 
         elif url.startswith("envoy://local/"):
             entity_name = url.replace("envoy://local/", "").strip()
@@ -517,6 +520,15 @@ class EnvoyExecutionLayer5:
                 provenance = self._page_source(page, wiki_lang)
                 if not exact_source(provenance, entity_name, language):
                     return {"status": "envoy-not-found"}
+                if targeted_aspect == "recipe":
+                    from .envoy_recipe import recipe_from_extract, recipe_source
+                    if not recipe_source(provenance, entity_name, language):
+                        return {"status": "envoy-not-found"}
+                    recipe = recipe_from_extract(page.get("extract"), language)
+                    if not recipe:
+                        return {"status": "envoy-not-found"}
+                    return {"status": "envoy-success", "normalized": {
+                        "aspect": "recipe", "recipe": recipe, "provenance": provenance}}
                 if targeted_aspect in COUNT_FIELDS:
                     count = count_evidence(page["title"], page.get("extract"), targeted_aspect, language)
                     if count is None:
