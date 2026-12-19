@@ -37,7 +37,7 @@ def natural_pair(text, language):
 
 def compare(graph, pair, language):
     from .question_answering import answer_question
-    from .comparison_profiles import compare_profiles, comparison_view
+    from .comparison_profiles import compare_profiles, compare_scope, comparison_view
     en = language == "EN"
     heading = "Comparison using local evidence:" if en else "Porovnanie podľa lokálnych podkladov:"
     clarify = ("Please name the two topics you want to compare." if en else
@@ -75,7 +75,8 @@ def compare(graph, pair, language):
                             for part in details)
             status = ("NOT_FOUND", "PARTIAL", "OK")[supported]
             message = heading + "\n" + "\n".join(rows)
-            comparison = compare_profiles(entities, language) if eligible else None
+            comparison = (compare_profiles(entities, language)
+                          or compare_scope(graph, entities, details, language)) if eligible else None
             if comparison is not None:
                 conclusion, details = comparison
                 message = heading + "\n" + conclusion

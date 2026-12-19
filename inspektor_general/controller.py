@@ -29,6 +29,7 @@ class ConversationSession:
     selected_envoy_meaning: tuple | None = None
     pending_envoy_meaning_count: tuple | None = None
     count_followup_aspect: tuple | None = None
+    recipe_followup_entity: str | None = None
 
 
 class InspectorGeneral:
@@ -195,6 +196,19 @@ class InspectorGeneral:
                     aspect = tuple(trace.get("aspect") or ())
                     if trace.get("verdict") == "audited" and aspect in COUNT_LABELS and trace.get("claims"):
                         session.count_followup_aspect = aspect
+                    entity = result.get("entity")
+                    intent = (result.get("inspektor") or {}).get("intent")
+                    if entity and result.get("status") == "OK" and (
+                        (trace.get("verdict") == "audited" and aspect == ("what", "definition")
+                         and trace.get("claims"))
+                        or (intent in {"RUNTIME", "ENVOY_MEANING_ANSWER"}
+                            and result.get("response_source") == "wikipedia_envoy"
+                            and (result.get("article_provenance") or {}).get("source_url"))
+                        or (intent == "RUNTIME" and entity == session.answer.get("entity")
+                            and re.match(r"^(?:co je|what is) ", norm))
+                        or intent == "RECIPE_QUESTION"
+                    ):
+                        session.recipe_followup_entity = entity
                 return result
             finally:
                 self._save(session)
@@ -205,6 +219,8 @@ class InspectorGeneral:
         en = language == "EN"
         previous_count = session.count_followup_aspect
         session.count_followup_aspect = None
+        previous_recipe_entity = session.recipe_followup_entity
+        session.recipe_followup_entity = None
         if not text:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
         # Read-only first aid takes priority over lookup, learning and actions.
@@ -311,6 +327,9 @@ class InspectorGeneral:
         if local_check is None:
             from .earth_reference import reply as earth_reply
             local_check = earth_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None:
+            from .cuisine_membership import reply as cuisine_reply
+            local_check = cuisine_reply(graph, language, body, wrapped=claim is not None)
         if local_check is not None:
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
@@ -332,6 +351,22 @@ class InspectorGeneral:
                     and targeted_envoy.shareable_claim(claim)):
                 session.unverified_claim = targeted_envoy.ClaimSearch(claim, monotonic() + 120)
             return result
+        from .procedure_questions import recipe_subject, recipe_reply, culinary_subject
+        recipe = recipe_subject(text, language)
+        candidate = recipe or previous_recipe_entity
+        # "Prepare" is not necessarily a culinary verb. Don't capture
+        # unrelated procedure questions that have a named/contextual topic.
+        is_prepare = re.search(r"\b(?:pripravit|prepare)\b", norm)
+        if recipe is not None and (not is_prepare or not candidate
+                                   or culinary_subject(graph, candidate, language)):
+            self._clear_pending()
+            session.pending_tool = session.pending_directory = None
+            session.pending_self = False
+            session.pending_topic_clarification = None
+            session.answer = {}
+            return self.reply(language=language, intent="RECIPE_QUESTION",
+                              **recipe_reply(graph, language, recipe or previous_recipe_entity))
+
         from .comparison_questions import natural_pair, compare
 
         pair = natural_pair(text, language)
@@ -617,6 +652,9 @@ class InspectorGeneral:
                     message = f"{label} ({title}): {evidence['value']}."
                     if evidence["pairs"] is not None:
                         message += f" ({evidence['pairs']} × 2)"
+                    # Carry only the validated property, not the value,
+                    # subject, source, or consent, to the next turn.
+                    session.count_followup_aspect = ("what", aspect)
                     return self.reply(message, language, "ENVOY_MEANING_COUNT_ANSWER",
                                       entity=title.casefold(), response_source="wikipedia_envoy_count",
                                       article_provenance=source, count_evidence=evidence["sentence"])

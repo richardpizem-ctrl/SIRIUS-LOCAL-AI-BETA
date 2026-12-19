@@ -594,6 +594,17 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         _, trace = general.run(request, ())
         message = (f"SIRIUS: I cannot verify the topic ‘{requested}’. Please specify the term." if en else
                    f"SIRIUS: Pojem „{requested}“ neviem spoľahlivo priradiť. Spresni, prosím, čo myslíš.")
+        # A rejected generic-to-specific alias may help the user clarify,
+        # but it supplies neither identity proof nor evidence for an answer.
+        from .topic_resolution import narrower_alias_candidate
+        if resolution.resolution_type == "alias" and narrower_alias_candidate(requested, entity, language):
+            message = (
+                f"SIRIUS: Do you mean '{requested}' in general, or the specific entry '{entity}'? "
+                "Reply 'I mean …' with the full term." if en else
+                f'SIRIUS: Myslíš „{requested}“ všeobecne alebo konkrétne „{entity}“? '
+                'Napíš „Myslím …“ s celým názvom.'
+            )
+            base["candidates"] = [requested, entity]
         return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
                 "message": message, "response": message, "audit_trace": trace}
     snapshot = _collect_evidence(request, entities, edges)
