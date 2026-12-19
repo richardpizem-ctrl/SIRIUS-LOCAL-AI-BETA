@@ -132,8 +132,9 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                     assert definition in ask_recipe(question)['message']
                     assert ask_recipe(inspect)['inspektor']['intent']=='PROVENANCE'
                     recipe=ask_recipe(followup)
-                    assert recipe['entity']==name_key and recipe['inspektor']['intent']=='RECIPE_QUESTION',recipe
+                    assert recipe['entity']==name_key and recipe['inspektor']['intent']=='ENVOY_RECIPE_PROPOSAL',recipe
                     assert recipe['audit_trace']['gaps']==['missing_evidence'] and definition not in recipe['message'],recipe
+                    assert ask_recipe('NIE' if language=='SK' else 'NO')['inspektor']['intent']=='ENVOY_CANCELLED'
                     assert ask_recipe(yes)['inspektor']['intent']=='NO_PENDING_REQUEST'
                 finally:
                     if saved is None:

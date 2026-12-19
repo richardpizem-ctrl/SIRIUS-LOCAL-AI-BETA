@@ -59,9 +59,9 @@ class FollowupRegression(unittest.TestCase):
                 self.assertEqual("NEEDS_CLARIFICATION", f.ask(short, lang, session="other")["status"])
                 for q in (short, direct):
                     answer = f.ask(q, lang)
-                    self.assertEqual("RECIPE_QUESTION", answer["inspektor"]["intent"], answer)
+                    self.assertEqual("ENVOY_RECIPE_PROPOSAL", answer["inspektor"]["intent"], answer)
                     self.assertEqual(entity, answer["entity"])
-                    self.assertEqual("NOT_FOUND", answer["status"])
+                    self.assertEqual("ENVOY_PROPOSAL", answer["status"])
                     self.assertEqual(["missing_evidence"], answer["audit_trace"]["gaps"], answer)
                     self.assertNotIn(body, answer["message"])
                 graph = f.app.kg_en if lang == "en" else f.app.kg_sk
@@ -109,11 +109,11 @@ class FollowupRegression(unittest.TestCase):
                 self.assertEqual("PROVENANCE", f.ask(provenance, lang)["inspektor"]["intent"])
                 answer = f.ask(short, lang)
                 self.assertEqual(entity, answer["entity"], answer)
-                self.assertEqual("RECIPE_QUESTION", answer["inspektor"]["intent"], answer)
+                self.assertEqual("ENVOY_RECIPE_PROPOSAL", answer["inspektor"]["intent"], answer)
                 self.assertEqual(["missing_evidence"], answer["audit_trace"]["gaps"], answer)
                 self.assertNotIn(body, answer["message"])
-                yes = "ÁNO" if lang == "sk" else "YES"
-                self.assertEqual("NO_PENDING_REQUEST", f.ask(yes, lang)["inspektor"]["intent"])
+                no = "NIE" if lang == "sk" else "NO"
+                self.assertEqual("ENVOY_CANCELLED", f.ask(no, lang)["inspektor"]["intent"])
                 self.assertEqual(before, len(f.calls))
 
     def test_context_binding_does_not_depend_on_description_wording(self):
