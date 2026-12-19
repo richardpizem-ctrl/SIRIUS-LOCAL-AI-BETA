@@ -89,3 +89,60 @@ class FollowupRegression(unittest.TestCase):
             result = self.fx.ask(query, lang)
             self.assertNotEqual("RECIPE_QUESTION", result["inspektor"]["intent"], result)
         self.assertFalse(self.fx.calls)
+
+    def test_existing_definition_with_real_wording_keeps_its_topic(self):
+        for lang, name, definition, short, body in (
+            ("sk", "Zemiakový šalát", "Čo je zemiakový šalát?", "Ako ho pripraviť?",
+             "Zemiakový šalát je druh jedla konzumovaný v mnohých krajinách sveta."),
+            ("en", "Potato salad", "What is potato salad?", "How do I prepare it?",
+             "Potato salad is a type of dish eaten in many countries."),
+        ):
+            with self.subTest(lang=lang):
+                f = self.fx
+                entity = name.casefold()
+                f.records[lang, entity] = fixture.page(name, body, lang)
+                f.accepted(definition, lang)
+                f.app = f.runtime()  # Read the stored Envoy result after restart.
+                before = len(f.calls)
+                self.assertIn(body, f.ask(definition, lang)["message"])
+                provenance = "Aký je zdroj?" if lang == "sk" else "Show source"
+                self.assertEqual("PROVENANCE", f.ask(provenance, lang)["inspektor"]["intent"])
+                answer = f.ask(short, lang)
+                self.assertEqual(entity, answer["entity"], answer)
+                self.assertEqual("RECIPE_QUESTION", answer["inspektor"]["intent"], answer)
+                self.assertEqual(["missing_evidence"], answer["audit_trace"]["gaps"], answer)
+                self.assertNotIn(body, answer["message"])
+                yes = "ÁNO" if lang == "sk" else "YES"
+                self.assertEqual("NO_PENDING_REQUEST", f.ask(yes, lang)["inspektor"]["intent"])
+                self.assertEqual(before, len(f.calls))
+
+    def test_context_binding_does_not_depend_on_description_wording(self):
+        for lang, topic, definition, short, body in (
+            ("sk", "šalátový tanier", "Čo je šalátový tanier?", "Ako ho pripraviť?", "Šalátový tanier sa podáva studený."),
+            ("en", "salad plate", "What is a salad plate?", "How do I prepare it?", "A salad plate is served cold."),
+        ):
+            graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
+            graph.add_entity(topic, {"definition": {"text": body, "source_url": "https://example.test/definition"}})
+            self.assertIn(body, self.fx.ask(definition, lang)["message"])
+            answer = self.fx.ask(short, lang)
+            self.assertEqual(topic, answer["entity"], answer)
+            self.assertEqual("PREPARATION_QUESTION", answer["inspektor"]["intent"], answer)
+            self.assertEqual(["missing_evidence"], answer["audit_trace"]["gaps"], answer)
+            missing = self.fx.ask(short, lang, session="other")
+            self.assertEqual("NEEDS_CLARIFICATION", missing["status"], missing)
+            self.assertEqual("PREPARATION_QUESTION", missing["inspektor"]["intent"], missing)
+        self.assertFalse(self.fx.calls)
+
+    def test_contextual_tool_preparation_is_not_a_recipe(self):
+        for lang, topic, definition, short, body in (
+            ("sk", "kladivo", "Čo je kladivo?", "Ako ho pripraviť?", "Kladivo je ručný nástroj."),
+            ("en", "hammer", "What is a hammer?", "How do I prepare it?", "A hammer is a hand tool."),
+        ):
+            graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
+            graph.add_entity(topic, {"definition": {"text": body, "source_url": "https://example.test/tool"}})
+            self.fx.ask(definition, lang)
+            answer = self.fx.ask(short, lang)
+            self.assertEqual("PREPARATION_QUESTION", answer["inspektor"]["intent"], answer)
+            self.assertEqual(topic, answer["entity"], answer)
+            self.assertEqual("NOT_FOUND", answer["status"], answer)
+        self.assertFalse(self.fx.calls)
