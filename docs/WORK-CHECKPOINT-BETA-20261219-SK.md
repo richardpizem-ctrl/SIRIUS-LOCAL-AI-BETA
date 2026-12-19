@@ -12,3 +12,5 @@ Základ je Windows BETA po PR #82. Táto vetva nemení uložené grafy používa
 | Krátke nadviazanie po Envoy | Po overenom počte kolies sa prenesie iba otázka na počet kolies. Nová entita dostane vlastný údaj a zdroj, nie starý počet ani súhlas. |
 
 Pred nasadením: schváliť PR, potom aktualizovať plochu osobitne a ručne overiť nový výstup v paneli. Lokálna slučka HTTP testuje doručenie nového obsahu a zdroja, nie natívne vykreslenie Windows okna ani zotavenie po jeho časovom limite.
+
+Doplnenie po skúške na ploche: „Ako ho pripraviť?“ zachová pojem z predchádzajúcej definície aj vtedy, keď formulácia definície nezodpovedá kuchárskemu slovníku. Otázka bez predchádzajúcej témy vyžiada spresnenie. Všeobecná príprava nepoužíva vetvu receptov; bez doloženého postupu systém nepoužije definíciu ani neodošle zámennú otázku do Envoy.

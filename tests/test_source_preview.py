@@ -107,6 +107,39 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 trace=proof['dispatcher_result']['data']
                 assert trace['inspektor']['intent']=='PROVENANCE',proof
                 assert trace['source_details']==answer['source_details'],proof
+            for language,name,definition,question,followup,inspect,yes in (
+                    ('SK','Zemiakový šalát','Zemiakový šalát je druh jedla konzumovaný v mnohých krajinách sveta.',
+                     'Čo je zemiakový šalát?', 'Ako ho pripraviť?', 'Aký je zdroj?', 'ÁNO'),
+                    ('EN','Potato salad','Potato salad is a type of dish eaten in many countries.',
+                     'What is potato salad?', 'How do I prepare it?', 'Show source', 'YES')):
+                graph = app.runtime.kg_sk if language=='SK' else app.runtime.kg_en
+                name_key = name.casefold()
+                saved = graph.entities.get(name_key)
+                graph.entities[name_key] = {'attributes': {'definition': {
+                    'text': definition, 'source_url': 'https://example.invalid/salad-definition', 'origin': 'Fixture'}}}
+                try:
+                    def ask_recipe(text):
+                        c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                        try:
+                            c.request('POST','/',body=json.dumps({'text':text,'language':language}),
+                                      headers={'Content-Type':'application/json'})
+                            response=c.getresponse()
+                            payload=json.loads(response.read())
+                            assert response.status==200,payload
+                            return payload['dispatcher_result']['data']
+                        finally:
+                            c.close()
+                    assert definition in ask_recipe(question)['message']
+                    assert ask_recipe(inspect)['inspektor']['intent']=='PROVENANCE'
+                    recipe=ask_recipe(followup)
+                    assert recipe['entity']==name_key and recipe['inspektor']['intent']=='RECIPE_QUESTION',recipe
+                    assert recipe['audit_trace']['gaps']==['missing_evidence'] and definition not in recipe['message'],recipe
+                    assert ask_recipe(yes)['inspektor']['intent']=='NO_PENDING_REQUEST'
+                finally:
+                    if saved is None:
+                        graph.entities.pop(name_key)
+                    else:
+                        graph.entities[name_key]=saved
             for language,title,field,use,query,how in [
                     ('SK','gyroskop','aplikácie','Stabilizácia obrazu vo fotoaparáte.',
                      'Na čo sa používa gyroskop?', 'Ako funguje gyroskop?'),

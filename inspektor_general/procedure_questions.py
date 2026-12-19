@@ -267,7 +267,8 @@ def culinary_subject(graph, subject, language):
         return False
     if attrs[0].get("recipe_steps"):
         return True
-    lead = r"(?:is|are) (?:a |an )?(?:dish|salad|soup)\b" if language == "EN" else r"(?:je|su) (?:jedlo|pokrm|salat|polievka)\b"
+    lead = (r"(?:is|are) (?:a |an )?(?:(?:type|kind) of )?(?:dish|salad|soup)\b" if language == "EN"
+            else r"(?:je|su) (?:(?:druh|typ) (?:jedla|pokrmu|salatu|polievky)|jedlo|pokrm|salat|polievka)\b")
     for field in ("zhrnutie", "definition", "definition_brief"):
         value = attrs[0].get(field)
         value = value.get("text") if isinstance(value, dict) else value
@@ -276,7 +277,7 @@ def culinary_subject(graph, subject, language):
     return False
 
 
-def recipe_reply(graph, language, subject):
+def recipe_reply(graph, language, subject, *, culinary=True):
     """Audit explicitly sourced recipe steps, never a definition or an alias."""
     from urllib.parse import urlsplit
     from runtime5.TECHNIC import _attributes
@@ -286,8 +287,12 @@ def recipe_reply(graph, language, subject):
 
     en = language == "EN"
     if not subject:
-        return {"message": "Which recipe do you mean? Please name the dish." if en else
-                "Ktor\u00fd recept mysl\u00ed\u0161? Nap\u00ed\u0161 n\u00e1zov jedla.", "status": "NEEDS_CLARIFICATION"}
+        if culinary:
+            message = ("Which recipe do you mean? Please name the dish." if en else
+                       "Ktorý recept myslíš? Napíš názov jedla.")
+        else:
+            message = "What would you like to prepare?" if en else "Čo chceš pripraviť?"
+        return {"message": message, "status": "NEEDS_CLARIFICATION"}
     requested = surface(subject, language)
     candidates = [name for name, row in graph.entities.items()
                   if _attributes(row).get("type") != "alias"
@@ -300,12 +305,12 @@ def recipe_reply(graph, language, subject):
     entity = candidates[0] if candidates else requested
     resolved = TopicResolution(subject, entity, "direct" if exact(entity) == requested else "normalized",
                                "recipe")
-    request = Request(language, entity, ("how", "recipe"), resolved)
+    request = Request(language, entity, ("how", "recipe" if culinary else "preparation"), resolved)
     evidence = ()
     attrs = _attributes(graph.entities.get(entity, {}))
     steps = attrs.get("recipe_steps")
     provenance = attrs.get("recipe_steps_provenance")
-    if (isinstance(steps, (tuple, list)) and 1 <= len(steps) <= 24
+    if (culinary and isinstance(steps, (tuple, list)) and 1 <= len(steps) <= 24
             and all(isinstance(step, str) and 1 <= len(step.strip()) <= 500
                     and not any(ord(ch) < 32 for ch in step) for step in steps)
             and isinstance(provenance, dict)

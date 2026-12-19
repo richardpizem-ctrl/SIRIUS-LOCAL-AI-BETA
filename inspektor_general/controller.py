@@ -354,18 +354,21 @@ class InspectorGeneral:
         from .procedure_questions import recipe_subject, recipe_reply, culinary_subject
         recipe = recipe_subject(text, language)
         candidate = recipe or previous_recipe_entity
-        # "Prepare" is not necessarily a culinary verb. Don't capture
-        # unrelated procedure questions that have a named/contextual topic.
+        # Bind a short preparation question to the immediately preceding
+        # audited topic first. Wording in a definition can label the answer,
+        # but must not prevent binding or send a pronoun to Envoy as a title.
         is_prepare = re.search(r"\b(?:pripravit|prepare)\b", norm)
-        if recipe is not None and (not is_prepare or not candidate
-                                   or culinary_subject(graph, candidate, language)):
+        culinary = recipe is not None and (not is_prepare or bool(
+            candidate and culinary_subject(graph, candidate, language)))
+        if recipe is not None and (recipe == "" or culinary):
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
             session.pending_self = False
             session.pending_topic_clarification = None
             session.answer = {}
-            return self.reply(language=language, intent="RECIPE_QUESTION",
-                              **recipe_reply(graph, language, recipe or previous_recipe_entity))
+            intent = "RECIPE_QUESTION" if culinary else "PREPARATION_QUESTION"
+            return self.reply(language=language, intent=intent,
+                              **recipe_reply(graph, language, candidate, culinary=culinary))
 
         from .comparison_questions import natural_pair, compare
 
