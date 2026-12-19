@@ -2,6 +2,7 @@
 import re
 
 INGREDIENTS = ("what", "ingredients")
+OXIDE_COMPOSITION = ("what", "oxide_composition")
 MATERIAL = ("what", "material")
 PRODUCTS_FROM = ("what", "products_from")
 MILK_TYPE = ("what", "milk_type")
@@ -66,13 +67,14 @@ def count_followup_topic(text, language):
     return None
 
 
-NEW_ASPECTS = {INGREDIENTS, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF,
+NEW_ASPECTS = {INGREDIENTS, OXIDE_COMPOSITION, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF,
                *REFERENCE_PROPERTIES, *COUNT_LABELS}
 
 MATERIAL_REL = {"vyraba sa z", "vyrobene z", "stavia sa z", "material", "made from", "made of", "material of"}
 MILK_REL = {"druh mlieka", "milk type", *MATERIAL_REL}
 ATTRIBUTE_KEYS = {
     INGREDIENTS: {"composition", "ingredients", "zlozenie", "zlozky"},
+    OXIDE_COMPOSITION: {"oxide_composition"},
     MATERIAL: {"materials", "material", "made_from", "vyrobene_z"},
     MILK_TYPE: {"milk_type", "druh_mlieka"},
     USE: {"uses", "use", "purpose", "application", "applications", "usage", "aplikacia", "aplikacie", "ucel", "pouzitie", "vyuzitie", "stored_use_excerpt"},
@@ -111,6 +113,9 @@ SK = (
     (PRODUCTS_FROM, r"co sa da vyrobit zo? (.+)"),
     (INGREDIENTS, r"z coho sa sklad(?:a|aju) (.+)"),
     (MATERIAL, r"z coho (?:je|su)(?: vyroben(?:e|y|a))? (.+)"),
+    (MATERIAL, r"(?:ake suroviny|ake materialy) sa pouzivaju na vyrobu (.+)"),
+    (MATERIAL, r"(?:z akych surovin|z akych materialov) sa vyrab(?:a|aju) (.+)"),
+    (OXIDE_COMPOSITION, r"ake oxidy obsahuje (.+)"),
     (MATERIAL, r"z coho sa vyrab(?:a|aju) (.+)"),
     (USERS_OF, r"(?:co|kto|aky stroj|ktory stroj|ake stroje|ktore stroje|ake zariadenia) (?:pouziva|pouzivaju|vyuziva|vyuzivaju) (.+)"),
     (USE, r"(?:na ?co|na aky ucel) (?:sa )?(?:pouziva(?:ju)?|pouzivame|vyuziva(?:ju)?|sluzi(?:a)?) (.+)"),
@@ -126,6 +131,8 @@ EN = (
     (MILK_TYPE, r"what (?:kind of |type of )?milk (?:is|are) (.+?) made (?:from|of)"),
     (PRODUCTS_FROM, r"what (?:is|are|can be) (?:made|produced) from (.+)"),
     (INGREDIENTS, r"what (?:do|does) (.+?) consist of"),
+    (MATERIAL, r"(?:what|which) (?:raw materials|materials) (?:are used to make|go into making) (.+)"),
+    (OXIDE_COMPOSITION, r"(?:what|which) oxides (?:does|do) (.+?) contain"),
     (MATERIAL, r"what (?:is|are) (.+?) made (?:of|from)"),
     (USERS_OF, r"(?:what|who|(?:what|which) (?:machines?|devices?|tools?)) (?:use|uses) (.+)"),
     (USE, r"what (?:is|are) (.+?) used for"),
@@ -218,6 +225,10 @@ def inflected_topic(topic, names, normalize):
             variants.update((word[:-1], word[:-1] + "o", word[:-1] + "a"))
     if len(word) >= 4 and word.endswith("y"):
         variants.add(word[:-1] + "a")
+    if len(word) >= 5 and word.endswith("izmu"):
+        variants.add(word + "s")
+    if len(word) >= 6 and word.endswith("izmom"):
+        variants.add(word[:-2] + "us")
     if len(word) >= 5 and word.endswith("om"):
         variants.add(word[:-2])
     if len(word) >= 5 and word.endswith("ou"):

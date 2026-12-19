@@ -115,6 +115,22 @@ def build_resolution(requested, entity, language, *, graph_alias=False, route="n
     return TopicResolution(requested, entity, mode, route)
 
 
+def narrower_alias_candidate(requested, target, language):
+    """Recognize a plausible more specific label for clarification, never for identity."""
+    asked = key(surface(requested, language)).split()
+    words = key(surface(target, language)).split()
+    if not asked or len(words) <= len(asked):
+        return False
+    if any(words[i:i + len(asked)] == asked for i in range(len(words) - len(asked) + 1)):
+        return True
+    if language == "EN":
+        return len(asked) == 1 and any(asked[0] == word + "s" for word in words)
+    if len(asked) == 1 and len(asked[0]) >= 5 and asked[0][-1:] in {"i", "y"}:
+        # Legacy alias keys may carry a plural form. This is just a hint.
+        return asked[0][:-1] in words
+    return False
+
+
 def check_topic(request):
     """Independently verify the identity binding before allowing fact auditing."""
     info = request.resolution

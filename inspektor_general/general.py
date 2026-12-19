@@ -7,6 +7,7 @@ from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS
 MAX_RETRIES = 1
 
 RULE_NAMES = {
+    "sourced_cuisine_membership": ("zaradenie podľa uloženého článku", "membership from a stored article"),
     "stored_attribute": ("uložený podklad", "stored attribute"),
     "stored_relation": ("uložený vzťah", "stored relation"),
     TAXONOMY: ("dva kroky typu „je druh“", "two explicit type-of links"),

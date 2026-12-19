@@ -314,6 +314,50 @@
           "operation_mechanism": {"text": "Kvapalina vstupuje do stredu obežného kolesa. Rotujúce lopatky ju zrýchľujú smerom k okraju. V rozširujúcej sa výtlačnej časti sa časť energie prúdenia premieňa na tlak.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"},
           "operation_causes": {"text": "Obežné koleso prenáša energiu z hnacieho hriadeľa na kvapalinu. Časť získanej energie sa premení na vyšší tlak, ktorý umožňuje kvapalinu dopravovať.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"}
         }
+      },
+      "sklo": {
+        "attributes": {
+          "definition_brief": {
+            "text": "Sklo je amorfná tuhá látka. Na rozdiel od kryštálu nemá pravidelné usporiadanie na veľké vzdialenosti.",
+            "origin": "Corning",
+            "source_url": "https://www.corning.com/worldwide/en/innovation/materials-science/glass/how-glass-made.html"
+          },
+          "materials": {
+            "text": "Bežné sodnovápenaté sklo sa vyrába najmä z kremičitého piesku, sódy (uhličitanu sodného) a vápenca. Pri iných druhoch skla sa vstupné suroviny môžu líšiť.",
+            "origin": "Corning",
+            "source_url": "https://www.corning.com/worldwide/en/innovation/materials-science/glass/how-glass-made.html"
+          }
+        }
+      },
+      "sodnovápenaté sklo": {
+        "attributes": {
+          "aliases": [
+            "bežné sodnovápenaté sklo",
+            "bežného sodnovápenatého skla"
+          ],
+          "materials": {
+            "text": "Bežné sodnovápenaté sklo sa vyrába najmä z kremičitého piesku, sódy (uhličitanu sodného) a vápenca. Pri iných druhoch skla sa vstupné suroviny môžu líšiť.",
+            "origin": "Corning",
+            "source_url": "https://www.corning.com/worldwide/en/innovation/materials-science/glass/how-glass-made.html"
+          }
+        }
+      },
+      "sklo typu float": {
+        "attributes": {
+          "aliases": [
+            "hotové sklo typu float"
+          ],
+          "materials": {
+            "text": "Medzi vstupné suroviny pri výrobe plaveného skla patria kremičitý piesok, sóda, dolomit, vápenec, síran sodný a sklenené črepy.",
+            "origin": "Pilkington",
+            "source_url": "https://www.pilkington.com/en/gbl/knowledge-hub-selection/architectural-and-technical-glass-knowledge-hub/learn-about-glass-technology/the-float-process/raw-materials"
+          },
+          "oxide_composition": {
+            "text": "V hotovom plavenom skle sú typicky oxid kremičitý (SiO₂), oxid sodný (Na₂O), oxid vápenatý (CaO), oxid horečnatý (MgO) a podľa zloženia aj oxid hlinitý (Al₂O₃).",
+            "origin": "Pilkington",
+            "source_url": "https://www.pilkington.com/en/gbl/knowledge-hub-selection/architectural-and-technical-glass-knowledge-hub/learn-about-glass-technology/the-float-process/raw-materials"
+          }
+        }
       }
     },
     "EN": {
@@ -624,6 +668,49 @@
           "definition_brief": {"text": "A centrifugal pump moves liquid using a rotating impeller.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"},
           "operation_mechanism": {"text": "Liquid enters at the centre of the impeller. The rotating vanes accelerate it outwards. In the widening discharge passage, some of the flow energy becomes pressure.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"},
           "operation_causes": {"text": "The impeller transfers energy from the drive shaft to the liquid. Some of that energy becomes higher pressure, which enables the pump to move the liquid.", "source_url": "https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=95"}
+        }
+      },
+      "glass": {
+        "attributes": {
+          "definition_brief": {
+            "text": "Glass is an amorphous solid. Unlike a crystal, it lacks long-range structural order.",
+            "origin": "Corning",
+            "source_url": "https://www.corning.com/worldwide/en/innovation/materials-science/glass/how-glass-made.html"
+          },
+          "materials": {
+            "text": "The main raw materials for ordinary soda-lime glass are silica sand, soda ash (sodium carbonate), and limestone. Other types of glass can use different raw materials.",
+            "origin": "Corning",
+            "source_url": "https://www.corning.com/worldwide/en/innovation/materials-science/glass/how-glass-made.html"
+          }
+        }
+      },
+      "soda-lime glass": {
+        "attributes": {
+          "aliases": [
+            "ordinary soda-lime glass"
+          ],
+          "materials": {
+            "text": "The main raw materials for ordinary soda-lime glass are silica sand, soda ash (sodium carbonate), and limestone. Other types of glass can use different raw materials.",
+            "origin": "Corning",
+            "source_url": "https://www.corning.com/worldwide/en/innovation/materials-science/glass/how-glass-made.html"
+          }
+        }
+      },
+      "float glass": {
+        "attributes": {
+          "aliases": [
+            "finished float glass"
+          ],
+          "materials": {
+            "text": "The batch for float glass includes silica sand, soda ash, dolomite, limestone, sodium sulfate, and cullet.",
+            "origin": "Pilkington",
+            "source_url": "https://www.pilkington.com/en/gbl/knowledge-hub-selection/architectural-and-technical-glass-knowledge-hub/learn-about-glass-technology/the-float-process/raw-materials"
+          },
+          "oxide_composition": {
+            "text": "Typical finished float glass contains silica (SiO₂), sodium oxide (Na₂O), calcium oxide (CaO), magnesium oxide (MgO), and may contain alumina (Al₂O₃).",
+            "origin": "Pilkington",
+            "source_url": "https://www.pilkington.com/en/gbl/knowledge-hub-selection/architectural-and-technical-glass-knowledge-hub/learn-about-glass-technology/the-float-process/raw-materials"
+          }
         }
       }
     }

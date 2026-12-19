@@ -130,11 +130,22 @@ def classify(norm, language, pending=False, raw=""):
 
     if norm in {"si", "mas"}:
         return None
-    if not re.search(QUESTION[language], norm):
-        return None
     # Ignore the conversational wrapper; classify the question inside it.
     norm = re.sub(r"^(?:vies mi (?:povedat|vysvetlit)|can you (?:tell me|explain))[, ]+"
                   r"(?=(?:co|kto|ako|preco|ake|ktore|what|which|who|how|why)\b)", "", norm)
+    # Exact name questions are self-directed even without an explicit pronoun.
+    # Do not let a general "how" pattern turn them into procedures.
+    product = r"sirius(?: local ai(?: beta)?)?"
+    name_question = (
+        r"(?:ako|jak) sa volas(?: ty)?|ake (?:je tvoje meno|mas meno)"
+        if language == "SK" else
+        rf"what(?: is|'s) (?:your|{product}'s) name|what is the name of {product}|"
+        r"what are you called|what do i call you|how should i address you"
+    )
+    if re.fullmatch(name_question, norm.replace("\u2019", "'")):
+        return "identity"
+    if not re.search(QUESTION[language], norm):
+        return None
     vocative = bool(re.match(r"^\s*sirius(?: local ai(?: beta)?)?[,:]", raw, re.I))
     named = bool(re.search(r"\bsirius(?:u|om|e)?(?: local ai(?: beta)?)?\b", norm))
     astronomy = re.search(r"\b(?:hviezd\w*|suhvezd\w*|astronom\w*|star|constellation|sirius [ab])\b", norm)

@@ -79,7 +79,11 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
         try:
             for language,text,needle in [('SK','Čo je gravitačné pole?','lopt'),('EN','What is electromagnetic field?','vacuum'),
                                          ('SK','AKY JE LATINSKÝ NÁZOV KYSLÍKA?','oxygenium'),
-                                         ('EN','What is the Latin name of oxygen?','oxygenium')]:
+                                         ('EN','What is the Latin name of oxygen?','oxygenium'),
+                                         ('SK','Z čoho sa vyrába sklo?','vápenca'),
+                                         ('EN','What is glass made from?','limestone'),
+                                         ('SK','Aké oxidy obsahuje hotové sklo typu float?','na₂o'),
+                                         ('EN','Which oxides does finished float glass contain?','na₂o')]:
                 c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
                 c.request('POST','/',body=json.dumps({'text':text,'language':language}),headers={'Content-Type':'application/json'})
                 response=c.getresponse();payload=json.loads(response.read());c.close()
@@ -89,6 +93,12 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 if needle=='oxygenium':
                     assert answer['audit_trace']['aspect']==['what','latin_name'],payload
                     assert 'ucitelchemie.upol.cz' in answer['source_details'],payload
+                if needle in ('limestone','vápenca'):
+                    assert answer['audit_trace']['aspect']==['what','material'],payload
+                    assert 'corning.com' in answer['source_details'],payload
+                if needle=='na₂o':
+                    assert answer['audit_trace']['aspect']==['what','oxide_composition'],payload
+                    assert 'pilkington.com' in answer['source_details'],payload
                 c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
                 c.request('POST','/',body=json.dumps({'text': 'Aký je zdroj?' if language=='SK' else 'Show source',
                     'language':language}),headers={'Content-Type':'application/json'})

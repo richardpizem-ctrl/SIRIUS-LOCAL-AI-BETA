@@ -229,3 +229,100 @@ def first_aid_reply(normalized, language):
         "response_source": "local_first_aid_reference",
         "article_provenance": dict(_NHS),
     }
+
+
+_RECIPE_DIRECT = {
+    "SK": re.compile(r"(?:recept na|ako (?:mam |mame )?(?:pripravit|uvarit|upiect)) (.{1,80})"),
+    "EN": re.compile(r"(?:(?:a |the )?recipe for|how (?:to |(?:do|should|can) (?:i|we|you) )(?:prepare|cook|bake)) (.{1,80})"),
+}
+_RECIPE_PRONOUNS = {
+    "SK": re.compile(r"(?:ako (?:mam |mame )?(?:(?:ho|ju|ich|to) (?:pripravit|uvarit|upiect)|(?:pripravit|uvarit|upiect) (?:ho|ju|ich|to))|recept na to)"),
+    "EN": re.compile(r"(?:how (?:to |(?:do|should|can) (?:i|we|you) )(?:prepare|cook|bake) (?:it|that|them)|(?:a |the )?recipe for (?:it|that|them))"),
+}
+
+
+def recipe_subject(text, language):
+    """Return a named subject, an empty contextual subject, or no recipe intent."""
+    from .controller import normalize
+    from .topic_resolution import original_term
+    normalized = normalize(text)
+    if _RECIPE_PRONOUNS[language].fullmatch(normalized):
+        return ""
+    if (match := _RECIPE_DIRECT[language].fullmatch(normalized)) and re.fullmatch(
+            r"[\w -]+", match[1]):
+        return original_term(text, match[1])
+    return None
+
+
+def culinary_subject(graph, subject, language):
+    """Distinguish generic preparation from an established food topic."""
+    from runtime5.TECHNIC import _attributes
+    from .question_answering import normalize
+    from .topic_resolution import surface
+
+    requested = normalize(surface(subject, language))
+    attrs = [_attributes(row) for name, row in graph.entities.items()
+             if normalize(surface(name, language)) == requested]
+    if len(attrs) != 1 or attrs[0].get("type") == "alias":
+        return False
+    if attrs[0].get("recipe_steps"):
+        return True
+    lead = r"(?:is|are) (?:a |an )?(?:dish|salad|soup)\b" if language == "EN" else r"(?:je|su) (?:jedlo|pokrm|salat|polievka)\b"
+    for field in ("zhrnutie", "definition", "definition_brief"):
+        value = attrs[0].get(field)
+        value = value.get("text") if isinstance(value, dict) else value
+        if isinstance(value, str) and re.match(rf"^{re.escape(requested)} {lead}", normalize(value)):
+            return True
+    return False
+
+
+def recipe_reply(graph, language, subject):
+    """Audit explicitly sourced recipe steps, never a definition or an alias."""
+    from urllib.parse import urlsplit
+    from runtime5.TECHNIC import _attributes
+    from .explanation_contract import Evidence, Request, TopicResolution
+    from .general import run
+    from .topic_resolution import exact, spelling_equivalent, surface
+
+    en = language == "EN"
+    if not subject:
+        return {"message": "Which recipe do you mean? Please name the dish." if en else
+                "Ktor\u00fd recept mysl\u00ed\u0161? Nap\u00ed\u0161 n\u00e1zov jedla.", "status": "NEEDS_CLARIFICATION"}
+    requested = surface(subject, language)
+    candidates = [name for name, row in graph.entities.items()
+                  if _attributes(row).get("type") != "alias"
+                  and spelling_equivalent(requested, surface(name, language))]
+    direct = [name for name in candidates if exact(name) == requested]
+    candidates = direct or candidates
+    if len(candidates) > 1:
+        return {"message": ("Please specify: " if en else "Spresni n\u00e1zov: ")
+                + ", ".join(sorted(candidates)[:8]), "status": "AMBIGUOUS"}
+    entity = candidates[0] if candidates else requested
+    resolved = TopicResolution(subject, entity, "direct" if exact(entity) == requested else "normalized",
+                               "recipe")
+    request = Request(language, entity, ("how", "recipe"), resolved)
+    evidence = ()
+    attrs = _attributes(graph.entities.get(entity, {}))
+    steps = attrs.get("recipe_steps")
+    provenance = attrs.get("recipe_steps_provenance")
+    if (isinstance(steps, (tuple, list)) and 1 <= len(steps) <= 24
+            and all(isinstance(step, str) and 1 <= len(step.strip()) <= 500
+                    and not any(ord(ch) < 32 for ch in step) for step in steps)
+            and isinstance(provenance, dict)
+            and all(isinstance(provenance.get(k), str) and provenance[k].strip()
+                    for k in ("origin", "article_title", "source_url"))):
+        try:
+            url = urlsplit(provenance["source_url"])
+            if url.scheme == "https" and url.hostname and not (url.username or url.password):
+                text = "\n".join(f"{i}. {step.strip()}" for i, step in enumerate(steps, 1))
+                evidence = (Evidence("E1", language, entity, "attribute", "recipe_steps", text,
+                                     tuple((k, provenance[k]) for k in ("origin", "article_title", "source_url"))),)
+        except ValueError:
+            pass
+    lines, trace = run(request, evidence, attribute_keys=("recipe_steps",))
+    if trace["verdict"] == "audited":
+        message = (f"Recipe for {entity}:\n" if en else f"Recept na {entity}:\n") + "\n".join(lines)
+        return {"message": message, "entity": entity, "audit_trace": trace}
+    message = (f"I don't have verified preparation steps for '{entity}' in local knowledge."
+               if en else f"Pre \u201e{entity}\u201c nem\u00e1m v miestnych znalostiach dolo\u017een\u00fd postup pr\u00edpravy.")
+    return {"message": message, "entity": entity, "status": "NOT_FOUND", "audit_trace": trace}
