@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 from .explanation_contract import (
-    ATTRIBUTE, RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CLASSIFICATION, CONDITIONAL_CAUSE, LIMIT, Claim, Draft, assertion,
+    ATTRIBUTE, RELATION, NEGATIVE_RELATION, DIRECT_RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CLASSIFICATION, CONDITIONAL_CAUSE, LIMIT, Claim, Draft, assertion,
     MIXTURE_COMPONENT, MIXTURE_PRESENT, PRESENCE, PRESENCE_CHAIN, PRESENT,
     condition_matches, definition_relation, key, overview_relation, taxonomy_relation,
 )
@@ -54,6 +54,8 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
     indexed = {item.id: item for item in evidence}
     if len(evidence) != len(indexed) or len(evidence) > LIMIT:
         return Verdict("rejected", reasons=("invalid_evidence_snapshot",))
+    if request.aspect == DIRECT_RELATION:
+        return inspect_direct_relation(request, evidence, draft, denials)
     if request.aspect in COUNT_LABELS:
         def count_candidate(item):
             return (item.kind == "attribute" and item.language == request.language
@@ -209,3 +211,44 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
     if reasons:
         return Verdict("rejected", rejected=tuple(rejected), reasons=tuple(reasons))
     return Verdict("audited", claims=tuple(passed))
+
+def inspect_direct_relation(request, evidence, draft, denials):
+    """Independently verify direction, exact predicate family, polarity and provenance."""
+    from .direct_fact import predicate_role, traceable
+    from .topic_resolution import surface
+    family = request.condition_auxiliary
+    if not request.condition or not family:
+        return Verdict("rejected", reasons=("invalid_contract",))
+    def relevant(item):
+        role = predicate_role(request.language, item.predicate)
+        return (item.kind == "relation" and item.language == request.language
+                and item.subject == request.entity and role is not None and role[0] == family
+                and surface(item.value,request.language) == surface(request.condition,request.language)
+                and (not role[1] or item.negative))
+    if not all(relevant(i) for i in evidence):
+        return Verdict("rejected",rejected=draft.claims,reasons=("wrong_topic_or_language",))
+    def denied(item):
+        # A denial is a veto, not a negative fact. Compare semantic predicate
+        # and both endpoints, including the same assertion's original label.
+        for lang,sub,pred,val in denials:
+            role=predicate_role(lang,pred)
+            if (lang==request.language and sub==key(item.subject)
+                    and surface(val,lang)==key(surface(item.value,lang))
+                    and (pred==key(item.predicate) or (role and role[0]==family)
+                         or (pred=="taxonomy" and family in {"type","membership"}))):
+                return True
+        return False
+    if any(denied(i) for i in evidence):
+        return Verdict("rejected",rejected=draft.claims,reasons=("denied_by_anti_graph",))
+    if len({i.negative for i in evidence})>1:
+        return Verdict("rejected",rejected=draft.claims,reasons=("contradictory_evidence",))
+    if not evidence or not draft.claims:
+        return Verdict("gap",reasons=("missing_evidence",))
+    # Do not publish a verdict on an anonymous legacy relation. Unknown
+    # provenance remains visible as a knowledge gap, not as falsehood.
+    if not all(traceable(dict(i.sources)) for i in evidence):
+        return Verdict("rejected",rejected=draft.claims,reasons=("unverified_relation_origin",))
+    expected={Claim(NEGATIVE_RELATION if i.negative else RELATION,i.subject,i.predicate,i.value,(i.id,)) for i in evidence}
+    if set(draft.claims)!=expected:
+        return Verdict("rejected",rejected=draft.claims,reasons=("claim_differs_from_evidence",))
+    return Verdict("audited",claims=draft.claims)

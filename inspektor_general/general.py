@@ -10,6 +10,7 @@ RULE_NAMES = {
     "sourced_cuisine_membership": ("zaradenie podľa uloženého článku", "membership from a stored article"),
     "stored_attribute": ("uložený podklad", "stored attribute"),
     "stored_relation": ("uložený vzťah", "stored relation"),
+    "stored_negative_relation": ("uložený záporný vzťah", "stored negative relation"),
     TAXONOMY: ("dva kroky typu „je druh“", "two explicit type-of links"),
     TAXONOMY_CHAIN: ("odvodené z doložených väzieb", "derived from sourced links"),
     PRESENCE_CHAIN: ("odvodená prítomnosť látky", "derived material presence"),
@@ -22,6 +23,7 @@ REASON_NAMES = {
     "missing_mixture_location": ("chýba väzba zmes → miesto", "missing mixture → location evidence"),
     "invalid_presence_chain": ("neplatná dôkazová cesta prítomnosti", "invalid presence evidence chain"),
     "missing_evidence": ("chýba podklad", "missing evidence"),
+    "unverified_relation_origin": ("vzťah nemá doložený pôvod", "relation has no documented origin"),
     "denied_by_anti_graph": ("zamietnuté v Anti-Grafe", "denied in Anti-Graph"),
     "contradictory_evidence": ("výslovný rozpor v podkladoch", "explicitly contradictory evidence"),
     "anti_graph_unavailable": ("register zamietnutí sa nedá bezpečne načítať", "denials registry could not be read safely"),
@@ -111,6 +113,9 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         "evidence": evidence, "rules_applied": list(dict.fromkeys(c.rule for c in claims)),
         "gaps": list(reasons),
     }
+    if verdict!="audited" and "contradictory_evidence" in reasons:
+        # Keep conflicting premises visible as diagnostics, never as released claims.
+        trace["conflict_evidence"]=[item.as_record() for item in snapshot[:LIMIT]]
     if request.condition is not None:
         trace["condition"] = request.condition
     if request.resolution is not None:
@@ -174,7 +179,17 @@ def explain_trace(trace, language):
             for code in trace["gaps"]
         ]
         prefix = "No claim was released. " if en else "Žiadne tvrdenie som neodovzdal. "
-        return prefix + "; ".join(dict.fromkeys(reasons)) + "."
+        lines=[prefix + "; ".join(dict.fromkeys(reasons)) + "."]
+        if trace.get("conflict_evidence") or trace.get("conflicting_local_records"):
+            lines.append("Conflicting records (not released as facts):" if en else "Rozporné podklady (neodovzdané ako fakty):")
+            for item in trace.get("conflict_evidence",[]):
+                sources=", ".join(dict.fromkeys(item["provenance"].values()))
+                lines.append(f"  {item['evidence_id']}: {item['text']} [{sources}]")
+            for item in trace.get("conflicting_local_records",[])[:LIMIT]:
+                label=("recorded source" if en else "uvedený zdroj") if item["documented"] else ("unknown source" if en else "neznámy zdroj")
+                polarity=("negative: " if en else "záporný údaj: ") if item["negated"] else ""
+                lines.append(f"  {polarity}{item['value']} [{label}]")
+        return "\n".join(lines)
     items = {e["evidence_id"]: e for e in trace["evidence"]}
     lines = [("Audited claims for: " if en else "Skontrolované tvrdenia k pojmu: ") + trace["entity"]]
     if naming := trace.get("name_evidence"):
@@ -201,4 +216,9 @@ def explain_trace(trace, language):
             sources = ["unknown source" if en and s == "neznámy" else s
                        for s in dict.fromkeys(evidence["provenance"].values())]
             lines.append(f"  {eid}: {evidence['text']} [{', '.join(sources)}]")
+    if trace.get("conflicting_local_records"):
+        lines.append("Older conflicting records not used:" if en else "Staršie rozporné údaje nepoužité:")
+        for item in trace["conflicting_local_records"][:LIMIT]:
+            label=("recorded source" if en else "uvedený zdroj") if item["documented"] else ("unknown source" if en else "neznámy zdroj")
+            lines.append(f"  {item['value']} [{label}]")
     return "\n".join(lines)

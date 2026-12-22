@@ -159,6 +159,189 @@ class FactCheckTests(TestCase):
         self.checked("Is it true that nobelium does not have 102 protons?", "en", "contradicted")
         self.assertEqual([], self.calls)
 
+
+    def test_p0_earth_ordinal_uses_reference_not_legacy_yes(self):
+        for lang, node, pred, bad, good, queries in (
+            ("sk","zem","je","prvá planéta","treťou planétou slnečnej sústavy",(
+                 ("Je Zem prvá planéta od Slnka?","contradicted"),
+                 ("Je Zem tretia planéta od Slnka?","supported"),
+                 ("Nie je Zem prvá planéta od Slnka?","supported"),
+                 ("Je pravda, že Zem je prvá planéta od Slnka?","contradicted"),
+                 ("Je pravda, že Zem nie je tretia planéta od Slnka?","contradicted"))),
+            ("en","earth","is","first planet","third planet from the sun",(
+                 ("Is Earth the first planet from the Sun?","contradicted"),
+                 ("Is Earth the third planet from the Sun?","supported"),
+                 ("Isn't Earth the first planet from the Sun?","supported"),
+                 ("Is it true that Earth is the first planet from the Sun?","contradicted"),
+                 ("Is it true that Earth is not the third planet from the Sun?","contradicted"))),
+        ):
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            graph.add_relation(node,pred,bad)
+            graph.add_relation(node,pred,good)
+            before=deepcopy((graph.entities,graph.relations))
+            for q,v in queries:
+                with self.subTest(q=q):
+                    a=self.checked(q,lang,v)
+                    self.assertIn("https://science.nasa.gov/earth/facts/",a["source_details"])
+                    self.assertTrue(a["audit_trace"]["conflicting_local_records"])
+            self.assertEqual(before,(graph.entities,graph.relations))
+            # A competing documented ordinal is not silently overridden.
+            graph.find_relation(node,pred,bad)["source_url"]="https://example.org/reference"
+            a=self.checked(queries[0][0],lang,"conflict")
+            self.assertIn("contradictory_evidence",a["audit_trace"]["gaps"])
+        self.assertFalse(self.calls)
+
+    def test_p0_generic_direct_relation_type_direction_polarity_and_scope(self):
+        for lang, rows in (
+            ("sk",[
+                ("rotor","používa","páka","Používa rotor páku?","Používa páka rotor?","Je rotor páka?","Nepoužíva rotor páku?"),
+                ("nádoba","obsahuje","voda","Obsahuje nádoba vodu?","Obsahuje voda nádobu?","Má nádoba vodu?","Neobsahuje nádoba vodu?"),
+                ("stroj","má","rukoväť","Má stroj rukoväť?","Má rukoväť stroj?","Je stroj rukoväť?","Nemá stroj rukoväť?"),
+                ("stolička","vyrába sa z","drevo","Stolička sa vyrába z dreva?","Drevo sa vyrába zo stoličky?","Je stolička drevo?","Stolička sa nevyrába z dreva?"),
+                ("kameň","je druh","hornina","Je kameň hornina?","Je hornina kameň?","Má kameň horninu?","Nie je kameň hornina?"),
+                ("vták","patrí medzi","živočíchy","Patrí vták medzi živočíchy?","Patrí živočíchy medzi vták?","Má vták živočíchy?","Nepatrí vták medzi živočíchy?"),
+            ]),
+            ("en",[
+                ("rotor","uses","lever","Does a rotor use a lever?","Does a lever use a rotor?","Is a rotor a lever?","Doesn't a rotor use a lever?"),
+                ("container","contains","water","Does a container contain water?","Does water contain a container?","Does a container have water?","Does a container not contain water?"),
+                ("machine","has","handle","Does a machine have a handle?","Does a handle have a machine?","Is a machine a handle?","Doesn't a machine have a handle?"),
+                ("chair","made of","wood","Is a chair made of wood?","Is wood made of a chair?","Is a chair wood?","Is a chair not made of wood?"),
+                ("stone","is_a","rock","Is a stone a rock?","Is a rock a stone?","Does a stone have a rock?","Isn't a stone a rock?"),
+                ("bird","belongs among","animals","Does a bird belong among animals?","Do animals belong among a bird?","Does a bird have animals?","Does a bird not belong among animals?"),
+            ]),
+        ):
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            for src,rel,tgt,positive,reversed_,other,negative in rows:
+                graph.add_relation(src,rel,tgt)
+                edge=graph.find_relation(src,rel,tgt);edge["origin"]="user" if lang=="en" else "používateľ"
+                for q,v in ((positive,"supported"),(reversed_,"unknown"),(other,"unknown"),(negative,"contradicted")):
+                    with self.subTest(q=q):
+                        self.checked(q,lang,v)
+                # Absence of the premise cannot become a negative fact.
+                edge["status"]="proposed"
+                self.checked(positive,lang,"unknown")
+                edge.pop("status")
+                edge["scope"]="special case"
+                self.checked(positive,lang,"unknown")
+                edge.pop("scope")
+                # Explicit negative premise has an audited representation.
+                edge["negated"]=True
+                answer=self.checked(positive,lang,"contradicted")
+                self.assertTrue(answer["audit_trace"]["evidence"][0]["negative"])
+                self.checked(negative,lang,"supported")
+                edge.pop("negated")
+                edge.pop("origin")
+                self.checked(positive,lang,"unknown")
+                edge["origin"]="user" if lang=="en" else "používateľ"
+        self.assertFalse(self.calls)
+
+    def test_p0_100_distinct_entities_holdout_no_word_matching(self):
+        for lang in ("sk","en"):
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            for i in range(25):
+                s,t=f"rotorfixture{i}",f"fixturehandle{i}"
+                pred="používa" if lang=="sk" else "uses"
+                graph.add_relation(s,pred,t)
+                graph.find_relation(s,pred,t)["origin"]="používateľ" if lang=="sk" else "user"
+                cases=(
+                  ((f"Používa {s} {t}?","supported"),(f"Je {s} {t}?","unknown"),
+                   (f"Používa {t} {s}?","unknown"),(f"Nepoužíva {s} {t}?","contradicted"),
+                   (f"Používa {s}x {t}?","unknown")) if lang=="sk" else
+                  ((f"Does {s} use {t}?","supported"),(f"Is {s} {t}?","unknown"),
+                   (f"Does {t} use {s}?","unknown"),(f"Doesn't {s} use {t}?","contradicted"),
+                   (f"Does {s}x use {t}?","unknown")))
+                for q,v in cases:
+                    with self.subTest(q=q):
+                        self.checked(q,lang,v)
+        self.assertFalse(self.calls)
+
+
+    def test_p0_legacy_entry_point_uses_same_new_verifier(self):
+        for lang,src,pred,tgt,old,questions in (
+            ("SK","auditný rotor","používa","auditná páka","prvá planéta",(
+                 ("Je Zem prvá planéta od Slnka?","contradicted"),
+                 ("Je auditný rotor auditná páka?","unknown"),
+                 ("Používa auditná páka auditný rotor?","unknown"),
+                 ("Používa auditný rotor auditnú páku?","supported"))),
+            ("EN","audit rotor","uses","audit lever","first planet",(
+                 ("Is Earth the first planet from the Sun?","contradicted"),
+                 ("Is audit rotor audit lever?","unknown"),
+                 ("Does audit lever use audit rotor?","unknown"),
+                 ("Does audit rotor use audit lever?","supported"))),
+        ):
+            graph=self.app.kg_sk if lang=="SK" else self.app.kg_en
+            graph.add_relation("zem" if lang=="SK" else "earth","je" if lang=="SK" else "is",old)
+            graph.add_relation(src,pred,tgt)
+            graph.find_relation(src,pred,tgt)["origin"]="user"
+            before=deepcopy((graph.entities,graph.relations))
+            for q,v in questions:
+                with self.subTest(q=q):
+                    result=self.app._process_legacy({"input":q,"language":lang})
+                    self.assertEqual("FACT_CHECK",result["inspektor"]["intent"],result)
+                    self.assertEqual(v,result["claim_verdict"],result)
+            self.assertEqual(before,(graph.entities,graph.relations))
+        self.assertFalse(self.calls)
+
+    def test_p0_auditor_rejects_wrong_draft_even_with_sourced_tuple(self):
+        from inspektor_general.explanation_contract import Claim, Draft, RELATION
+        graph=self.app.kg_en
+        graph.add_relation("audit motor","uses","audit handle")
+        graph.find_relation("audit motor","uses","audit handle")["origin"]="user"
+        for forged in (Claim(RELATION,"audit handle","uses","audit motor",("E1",)),
+                       Claim(RELATION,"audit motor","is","audit handle",("E1",))):
+            with patch("inspektor_general.analyst.propose",side_effect=lambda request,*a,**k: Draft(request,(forged,))):
+                result=self.checked("Does audit motor use audit handle?","en","unknown")
+                self.assertIn("claim_differs_from_evidence",result["audit_trace"]["gaps"])
+        self.assertFalse(self.calls)
+
+    def test_p0_count_and_semantic_qualifiers(self):
+        for lang, name, attr, yes, no, neg, unknown in (
+            ("sk","auditný pavúk","pocet_noh","Má auditný pavúk 8 nôh?","Má auditný pavúk 6 nôh?","Nemá auditný pavúk 8 nôh?","Má auditný pavúk 8 kolies?"),
+            ("en","audit spider","leg_count","Does audit spider have 8 legs?","Does audit spider have 6 legs?","Doesn't audit spider have 8 legs?","Does audit spider have 8 wheels?"),
+        ):
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            graph.set_attribute(name,attr,{"value":8,"origin":"user"})
+            for question, verdict in ((yes,"supported"),(no,"contradicted"),(neg,"contradicted"),(unknown,"unknown")):
+                with self.subTest(question=question):
+                    self.checked(question,lang,verdict)
+            graph.set_attribute(name,attr,[{"value":8,"origin":"user"},{"value":6,"origin":"user"}])
+            self.checked(yes,lang,"conflict")
+        graph=self.app.kg_en
+        graph.add_relation("audit mixture","contains","audit constituent")
+        graph.find_relation("audit mixture","contains","audit constituent")["origin"]="user"
+        self.checked("Does audit mixture contain audit constituent?","en","supported")
+        self.checked("Does audit mixture consist of audit constituent?","en","unknown")
+        graph.add_relation("audit product","made from","audit material")
+        graph.find_relation("audit product","made from","audit material")["origin"]="user"
+        self.checked("Is audit product made from audit material?","en","supported")
+        self.checked("Is audit product made of audit material?","en","unknown")
+        self.assertFalse(self.calls)
+
+    def test_p0_conflict_alias_quantifier_cancellation_and_reference_controls(self):
+        for lang, s,t,rel,negated,yes,unknown,qual,alias,positive,directref in (
+            ("sk","auditný rotor","auditná páka","používa","nepoužíva","ÁNO",
+             "Čo je fixtúra neznáma?","Používa každý auditný rotor auditnú páku?",
+             "rotorová fixtúra","Používa auditný rotor auditnú páku?","Má kyslík 8 protónov?"),
+            ("en","audit rotor","audit lever","uses","does not use","YES",
+             "What is an unknown fixture?","Does every audit rotor use an audit lever?",
+             "rotor fixture","Does audit rotor use audit lever?","Does oxygen have 8 protons?"),
+        ):
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            graph.add_relation(s,rel,t);graph.find_relation(s,rel,t)["origin"]="user"
+            self.assertIn("Envoy",self.ask(unknown,lang)["message"])
+            self.checked(positive,lang,"supported")
+            self.assertEqual("NO_PENDING_REQUEST",self.ask(yes,lang)["inspektor"]["intent"])
+            self.checked(qual,lang,"unknown")
+            graph.add_relation(alias,"alias",s)
+            self.checked(("Používa "+alias+" auditnú páku?" if lang=="sk" else "Does "+alias+" use audit lever?"),lang,"unknown")
+            graph.add_relation(s,negated,t);graph.find_relation(s,negated,t)["origin"]="user"
+            conflict=self.checked(positive,lang,"conflict")
+            self.assertEqual(len(conflict["audit_trace"]["conflict_evidence"]),2)
+            self.assertIn("E1:",conflict["source_details"])
+            self.assertIn("E2:",conflict["source_details"])
+            self.checked(directref,lang,"supported")
+        self.assertFalse(self.calls)
+
     def test_anti_graph_veto_is_not_a_fact(self):
         import json
         graph = self.app.kg_en

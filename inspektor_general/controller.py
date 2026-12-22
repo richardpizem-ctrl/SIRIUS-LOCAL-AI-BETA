@@ -361,18 +361,29 @@ class InspectorGeneral:
             session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             session.answer = {}
             return local_check
-        if claim is not None:
+        from .direct_fact import is_polar
+        direct_claim = claim is None and is_polar(text, language)
+        if direct_claim:
+            # Explicit self-questions retain their separate capability router.
+            from .self_description import classify
+            if classify(norm, language, False, raw=text):
+                own = self._self_answer(text, norm, language, session)
+                if own is not None:
+                    return own
+        if claim is not None or direct_claim:
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
             session.pending_self = False
             session.answer = {}
             graph = self.runtime.kg_en if en else self.runtime.kg_sk
             with graph.write_lock:
-                result = fact_check.check(graph, language, claim)
+                result = fact_check.check(graph, language, text if direct_claim else claim, direct=direct_claim)
+            from .direct_fact import clean as clean_claim
+            searchable = clean_claim(text) if direct_claim else claim
             if (result.get("claim_verdict") == "unknown"
                     and result.get("audit_trace", {}).get("gaps") == ["missing_evidence"]
-                    and targeted_envoy.shareable_claim(claim)):
-                session.unverified_claim = targeted_envoy.ClaimSearch(claim, monotonic() + 120)
+                    and targeted_envoy.shareable_claim(searchable)):
+                session.unverified_claim = targeted_envoy.ClaimSearch(searchable, monotonic() + 120)
             return result
         from .procedure_questions import recipe_subject, recipe_reply, culinary_subject
         recipe = recipe_subject(text, language)
