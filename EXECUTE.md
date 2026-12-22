@@ -211,3 +211,23 @@ approval to exact scope, expiry and agent identity is a separate audit step.
 
 SK: Jeden schvaleny identifikator je mozne vykonat najviac raz. Aj po chybe
 alebo preruseni sa vyzaduje novy navrh a nove potvrdenie.
+
+
+## Scoped native COLNIK approval (BETA)
+
+The active native MOVE and Safe Trash confirmation handlers now ask COLNIK
+for a fresh approval ID for each attempt. The approval is bound to the exact
+origin, action, request, canonical paths, payload and confirmation route.
+The native YES must arrive within 120 seconds (or the shorter declared
+proposal TTL), and the Executor must consume the grant before execution.
+A cancelled, expired, changed, superseded or previously used grant is denied.
+Grants exist only in the issuing COLNIK process; restart invalidates them.
+The persistent Executor claim marker remains a separate replay safeguard.
+Raw standalone IPC APPROVED records without the current issuer are denied;
+the in-process path can use a current grant. No external dependencies.
+
+USER and AUTONOMY have distinct OS proposal policies. PROFESSOR and ENVOY
+have no OS-operation proposal rights at this gate; their local knowledge and
+network policies are separate. Module labels are not OS-level authentication.
+Other terminal/navigation handlers and Envoy network consent are separate
+audit stages; this change does not certify their security.

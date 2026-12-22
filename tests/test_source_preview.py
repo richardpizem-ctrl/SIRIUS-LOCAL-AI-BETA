@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 from executor_approval_cases import ExecutorApprovalTests
+from colnik_scope_cases import ColnikScopeTests
 
 ROOT = Path(__file__).resolve().parents[1]
 

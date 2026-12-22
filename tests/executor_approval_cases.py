@@ -23,6 +23,11 @@ from executor_rules import SAFE_ACTIONS
 from executor_actions import execute_action as real_action
 
 
+def replay_executor(claims):
+    # Isolate the persistent replay guard; issuer checks are tested separately.
+    return executor.Executor(claims, approval_check=lambda decision, route: True)
+
+
 class ExecutorApprovalTests(TestCase):
     def setUp(self):
         stack = ExitStack()
@@ -34,7 +39,7 @@ class ExecutorApprovalTests(TestCase):
         self.trash = stack.enter_context(patch("trash_approval.execute_confirmed_file"))
         for logger in ("info", "warning", "error", "executed"):
             stack.enter_context(patch.object(executor, logger))
-        self.app = executor.Executor(self.claims)
+        self.app = replay_executor(self.claims)
 
     def approved(self, request_id="fixture-1", action="READ", **extra):
         return dict(request_id=request_id, status="APPROVED", action=action, params={}, **extra)
@@ -90,7 +95,7 @@ class ExecutorApprovalTests(TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.app.execute(self.approved())
         self.run.side_effect = None
-        self.denied(executor.Executor(self.claims).execute(self.approved()))
+        self.denied(replay_executor(self.claims).execute(self.approved()))
         self.count(1)
 
     def test_partial_marker_and_restart(self):
@@ -98,7 +103,7 @@ class ExecutorApprovalTests(TestCase):
         (self.claims / (hashlib.sha256(b"partial").hexdigest()+".claim")).touch()
         self.denied(self.app.execute(self.approved("partial")))
         self.app.execute(self.approved("previous-run"))
-        self.denied(executor.Executor(self.claims).execute(self.approved("previous-run")))
+        self.denied(replay_executor(self.claims).execute(self.approved("previous-run")))
         self.count(1)
 
     def test_unavailable_claim_directory_fail_closed(self):
@@ -115,7 +120,7 @@ class ExecutorApprovalTests(TestCase):
     def test_threads_across_executor_instances(self):
         barrier=Barrier(16)
         def run(_):
-            app=executor.Executor(self.claims)
+            app=replay_executor(self.claims)
             barrier.wait(timeout=10)
             return app.execute(self.approved())
         with ThreadPoolExecutor(max_workers=16) as pool:
@@ -130,7 +135,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,sys.argv[1])
 import executor
-app=executor.Executor(sys.argv[2])
+app=executor.Executor(sys.argv[2], approval_check=lambda decision, route: True)
 while not Path(sys.argv[3]).exists():
     time.sleep(.01)
 with patch.object(executor,'execute_action',return_value='mocked') as call, patch.object(executor,'executed'):
@@ -163,18 +168,21 @@ with patch.object(executor,'execute_action',return_value='mocked') as call, patc
 
     def test_ipc_replays_and_colnik_share_ledger(self):
         colnik=Colnik(str(self.root/"responses.json"))
-        row=colnik.process({"request_id":"shared","origin":"USER","action":"READ",
-                            "target":str(self.root/"fixture"),"payload":{}})
-        self.assertEqual("WAITING_CONFIRMATION",row["status"])
-        row=dict(row,status="APPROVED")
+        def issued(request_id):
+            proposal={"request_id":request_id,"origin":"USER","action":"READ",
+                      "target":str(self.root/"fixture"),"payload":{}}
+            ready=colnik.begin_confirmation(proposal)
+            self.assertEqual("WAITING_CONFIRMATION",ready["status"])
+            return colnik.finish_confirmation(proposal,ready["approval_id"],True)
+        row=issued("shared")
         colnik.executor.execute(row)
-        distinct=self.approved("second")
+        distinct=issued("second")
         with patch.object(executor,"RESPONSES_PATH",str(self.root/"responses.json")), \
              patch.object(executor,"load_responses",return_value=[row,distinct,distinct]), \
              patch.object(executor,"save_feedback") as save:
-            executor.process_responses()
+            executor.process_responses(colnik.executor)
             self.assertEqual(["second"],[r["request_id"] for r in save.call_args.args[0]])
-            executor.process_responses()
+            executor.process_responses(colnik.executor)
             self.assertEqual([],save.call_args.args[0])
         self.count(2)
         self.denied(colnik.executor.execute(distinct))
@@ -183,7 +191,7 @@ with patch.object(executor,'execute_action',return_value='mocked') as call, patc
         row=self.approved("trash",action="DELETE")
         self.app.execute_trash_file(row,self.root)
         with self.assertRaises(ValueError):
-            executor.Executor(self.claims).execute_trash_file(row,self.root)
+            replay_executor(self.claims).execute_trash_file(row,self.root)
         self.denied(self.app.execute(self.approved("trash")))
         self.trash.assert_called_once()
         self.count(0)
@@ -217,7 +225,7 @@ with patch.object(executor,'execute_action',return_value='mocked') as call, patc
             self.assertFalse(source.exists())
             self.assertEqual("first dummy file",(target/"source.txt").read_text(encoding="utf-8"))
             source.write_text("second dummy file",encoding="utf-8")
-            self.denied(executor.Executor(self.claims).execute(row))
+            self.denied(replay_executor(self.claims).execute(row))
             self.assertEqual("second dummy file",source.read_text(encoding="utf-8"))
             self.assertEqual("first dummy file",(target/"source.txt").read_text(encoding="utf-8"))
             real.assert_called_once()
