@@ -192,3 +192,22 @@ EXECUTE 6.x is the deterministic execution engine of SIRIUS Local AI (v6.0.1), n
 It carries out authorized actions safely, writes knowledge to isolated dual-language graph stores, performs native lossless entity mergers, auto-commits inferred taxonomies, routes file disposals into the Human-in-the-Loop Safe Trash quarantine, defends the host environment via Token Guard, COLNÍK Guard, SafeRollback, and **Professor Middleware Layer**, protects against terminal command capture, and returns structured execution telemetry to AUTONOMY under central orchestrator supervision.  
 Its deterministic logic guarantees safe, predictable, quality-validated, and fully auditable operations across the entire SIRIUS 5.x architecture.
 
+
+
+## Single-use execution (BETA)
+
+Executor reserves an approved, nonempty request ID before performing an action.
+The regular, IPC and confirmed Safe Trash execution paths share persistent
+claim markers under the application IPC data directory. They contain only
+an ID digest in the filename and a constant marker. Exclusive creation
+blocks concurrent execution of the same ID; a failed action or partial marker
+still consumes the ID. If the record cannot be created, execution is denied.
+Keep the claim directory with private data across restarts and updates.
+Do not clear it as part of ordinary IPC cleanup.
+
+This is replay protection, not an independent authorization credential.
+UI/COLNIK must still obtain a new user approval for a new attempt; binding
+approval to exact scope, expiry and agent identity is a separate audit step.
+
+SK: Jeden schvaleny identifikator je mozne vykonat najviac raz. Aj po chybe
+alebo preruseni sa vyzaduje novy navrh a nove potvrdenie.

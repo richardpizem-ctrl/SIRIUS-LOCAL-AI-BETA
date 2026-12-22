@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+from executor_approval_cases import ExecutorApprovalTests
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
