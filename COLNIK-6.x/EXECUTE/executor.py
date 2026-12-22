@@ -1,6 +1,8 @@
 # executor.py – hlavný vykonávací modul EXECUTE
 
+import hashlib
 import json
+from pathlib import Path
 import os
 import time
 
@@ -55,36 +57,13 @@ def process_responses():
         return
 
     feedback = []
-
+    executor = Executor(claims_dir=Path(RESPONSES_PATH).parent / "executor_claims")
     for item in responses:
-        # FAIL-CLOSED: cakanie ani zamietnutie nie je suhlas
-        if not isinstance(item, dict) or item.get("status") != "APPROVED":
-            warning("EXECUTE: poziadavka nema schvalenie")
+        result = executor.execute(item)
+        if result.get("status") in ("DENIED", "ERROR", "SKIPPED"):
+            warning("EXECUTE: decision was not completed")
             continue
-
-        action = item.get("action")
-        params = item.get("params", {})
-        req_id = item.get("request_id")
-
-        if not action:
-            warning("Položka nemá definovanú akciu – preskakujem")
-            continue
-
-        # Bezpečnostné pravidlá
-        if not is_action_safe(action):
-            warning(f"Akcia zamietnutá bezpečnostnými pravidlami: {action}")
-            continue
-
-        # Vykonanie akcie
-        result = execute_action(action, params)
-        executed(action, result)
-
-        feedback.append({
-            "request_id": req_id,
-            "action": action,
-            "result": result,
-            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ")
-        })
+        feedback.append(result)
 
     save_feedback(feedback)
 
@@ -99,12 +78,47 @@ class Executor:
     Orchestrátor volá Executor.execute(decision_dict)
     """
 
-    def __init__(self):
+    def __init__(self, claims_dir=None):
+        self.claims_dir = Path(claims_dir) if claims_dir is not None else IPC_DIR / "executor_claims"
         print("[EXECUTOR] Initialized (6.x no IPC mode)")
+
+    def _claim(self, decision):
+        """Reserve one approved request ID before any action, across threads and restarts.
+
+        A claim is never rolled back, even if execution fails or is interrupted.
+        Only the ID digest is stored; no command or user data is written.
+        This prevents replay, not forgery of approval (the UI/COLNIK owns authorization).
+        """
+        request_id = decision.get("request_id")
+        if (not isinstance(request_id, str) or not request_id
+                or len(request_id) > 256 or request_id != request_id.strip()
+                or request_id.upper() == "AUTO" or not request_id.isprintable()):
+            return "Valid unique request ID required"
+        try:
+            key = hashlib.sha256(request_id.encode("utf-8")).hexdigest()
+            self.claims_dir.mkdir(parents=True, exist_ok=True)
+            # Exclusive create is the inter-process arbitration, not a check-then-write.
+            # Even an empty/partial marker left after a crash counts as consumed.
+            with (self.claims_dir / (key + ".claim")).open("xb") as marker:
+                marker.write(b"consumed\n")
+                marker.flush()
+                os.fsync(marker.fileno())
+        except FileExistsError:
+            return "Request already consumed; fresh approval required"
+        except (OSError, UnicodeError, ValueError):
+            return "Approval record unavailable; action denied"
+        return None
 
     def execute_trash_file(self, decision: dict, trash_root):
         from trash_approval import execute_confirmed_file
 
+        if (not isinstance(decision, dict) or decision.get("status") != "APPROVED"
+                or decision.get("action") not in ("MOVE", "DELETE")
+                or not isinstance(decision.get("params"), dict)):
+            raise ValueError("Explicit trash approval required")
+        reason = self._claim(decision)
+        if reason:
+            raise ValueError(reason)
         return execute_confirmed_file(decision, trash_root)
 
     def execute(self, decision: dict):
@@ -145,7 +159,12 @@ class Executor:
                 "reason": "Unsafe action"
             }
 
-        # Vykonanie akcie
+        if not isinstance(params, dict):
+            return {"status": "DENIED", "reason": "Invalid action parameters"}
+        reason = self._claim(decision)
+        if reason:
+            return {"status": "DENIED", "reason": reason}
+        # A failed or interrupted action still consumes the approval.
         result = execute_action(action, params)
         executed(action, result)
 

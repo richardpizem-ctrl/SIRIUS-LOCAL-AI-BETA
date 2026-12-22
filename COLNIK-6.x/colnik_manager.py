@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import time
+from pathlib import Path
 
 # Pridáme priečinok EXECUTE do sys.path, aby Python našiel executor (pre prípadnú budúcu alebo manuálnu správu)
 sys.path.append(os.path.join(os.path.dirname(__file__), "EXECUTE"))
@@ -23,7 +24,7 @@ class Colnik:
 
     def __init__(self, responses_path: str = RESPONSES_PATH):
         self.responses_path = responses_path
-        self.executor = Executor()
+        self.executor = Executor(claims_dir=Path(responses_path).parent / "executor_claims")
         # Zaistenie existencie priečinka pre IPC
         os.makedirs(os.path.dirname(self.responses_path), exist_ok=True)
         print(f"[COLNÍK] Initialized (6.x, IPC mode target={self.responses_path})")
