@@ -69,11 +69,12 @@ def parse_question(text, language):
     # Keep WHAT, products, existence, cause and mechanism as separate contracts.
     aspects = (
         (r'(?:what is|what are|who is|who are) (.+)', 'what', 'definition'),
+        (r'what does (?:the term )?(.+?) mean', 'what', 'definition'),
         (r'(?:tell me about|general overview of|what do you know about|what can you tell me about) (.+)', 'what', 'overview'),
         (r'what (?:do|does) (.+?) (?:produce|release)', 'what', 'products'),
         (r'why (?:do|does|did) (.+?) exist', 'why', 'existence'),
     ) if en else (
-        (r'(?:co je|co su|kto je|kto su) (.+)', 'what', 'definition'),
+        (r'(?:co je|co su|kto je|kto su|co znamena(?: pojem)?|co znamenaju(?: pojmy)?) (.+)', 'what', 'definition'),
         (r'(?:povedz mi o|vseobecny prehlad o|co (?:vies(?: povedat)? o|mi povies o)) (.+)', 'what', 'overview'),
         (r'co sa (?:zo|z) (.+?) (?:vytvara|uvolnuje)', 'what', 'products'),
         (r'co (?:vytvara|uvolnuje) (.+)', 'what', 'products'),
@@ -197,6 +198,82 @@ _SELF_OBJECTS = {
     "SK": r"(?:sebe|tebe|sirius(?:e|u)?(?: local ai(?: beta)?)?|tvoj\w+ .+)",
     "EN": r"(?:you|yourself|sirius(?: local ai(?: beta)?)?|your .+)",
 }
+
+
+# Surface-level conversational grammar. Never normalize the subject itself:
+# its spelling, case, punctuation and qualifiers belong to the identity check.
+_POLITE_HEAD = {
+    "SK": r"(?:(?:pros[ií]m(?:\s+[tť]a)?[, ]+)?(?:vie[sš]\s+mi\s+(?:poveda[tť]|vysvetli[tť])|m[oô][zž]e[sš]\s+mi\s+(?:poveda[tť]|vysvetli[tť])|(?:vysvetli|povedz)(?:\s+mi)?)(?:\s+pros[ií]m(?:\s+[tť]a)?)?[, ]+|pros[ií]m(?:\s+[tť]a)?[, ]+)",
+    "EN": r"(?:please[, ]+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?(?:tell\s+me|explain)|explain(?:\s+to\s+me)?|tell\s+me)(?:\s+please)?[, ]+|please[, ]+",
+}
+
+
+def conversational_surface(text, language):
+    """Recover a read-only question, not a command, statement or approval.
+
+    A prefix is only removable when the remaining clause is a recognized
+    question. No fuzzy matching of names, numbers, formulas or consent.
+    """
+    from .comparison_questions import natural_pair
+    clean = _unwrap_question(text)
+    inner = _VOCATIVE.sub("", clean, count=1)
+    if len(inner) > 220 or re.search(r"[;:\\/\r\n]", inner) or "?" in inner.rstrip("?"):
+        return text
+    body = re.sub(_POLITE_HEAD[language], "", inner, count=1, flags=re.I)
+    wrapped = body != inner
+    if wrapped:
+        body = re.sub(r"[, ]+pros[ií]m(?:\s+[tť]a)?(?=[?!. ]*$)" if language == "SK"
+                      else r"[, ]+please(?=[?!. ]*$)", "", body, flags=re.I)
+        # English embedded copula: "what gravity is" -> "what is gravity".
+        # Do not invert an already direct question or discard any modifier.
+        if language == "EN":
+            match = re.fullmatch(r"(what|who)\s+(.+?)\s+(is|are)[?!. ]*", body, re.I)
+            if match and not re.match(r"(?:is|are)\b", match[2], re.I):
+                body = f"{match[1]} {match[3]} {match[2]}?"
+            else:
+                # The same typed predicates also have embedded word order.
+                # Preserve subject and every qualifier; do not infer new facts.
+                indirect = re.fullmatch(r"what\s+(.+?)\s+(is|are)\s+(used for|made of|made from)[?!. ]*", body, re.I)
+                if indirect and not re.match(r"(?:is|are)\b", indirect[1], re.I):
+                    body = f"What {indirect[2]} {indirect[1]} {indirect[3]}?"
+                else:
+                    indirect = re.fullmatch(r"(how|why)\s+(.+?)\s+(works?|operates?|functions?|forms?)[?!. ]*", body, re.I)
+                    if indirect and not re.match(r"(?:do|does|did|is|are)\b", indirect[2], re.I):
+                        verb = indirect[3].lower()
+                        singular = verb.endswith("s")
+                        body = f"{indirect[1]} {'does' if singular else 'do'} {indirect[2]} {verb[:-1] if singular else verb}?"
+                    else:
+                        indirect = re.fullmatch(r"(where|what)\s+(.+?)\s+(lives?|eats?|needs?|requires?|consists? of)[?!. ]*", body, re.I)
+                        if indirect and not re.match(r"(?:do|does|did|is|are)\b", indirect[2], re.I):
+                            verb = indirect[3].lower().split()
+                            singular = verb[0].endswith("s")
+                            verb[0] = verb[0][:-1] if singular else verb[0]
+                            if (indirect[1].lower() == "where") == (verb[0] == "live"):
+                                body = f"{indirect[1]} {'does' if singular else 'do'} {indirect[2]} {' '.join(verb)}?"
+    # Repeated letters in an interrogative predicate, not in an entity.
+    # Limit to a closed vocabulary of grammatical words and whole tokens.
+    pattern = (r"^((?:na\s*[cč]o|k\s+[cč]omu)\s+(?:sa\s+)?)([\w]+)(\s+.+)"
+               if language == "SK" else r"^((?:what|how)\s+)([\w]+)(\s+.+)")
+    match = re.fullmatch(pattern, body, re.I)
+    if match:
+        word = match[2]
+        allowed = {"sluzi", "sluzia", "pouziva", "pouzivaju", "vyuziva", "vyuzivaju"} if language == "SK" else {"is", "are", "many", "does", "do"}
+        folded = normalize(word)
+        repairs = {folded[:i] + folded[i+1:] for i in range(1,len(folded))
+                   if folded[i] == folded[i-1]} & allowed
+        if folded not in allowed and len(repairs) == 1:
+            body = match[1] + repairs.pop() + match[3]
+    if language == "SK":
+        body = re.sub(r"^[cč]o\s+znamen[áa](?:\s+pojem)?\s+", "Čo je ", body, count=1, flags=re.I)
+    else:
+        body = re.sub(r"^what\s+does\s+(?:the\s+term\s+)?(.+?)\s+mean[?!. ]*$", r"What is \1?", body, count=1, flags=re.I)
+    if not wrapped and body == inner:
+        return text
+    body = body.rstrip("?!. ") + "?"
+    if parse_question(body, language) is not None or natural_pair(body, language):
+        return body
+    # Leave unsupported/action wording exactly as received.
+    return text
 
 
 def route_question(text, language):

@@ -2,8 +2,8 @@
 import re
 
 _HEAD = {
-    "SK": r"(?:(?:ak[yý](?:\s+je)?|[cč]o\s+je|v\s+[cč]om\s+je)\s+)?rozdiel\s+medzi?\b|(?:[cč][ií]m|ako|v\s+[cč]om)\s+sa\s+l[ií][sš][ií]\b",
-    "EN": r"(?:(?:what(?:['’]s|s|\s+is))\s+(?:(?:the|a)\s+)?)?difference\s+between\b|how\s+(?:does|do)\b",
+    "SK": r"(?:(?:ak[yý](?:\s+je)?|[cč]o\s+je|v\s+[cč]om\s+je)\s+)?(?:vlastne\s+)?rozdiel\s+medzi?\b|(?:[cč][ií]m|ako|v\s+[cč]om)\s+sa\s+l[ií][sš][ií]\b",
+    "EN": r"(?:(?:what(?:['’]s|s|\s+is))\s+(?:(?:the|a)\s+)?)?(?:(?:the|a)\s+)?difference\s+between\b|how\s+(?:does|do)\b",
 }
 _SELF = re.compile(r"(?:sirius(?: local ai(?: beta)?)?|you|yourself|ty|tebou|teba)", re.I)
 
