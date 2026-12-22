@@ -266,7 +266,10 @@ class WorkflowStepKGRelations5(WorkflowStepBase):
             if hasattr(self.runtime, "_awaiting_envoy_confirmation"):
                 self.runtime.last_queried_entity = self._strip_accents(entity)
                 self.runtime.last_queried_attribute = requested_rel or "vyraba_sa_z"
-                self.runtime._awaiting_envoy_confirmation = True
+                if callable(getattr(self.runtime, "_arm_legacy_envoy", None)):
+                    self.runtime._arm_legacy_envoy()
+                else:
+                    self.runtime._awaiting_envoy_confirmation = True
 
             return {
                 "status": "pending_confirmation",

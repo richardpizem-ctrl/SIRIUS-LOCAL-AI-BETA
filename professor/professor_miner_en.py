@@ -1,3 +1,8 @@
+# Historical network entry point: use consented ENVOY in BETA instead.
+if __name__ == "__main__":
+    print("[PROFESSOR] Legacy network miner disabled. Use consented ENVOY; panel Professor remains offline.")
+    raise SystemExit(0)
+
 import json
 from pathlib import Path
 import re
@@ -40,6 +45,9 @@ GEO_STOP = (
 )
 
 def main():
+    if not GatekeeperNet.NETWORK_ENABLED:
+        print("[PROFESSOR] Legacy network miner disabled. Use consented ENVOY; panel Professor remains offline.")
+        return
     print("=" * 60)
     print("[SIRIUS MINER EN V3.3] Ostrý beh s automatickou zálohou")
     print("=" * 60)

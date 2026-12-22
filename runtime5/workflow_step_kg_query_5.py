@@ -435,7 +435,10 @@ class WorkflowStepKGQuery5(WorkflowStepBase):
                 self.runtime.last_queried_entity = self._strip_accents(canonical_key)
                 self.runtime.last_queried_attribute = requested_attr
                 self.runtime.last_queried_raw_input = raw_text
-                self.runtime._awaiting_envoy_confirmation = True
+                if callable(getattr(self.runtime, "_arm_legacy_envoy", None)):
+                    self.runtime._arm_legacy_envoy()
+                else:
+                    self.runtime._awaiting_envoy_confirmation = True
 
             return {
                 "status": "pending_confirmation",
