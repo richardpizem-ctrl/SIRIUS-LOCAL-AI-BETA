@@ -104,18 +104,26 @@ def resolve_move(colnik, window, proposal_file, choice, language):
         if _digest(source) != expected_hash.lower():
             return result(False, "Zdrojovy subor sa zmenil.", "Source file has changed.")
 
+        # Bind the actual canonical paths displayed in the native dialog.
+        scoped_request = dict(request, target=str(source), payload=dict(request["payload"],
+                              files=[str(source)], source_file=str(source), destination=str(destination)))
+        offer = colnik.begin_confirmation(scoped_request)
+        if offer.get("status") != "WAITING_CONFIRMATION":
+            return result(False, "COLNIK navrh zamietol.", "COLNIK denied the proposal.")
+        approval_id = offer["approval_id"]
         title = "Confirm file move" if english else "Potvrdit presun suboru"
-        message = f"{source}\n\n→ {target}"
+        message = f"{source}\n\n-> {target}"
         if window is None or window.create_confirmation_dialog(title, message) is not True:
+            colnik.finish_confirmation(scoped_request, approval_id, False)
             return result(False, "Presun zruseny.", "Move cancelled.")
         if load() != matches or _digest(source) != expected_hash.lower() or target.exists() or target.is_symlink():
+            colnik.finish_confirmation(scoped_request, approval_id, False)
             return result(False, "Navrh alebo subor sa zmenil.", "The proposal or file has changed.")
-        if colnik.process(request).get("status") != "WAITING_CONFIRMATION":
+        approved = colnik.finish_confirmation(scoped_request, approval_id, True)
+        if approved.get("status") != "APPROVED":
             return result(False, "COLNIK navrh zamietol.", "COLNIK denied the proposal.")
 
         record()
-        approved = dict(pending, status="APPROVED",
-                        params=dict(params, files=[str(source)], destination=str(destination)))
         execution = colnik.executor.execute(approved)
         if (execution.get("status") in ("DENIED", "ERROR", "SKIPPED")
                 or source.exists() or not target.is_file()

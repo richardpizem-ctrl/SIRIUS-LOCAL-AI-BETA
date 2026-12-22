@@ -224,24 +224,27 @@ def handle_trash_file(colnik, window, trash_dir, manifest_file, item_key, comman
             message = f"{source}\n\n{restore}"
         request = dict(request_id=result["request_id"], origin="USER", action=action,
                        target=str(source), requires_confirmation=True, payload=payload)
-        pending = colnik.process(request)
+        pending = colnik.begin_confirmation(request, route="trash")
         if pending.get("status") != "WAITING_CONFIRMATION":
             raise ValueError("Colnik zamietol akciu kosa.")
+        approval_id = pending["approval_id"]
         title = (("Restore file" if english else "Obnovit subor") if command == "KEEP"
                  else ("Permanently delete file" if english else "Natrvalo zmazat subor"))
         if kind == "directory":
             title = (("Restore folder" if english else "Obnovit priecinok") if command == "KEEP"
                      else ("Permanently delete folder" if english else "Natrvalo zmazat priecinok"))
         if window is None or window.create_confirmation_dialog(title, message) is not True:
+            colnik.finish_confirmation(request, approval_id, False)
             result["message"] = "Cancelled." if english else "Zrusene."
             return result
         manifest = read_manifest()
         if manifest.get(item_key) != info:
+            colnik.finish_confirmation(request, approval_id, False)
             raise ValueError("Polozka kosa sa medzicasom zmenila.")
-        pending = colnik.process(request)
-        if pending.get("status") != "WAITING_CONFIRMATION":
+        approved = colnik.finish_confirmation(request, approval_id, True)
+        if approved.get("status") != "APPROVED":
             raise ValueError("Colnik zamietol akciu kosa.")
-        colnik.executor.execute_trash_file(dict(pending, status="APPROVED"), root)
+        colnik.executor.execute_trash_file(approved, root)
         del manifest[item_key]
         try:
             write_manifest(manifest_path, manifest)

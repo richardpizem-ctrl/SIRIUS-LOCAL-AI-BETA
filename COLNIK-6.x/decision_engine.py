@@ -5,6 +5,7 @@
 import time
 import hashlib
 import os
+from approval_policy import ttl_expired, origin_allowed
 
 from triage_duplicates.triage_duplicates import TriageDuplicates
 from triage_duplicates.triage_duplicate_rules import TRIAGE_DUPLICATE_RULES
@@ -35,19 +36,6 @@ def compute_file_hash(path):
         return sha256.hexdigest()
     except Exception:
         return None
-
-
-def ttl_expired(req):
-    payload = req.get("payload", {})
-    ttl = payload.get("ttl")
-    if ttl is None:
-        return False
-    try:
-        now = time.time()
-        created = req.get("_epoch_created", now)
-        return now > created + ttl
-    except Exception:
-        return False
 
 
 def hash_mismatch(req):

@@ -8,6 +8,8 @@
 # - MOVE (archivácia, presun)
 # Preto validator NESMIE blokovať tieto akcie.
 
+from approval_policy import valid_id
+
 REQUIRED_FIELDS = ["request_id", "action", "origin"]
 
 
@@ -18,6 +20,9 @@ def validate_request(req):
     for field in REQUIRED_FIELDS:
         if field not in req:
             errors.append(f"missing_field:{field}")
+
+    if not valid_id(req.get("request_id")):
+        errors.append("invalid_request_id")
 
     action = req.get("action")
     payload = req.get("payload", {})

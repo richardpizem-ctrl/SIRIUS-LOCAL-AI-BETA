@@ -469,6 +469,7 @@ def proposal_to_request(p):
 
         payload["source_file"] = target
 
+    created = time.time()
     req = {
         "request_id": p.get("proposal_id", "AUTO"),
         "origin": "AUTONOMY",
@@ -476,7 +477,8 @@ def proposal_to_request(p):
         "target": target,
         "priority": priority,
         "requires_confirmation": requires_confirmation,
-        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(created)),
+        "_epoch_created": created,
         "payload": payload
     }
 

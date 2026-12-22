@@ -1,5 +1,6 @@
 # executor.py – hlavný vykonávací modul EXECUTE
 
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -49,7 +50,7 @@ def save_feedback(feedback):
         error(f"Chyba pri zápise execute_feedback.json: {e}")
 
 
-def process_responses():
+def process_responses(executor=None):
     """Spracuje všetky akcie v responses.json."""
     responses = load_responses()
     if not responses:
@@ -57,7 +58,7 @@ def process_responses():
         return
 
     feedback = []
-    executor = Executor(claims_dir=Path(RESPONSES_PATH).parent / "executor_claims")
+    executor = executor or Executor(claims_dir=Path(RESPONSES_PATH).parent / "executor_claims")
     for item in responses:
         result = executor.execute(item)
         if result.get("status") in ("DENIED", "ERROR", "SKIPPED"):
@@ -78,8 +79,9 @@ class Executor:
     Orchestrátor volá Executor.execute(decision_dict)
     """
 
-    def __init__(self, claims_dir=None):
+    def __init__(self, claims_dir=None, approval_check=None):
         self.claims_dir = Path(claims_dir) if claims_dir is not None else IPC_DIR / "executor_claims"
+        self.approval_check = approval_check
         print("[EXECUTOR] Initialized (6.x no IPC mode)")
 
     def _claim(self, decision):
@@ -87,7 +89,7 @@ class Executor:
 
         A claim is never rolled back, even if execution fails or is interrupted.
         Only the ID digest is stored; no command or user data is written.
-        This prevents replay, not forgery of approval (the UI/COLNIK owns authorization).
+        The issuer's separate scope check runs before this persistent replay guard.
         """
         request_id = decision.get("request_id")
         if (not isinstance(request_id, str) or not request_id
@@ -109,13 +111,22 @@ class Executor:
             return "Approval record unavailable; action denied"
         return None
 
+    def _authorized(self, decision, route):
+        try:
+            return self.approval_check is not None and self.approval_check(decision, route) is True
+        except Exception:
+            return False
+
     def execute_trash_file(self, decision: dict, trash_root):
         from trash_approval import execute_confirmed_file
 
+        decision = deepcopy(decision)
         if (not isinstance(decision, dict) or decision.get("status") != "APPROVED"
                 or decision.get("action") not in ("MOVE", "DELETE")
                 or not isinstance(decision.get("params"), dict)):
             raise ValueError("Explicit trash approval required")
+        if not self._authorized(decision, "trash"):
+            raise ValueError("Current COLNIK approval required")
         reason = self._claim(decision)
         if reason:
             raise ValueError(reason)
@@ -133,6 +144,7 @@ class Executor:
                 "reason": "Invalid decision format"
             }
 
+        decision = deepcopy(decision)
         # FAIL-CLOSED: bez explicitneho schvalenia nevykonat
         if decision.get("status") != "APPROVED":
             return {
@@ -161,6 +173,8 @@ class Executor:
 
         if not isinstance(params, dict):
             return {"status": "DENIED", "reason": "Invalid action parameters"}
+        if not self._authorized(decision, "regular"):
+            return {"status": "DENIED", "reason": "Current COLNIK approval required"}
         reason = self._claim(decision)
         if reason:
             return {"status": "DENIED", "reason": reason}
