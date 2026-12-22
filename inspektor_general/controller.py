@@ -28,8 +28,7 @@ class ConversationSession:
     pending_envoy_meaning_lookup: tuple | None = None
     selected_envoy_meaning: tuple | None = None
     pending_envoy_meaning_count: tuple | None = None
-    count_followup_aspect: tuple | None = None
-    recipe_followup_entity: str | None = None
+    context_frame: object = None
     pending_envoy_recipe: object = None
 
 
@@ -184,6 +183,9 @@ class InspectorGeneral:
                     self.runtime.last_queried_raw_input = None
                     self.runtime.last_queried_attribute = None
                 if norm in self.SOURCE_QUESTIONS[language]:
+                    self._clear_pending()
+                    session.pending_tool = session.pending_directory = None
+                    session.pending_topic_clarification = None
                     session.pending_envoy_recipe = None
                     session.pending_envoy_aspect = None
                     session.pending_claim_sources = None
@@ -202,24 +204,9 @@ class InspectorGeneral:
                     result = {**result, "source_details": details}
                     session.last_source_details = details
                     session.last_source_trace = deepcopy(result.get("audit_trace"))
-                    from .question_types import COUNT_LABELS
-                    trace = result.get("audit_trace") or {}
-                    aspect = tuple(trace.get("aspect") or ())
-                    if trace.get("verdict") == "audited" and aspect in COUNT_LABELS and trace.get("claims"):
-                        session.count_followup_aspect = aspect
-                    entity = result.get("entity")
-                    intent = (result.get("inspektor") or {}).get("intent")
-                    if entity and result.get("status") == "OK" and (
-                        (trace.get("verdict") == "audited" and aspect == ("what", "definition")
-                         and trace.get("claims"))
-                        or (intent in {"RUNTIME", "ENVOY_MEANING_ANSWER"}
-                            and result.get("response_source") == "wikipedia_envoy"
-                            and (result.get("article_provenance") or {}).get("source_url"))
-                        or (intent == "RUNTIME" and entity == session.answer.get("entity")
-                            and re.match(r"^(?:co je|what is) ", norm))
-                        or intent == "RECIPE_QUESTION"
-                    ):
-                        session.recipe_followup_entity = entity
+                    from .conversation_context import capture
+                    session.context_frame = capture(result, session.answer, norm, language,
+                                                    selected=session.context_frame)
                 return result
             finally:
                 self._save(session)
@@ -228,12 +215,11 @@ class InspectorGeneral:
         from .question_answering import route_question, knowledge_view, find_question_topics
 
         en = language == "EN"
-        previous_count = session.count_followup_aspect
-        session.count_followup_aspect = None
+        previous = session.context_frame
+        session.context_frame = None
         pending_recipe = session.pending_envoy_recipe
         session.pending_envoy_recipe = None
-        previous_recipe_entity = session.recipe_followup_entity
-        session.recipe_followup_entity = None
+        previous_recipe_entity = previous.entity if previous else None
         if not text:
             return self.reply("Please enter a question." if en else "Napíš otázku alebo požiadavku.", language, "EMPTY")
         # Read-only first aid takes priority over lookup, learning and actions.
@@ -335,6 +321,19 @@ class InspectorGeneral:
             session.pending_self = False
             return self.reply(self.SOCIAL[social][int(en)], language, "SOCIAL_CHITCHAT")
         from . import fact_check
+        from .conversation_context import bind_polar_pronoun, bounded_ellipsis
+
+        # A fact-check wrapper is a complete new question, not a pronoun reference.
+        bound = None if fact_check.extract(text) is not None else bind_polar_pronoun(text,language,previous)
+        if bound == "":
+            self._clear_pending()
+            session.pending_tool = session.pending_directory = None
+            session.pending_self = False
+            return self.reply("Please name the topic first." if en else "Najprv pomenuj, prosím, pojem.",
+                              language,"CONTEXT_REQUIRED", status="NEEDS_CLARIFICATION")
+        if bound is not None:
+            text=bound
+            norm=normalize(text)
 
         claim = fact_check.extract(text)
         from .classification_pack import reply as classification_reply
@@ -362,7 +361,7 @@ class InspectorGeneral:
             session.answer = {}
             return local_check
         from .direct_fact import is_polar
-        direct_claim = claim is None and is_polar(text, language)
+        direct_claim = claim is None and not bounded_ellipsis(text,language) and is_polar(text, language)
         if direct_claim:
             # Explicit self-questions retain their separate capability router.
             from .self_description import classify
@@ -422,20 +421,37 @@ class InspectorGeneral:
             graph = self.runtime.kg_en if en else self.runtime.kg_sk
             return compare(graph, pair, language)
         question, repaired_question, thematic = route_question(text, language)
-        if question is None and previous_count:
-            from .question_types import count_followup_topic
-
-            if topic := count_followup_topic(text, language):
-                self._clear_pending()
-                session.pending_tool = session.pending_directory = None
-                session.pending_self = False
-                # Only carry the requested property. A fresh audit resolves the
-                # replacement subject and must find its own numeric evidence.
-                kind, aspect = previous_count
-                result = self._grounded({"topic": topic, "kind": kind, "aspect": aspect},
-                                        topic, language, session)
-                result["inspektor"]["intent"] = "CONTEXT_FOLLOWUP"
+        from .conversation_context import missing_subject_question, replacement_topic, recheck, carried_aspects
+        question = missing_subject_question(text,language,question)
+        # Explicit named questions always win, irrespective of the last turn.
+        if question is None and (topic := replacement_topic(text,language)):
+            self._clear_pending()
+            session.pending_tool = session.pending_directory = None
+            session.pending_self = False
+            session.pending_topic_clarification = None
+            session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
+            session.answer = {}
+            if not previous or not previous.aspect or (previous.entity and normalize(previous.entity)==normalize(topic)):
+                return self.reply("Please specify what you want to know about that topic." if en else
+                                  "Spresni, prosím, čo chceš o tomto pojme vedieť.",
+                                  language,"CONTEXT_REQUIRED", status="NEEDS_CLARIFICATION")
+            if previous.mode!="grounded":
+                result=recheck(previous,topic,graph,language)
+                if result is None:
+                    return self.reply("I cannot verify that property for the new topic. Please ask the full question." if en else
+                                      "Túto vlastnosť nového pojmu neviem overiť. Zadaj celú otázku.",
+                                      language,"CONTEXT_FOLLOWUP",status="NEEDS_CLARIFICATION",knowledge_gap=True)
+                result["inspektor"]={"intent":"CONTEXT_FOLLOWUP","language":language}
+                result["context_binding"]={"mode":"new_subject","aspect":list(previous.aspect)}
                 return result
+            if previous.aspect in carried_aspects():
+                kind,aspect=previous.aspect
+                result=self._grounded({"topic":topic,"kind":kind,"aspect":aspect},
+                                      topic,language,session,contextual=True,strict_topic=True)
+                result["context_binding"]={"mode":"new_subject","aspect":list(previous.aspect)}
+                return result
+            return self.reply("Please ask the full question." if en else "Napíš, prosím, celú otázku.",
+                              language,"CONTEXT_REQUIRED",status="NEEDS_CLARIFICATION")
         from .documented_names import lookup as documented_name
         from .topic_resolution import original_term
         bare_term = text.strip('?"„“” ').strip()
@@ -511,14 +527,20 @@ class InspectorGeneral:
                     pass  # The audited handler fails closed if evidence is unreadable.
         contextual = question is not None and question["topic"] is None
         if norm in self.FOLLOW:
-            return self._follow(self.FOLLOW[norm], language, session, text)
+            return self._follow(self.FOLLOW[norm], language, session, text, previous)
 
         if contextual:
-            session.pending_tool = None
+            session.pending_tool = session.pending_directory = None
+            session.pending_topic_clarification = None
             self._clear_pending()
-            if question["aspect"] == "general":
-                question["aspect"] = session.answer.get("question", {}).get("aspect", "general")
-            return self._grounded(question, text, language, session, contextual=True)
+            if question["aspect"] == "general" and previous and previous.aspect:
+                prior=previous.aspect[1]
+                if ("why",prior) in carried_aspects():
+                    question={**question,"aspect":prior}
+            result=self._grounded(question,text,language,session,contextual=True,
+                                  context_entity=previous.entity if previous else None)
+            result["context_binding"]={"mode":"same_subject","aspect":[question["kind"],question["aspect"]]}
+            return result
 
         yes = norm == ("yes" if en else "ano")
         no = norm == ("no" if en else "nie")
@@ -698,7 +720,8 @@ class InspectorGeneral:
                         message += f" ({evidence['pairs']} × 2)"
                     # Carry only the validated property, not the value,
                     # subject, source, or consent, to the next turn.
-                    session.count_followup_aspect = ("what", aspect)
+                    from .conversation_context import ContextFrame
+                    session.context_frame = ContextFrame(None,("what",aspect))
                     return self.reply(message, language, "ENVOY_MEANING_COUNT_ANSWER",
                                       entity=title.casefold(), response_source="wikipedia_envoy_count",
                                       article_provenance=source, count_evidence=evidence["sentence"])
@@ -739,12 +762,11 @@ class InspectorGeneral:
                    f"Dohľadať ho cez Envoy v článku „{title}“? [ÁNO/NIE]")
         return self.reply(message, language, "ENVOY_MEANING_COUNT_APPROVAL", status="ENVOY_PROPOSAL")
 
-    def _grounded(self, question, text, language, session, *, contextual=False, clarifying=False):
+    def _grounded(self, question, text, language, session, *, contextual=False, clarifying=False, context_entity=None, strict_topic=False):
         from .question_answering import answer_question
 
         graph = self.runtime.kg_en if language == "EN" else self.runtime.kg_sk
-        context_entity = session.answer.get("entity") if contextual else None
-        result = answer_question(graph, question, language, context_entity=context_entity, raw_text=text)
+        result = answer_question(graph, question, language, context_entity=context_entity, raw_text=text, strict_topic=strict_topic)
         from .targeted_envoy import offer, ASPECTS
         pending = None if clarifying else offer(self.runtime, graph, result, question, text)
         if "alias_topic_mismatch" in ((result.get("audit_trace") or {}).get("gaps") or ()):
@@ -783,12 +805,12 @@ class InspectorGeneral:
                           if result.get("entity") else {})
         return result
 
-    def _follow(self, intent, language, session, text):
+    def _follow(self, intent, language, session, text, previous):
         en = language == "EN"
-        entity = session.answer.get("entity")
+        entity = previous.entity if previous else None
         if not entity:
             return self.reply("Which topic do you mean? Please name it." if en else "O ktorej téme hovoríme? Napíš prosím pojem.", language, "CONTEXT_FOLLOWUP")
         aspect = {"simplify": "simple", "example": "examples", "more": "overview"}[intent]
         self._clear_pending()
         return self._grounded({"topic": None, "kind": "what", "aspect": aspect}, text,
-                              language, session, contextual=True)
+                              language, session, contextual=True, context_entity=entity)

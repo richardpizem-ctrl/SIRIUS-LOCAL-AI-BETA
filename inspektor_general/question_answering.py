@@ -491,9 +491,23 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         base["question"] = dict(question)
     if condition is None and topic is None:
         route = "context"
-        matches = [context_entity] if context_entity in entities else []
-        if matches:
-            base["question"]["topic"] = context_entity
+        matches = []
+        if context_entity:
+            from .topic_resolution import exact, has_alias_edge
+            from runtime5.TECHNIC import _attributes
+            if (question["kind"],question["aspect"]) in types.REFERENCE_PROPERTIES:
+                from runtime5.chemistry_reference import reference_lookup
+                matches = reference_lookup(context_entity,en)
+                route = "reference"
+                # A canonical IUPAC name is independently resolved by the
+                # exact reference table; a legacy graph alias cannot redirect it.
+                matches = [name for name in matches if exact(name)==exact(context_entity)]
+            else:
+                matches=[n for n in entities if exact(n)==exact(context_entity)
+                         and _attributes(entities[n]).get("type")!="alias"
+                         and not has_alias_edge(n,edges,language)]
+        if len(matches)==1:
+            base["question"]["topic"] = matches[0]
     elif condition is None:
         aspect = (question["kind"], question["aspect"])
         requested_name = original_term(raw_text, topic).strip(_QUOTES).strip()
@@ -641,6 +655,10 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             types.PRODUCTS_FROM: ('výrobky z tohto materiálu', 'products made from this material'),
             types.MILK_TYPE: ('druh použitého mlieka', 'type of milk'),
             types.USE: ('použitie', 'use'),
+            types.HABITAT: ('výskyt', 'habitat'),
+            types.DIET: ('potravu', 'diet'),
+            types.REQUIREMENTS: ('potrebné podmienky', 'requirements'),
+            types.PLANET_ORDER: ('poradie planéty od Slnka', 'planet order from the Sun'),
         })
         requested = types.COUNT_LABELS.get(aspect, names.get(aspect, ('príčiny', 'causes')))[int(en)]
         if aspect == types.USERS_OF:
@@ -756,6 +774,8 @@ def _collect_evidence(request, entities, edges):
             record = item if isinstance(item, dict) else {"text": item}
             text = record.get("text")
             if not isinstance(text, str) or not text.strip() or not final_record(record):
+                continue
+            if aspect in {types.HABITAT,types.DIET,types.REQUIREMENTS,types.PLANET_ORDER} and normalize(text) in {"neznamy","unknown","nespecifikovany","unspecified"}:
                 continue
             provenance = _provenance(record, {})
             if label.startswith("envoy_aspect_"):

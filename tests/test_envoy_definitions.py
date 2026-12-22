@@ -428,6 +428,183 @@ class EnvoyDefinitions(unittest.TestCase):
         self.assertEqual(["8"], [c["value"] for c in a["audit_trace"]["claims"]])
         self.assertFalse(self.calls)
 
+
+    def test_p003_general_context_carries_subject_and_property_across_100_entities(self):
+        # 25 pairs per language, 100 distinct held-out names. Each has
+        # deliberately different facts and source URLs for different aspects.
+        import string
+        from copy import deepcopy
+        for lang in ("sk","en"):
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            prefix="skusobny predmet" if lang=="sk" else "test object"
+            for i,ch in enumerate(string.ascii_lowercase[:25]):
+                a,b=f"{prefix} a{ch}",f"{prefix} b{ch}"
+                for name,tag in ((a,"alpha"),(b,"beta")):
+                    for field,value in (("definition",f"{tag} definition {i}"),("materials",f"{tag} material {i}"),
+                                        ("composition",f"{tag} composition {i}"),("requirements",f"{tag} needs {i}")):
+                        graph.set_attribute(name,field,{"text":value,"source_url":f"https://example.test/{lang}/{tag}/{i}/{field}"})
+                cases=(
+                  ((f"Čo je {a}?",a,"definition","alpha definition"),("Z čoho sa vyrába?",a,"material","alpha material"),
+                   (f"A {b}?",b,"material","beta material"),("Z čoho sa skladá?",b,"ingredients","beta composition"),
+                   ("A čo potrebuje?",b,"requirements","beta needs"),(f"A z čoho sa vyrába {a}?",a,"material","alpha material"))
+                  if lang=="sk" else
+                  ((f"What is {a}?",a,"definition","alpha definition"),("What is it made of?",a,"material","alpha material"),
+                   (f"And {b}?",b,"material","beta material"),("What does it consist of?",b,"ingredients","beta composition"),
+                   ("And what does it need?",b,"requirements","beta needs"),(f"And what is {a} made of?",a,"material","alpha material"))
+                )
+                before=deepcopy((graph.entities,graph.relations))
+                for q,entity,aspect,value in cases:
+                    with self.subTest(q=q):
+                        r=self.ask(q,lang); trace=r["audit_trace"]
+                        self.assertEqual(entity,r["entity"],r)
+                        self.assertEqual(aspect,trace["aspect"][1],r)
+                        self.assertEqual("audited",trace["verdict"],r)
+                        self.assertIn(value,r["message"])
+                        self.assertNotIn("beta" if entity==a else "alpha",r["source_details"])
+                self.assertEqual(before,(graph.entities,graph.relations))
+        self.assertFalse(self.calls)
+
+    def test_p003_reference_and_biology_followups_in_both_languages(self):
+        for lang,qs in (
+            ("sk",(("Koľko protónov má kyslík?","kyslík","atomic_number","8"),
+                   ("A vodík?","vodík","atomic_number","1"),("Akú má značku?","vodík","symbol","H"),
+                   ("A sodíka?","sodík","symbol","Na"))),
+            ("en",(("How many protons does oxygen have?","oxygen","atomic_number","8"),
+                   ("And hydrogen?","hydrogen","atomic_number","1"),("What is its symbol?","hydrogen","symbol","H"),
+                   ("And sodium?","sodium","symbol","Na"))),
+        ):
+            for q,name,aspect,value in qs:
+                with self.subTest(q=q):
+                    a=self.ask(q,lang);trace=a["audit_trace"]
+                    self.assertEqual(name,a["entity"],a);self.assertEqual(aspect,trace["aspect"][1])
+                    self.assertEqual([value],[c["value"] for c in trace["claims"]])
+                    self.assertIn("IUPAC",a["source_details"])
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            ka,wo=("koala","vlk") if lang=="sk" else ("koala","wolf")
+            graph.set_attribute(ka,"vyskyt",{"text":"Austrália","origin":"fixture"})
+            graph.set_attribute(ka,"strava",{"text":"Eukalyptus","origin":"fixture"})
+            graph.set_attribute(wo,"strava",{"text":"Other diet","origin":"fixture"})
+            for q,topic,aspect,value in (
+                (("Kde žije koala?" if lang=="sk" else "Where does a koala live?"),ka,"habitat","Austrália"),
+                (("A čím sa živí?" if lang=="sk" else "And what does it eat?"),ka,"diet","Eukalyptus"),
+                (("A vlk?" if lang=="sk" else "And a wolf?"),wo,"diet","Other diet"),
+            ):
+                with self.subTest(q=q):
+                    r=self.ask(q,lang); self.assertEqual(topic,r["entity"],r)
+                    self.assertEqual(aspect,r["audit_trace"]["aspect"][1])
+                    self.assertIn(value,r["message"])
+        self.assertFalse(self.calls)
+
+    def test_p003_presence_taxonomy_order_and_polar_pronouns(self):
+        for lang,first,next_,expected,group,second,expected2,ordinal,planet in (
+            ("sk","Nachádza sa kyslík v zemskej atmosfére?","A dusík?","dusík",
+             "Patria pavúky medzi bezstavovce?","A mravce?","mravce","Ktorá planéta od Slnka je Zem?","A Mars?"),
+            ("en","Is oxygen present in the Earth's atmosphere?","And nitrogen?","nitrogen",
+             "Are spiders invertebrates?","And ants?","ants","Which planet from the Sun is Earth?","And Mars?"),
+        ):
+            self.ask(first,lang);r=self.ask(next_,lang)
+            self.assertEqual("CONTEXT_FOLLOWUP",r["inspektor"]["intent"],r)
+            self.assertEqual(expected,r["entity"]);self.assertEqual(["check","material_presence"],r["audit_trace"]["aspect"])
+            self.assertEqual("audited",r["audit_trace"]["verdict"],r)
+            self.ask(group,lang);r=self.ask(second,lang)
+            self.assertEqual("CONTEXT_FOLLOWUP",r["inspektor"]["intent"],r)
+            self.assertEqual(expected2,r["entity"],r)
+            self.assertEqual(["check","taxonomy"],r["audit_trace"]["aspect"])
+            self.assertEqual("audited",r["audit_trace"]["verdict"],r)
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            graph.set_attribute("mars","planet_order_from_sun",{"text":"4 fixture","origin":"fixture"})
+            self.ask(ordinal,lang);r=self.ask(planet,lang)
+            self.assertEqual("mars",r["entity"],r);self.assertEqual("planet_order_from_sun",r["audit_trace"]["aspect"][1])
+            self.assertIn("4 fixture",r["message"])
+            self.ask("Koľko protónov má kyslík?" if lang=="sk" else "How many protons does oxygen have?",lang)
+            r=self.ask("Má to 8 protónov?" if lang=="sk" else "Does it have 8 protons?",lang)
+            self.assertEqual("supported",r["claim_verdict"],r)
+            r=self.ask("A mravec?" if lang=="sk" else "And an ant?",lang)
+            self.assertEqual("CONTEXT_REQUIRED",r["inspektor"]["intent"],r)
+        self.assertFalse(self.calls)
+
+    def test_p003_new_topic_stale_approval_no_repeat_and_isolation(self):
+        from copy import deepcopy
+        for lang,subject,other,first,short,replace,unknown,social,yes,source,new,command in (
+            ("sk","auditný pohár","auditný tanier","Čo je auditný pohár?","Z čoho sa vyrába?","A auditný tanier?",
+             "Čo je neznámy model qxyz?","Ahoj","ÁNO","Odkiaľ to máš?","A z čoho sa vyrába auditný tanier?","A otvor okno?"),
+            ("en","audit cup","audit plate","What is audit cup?","What is it made of?","And audit plate?",
+             "What is unknown model qxyz?","Hello","YES","Show source","And what is audit plate made of?","And open a window?"),
+        ):
+            g=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            for name in (subject,other):
+                g.set_attribute(name,"definition",{"text":f"definition {name}","origin":"fixture"})
+                g.set_attribute(name,"materials",{"text":f"material {name}","origin":"fixture"})
+            self.ask(first,lang)
+            self.ask(source,lang)
+            r=self.ask(short,lang);self.assertEqual(subject,r["entity"],r)
+            r=self.ask(new,lang);self.assertEqual(other,r["entity"],r);self.assertIn(other,r["message"])
+            self.ask(first,lang)
+            # New unknown subject replaces old context, and its consent
+            # cannot leak into a later incomplete query.
+            prior=self.ask(unknown,lang)
+            self.assertIn("Envoy",prior["message"])
+            r=self.ask(short,lang)
+            self.assertNotIn(subject,r["message"]);self.assertFalse((r.get("audit_trace") or {}).get("claims"))
+            self.assertEqual("NEEDS_CLARIFICATION",r["status"],r)
+            self.assertEqual("NO_PENDING_REQUEST",self.ask(yes,lang)["inspektor"]["intent"])
+            self.ask(first,lang);self.ask(social,lang)
+            r=self.ask(short,lang);self.assertFalse((r.get("audit_trace") or {}).get("claims"))
+            self.assertNotIn(subject,r["message"])
+            self.ask(first,lang,session="context_one");r=self.ask(short,lang,session="context_two")
+            self.assertFalse((r.get("audit_trace") or {}).get("claims"))
+            r=self.app.process({"input":short,"language":lang.upper(),"session_id":"context_one","channel":"cli"})
+            self.assertFalse((r.get("audit_trace") or {}).get("claims"))
+            self.ask(first,lang);r=self.ask(command,lang);self.assertNotEqual("CONTEXT_FOLLOWUP",r["inspektor"]["intent"],r)
+            self.ask(first,lang);before=deepcopy((g.entities,g.relations))
+            g.add_relation(subject,"alias",other)
+            r=self.ask(short,lang);self.assertFalse((r.get("audit_trace") or {}).get("claims"))
+            # Explicit new topic remains independent.
+            r=self.ask(new,lang);self.assertEqual(other,r["entity"],r)
+        self.assertFalse(self.calls)
+
+    def test_p003_reference_followup_ignores_conflicting_legacy_alias(self):
+        for lang,name,old,short,symbol in (
+            ("sk","vápnik","Koľko protónov má vápnik?","Akú má značku?","Ca"),
+            ("en","calcium","How many protons does calcium have?","What is its symbol?","Ca"),
+        ):
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            graph.add_relation(name,"alias","unrelated topic")
+            self.assertEqual(name,self.ask(old,lang)["entity"])
+            r=self.ask(short,lang)
+            self.assertEqual(name,r["entity"],r)
+            self.assertEqual("audited",r["audit_trace"]["verdict"],r)
+            self.assertTrue(any(c["value"]==symbol for c in r["audit_trace"]["claims"]),r)
+
+    def test_p003_explicit_fact_wrappers_never_bind_old_subject(self):
+        for lang,old,claim in (
+            ("sk","Koľko protónov má kyslík?","Je to pravda, že Zem je tretia planéta od Slnka?"),
+            ("en","How many protons does oxygen have?","Is it true that Earth is the third planet from the Sun?"),
+        ):
+            self.ask(old,lang)
+            r=self.ask(claim,lang)
+            self.assertEqual("supported",r.get("claim_verdict"),r)
+            self.assertIn(r.get("entity"),("Zem","zem","Earth","earth"))
+            self.assertNotIn("oxygen",r["message"].lower())
+            self.assertNotIn("kyslík",r["message"].lower())
+
+    def test_p003_direct_relations_requery_new_subject_not_previous_proof(self):
+        for lang,a,b,c,pred,ask,follow in (
+            ("sk","auditný rotor","auditná páka","auditný lis","používa","Používa auditný rotor auditnú páku?","A auditný lis?"),
+            ("en","audit rotor","audit lever","audit press","uses","Does audit rotor use audit lever?","And audit press?"),
+        ):
+            graph=self.app.kg_sk if lang=="sk" else self.app.kg_en
+            graph.add_relation(a,pred,b);graph.find_relation(a,pred,b)["source_url"]="https://example.test/first"
+            graph.add_relation(c,pred,b);graph.find_relation(c,pred,b)["source_url"]="https://example.test/second"
+            self.assertEqual("supported",self.ask(ask,lang)["claim_verdict"])
+            r=self.ask(follow,lang);self.assertEqual("CONTEXT_FOLLOWUP",r["inspektor"]["intent"],r)
+            self.assertEqual("supported",r["claim_verdict"],r);self.assertEqual(c,r["entity"],r)
+            self.assertIn("https://example.test/second",r["source_details"]);self.assertNotIn("https://example.test/first",r["source_details"])
+            graph.find_relation(c,pred,b)["negated"]=True
+            self.assertEqual("supported",self.ask(ask,lang)["claim_verdict"])
+            self.assertEqual("contradicted",self.ask(follow,lang)["claim_verdict"])
+        self.assertFalse(self.calls)
+
     def test_short_count_followup_requeries_new_entity_and_source(self):
         for lang, first, spider, ant in (
             ("sk", "Koľko nôh má mravec?", "A pavúk?", "A čo mravec?"),
