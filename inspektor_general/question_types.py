@@ -43,10 +43,14 @@ def count_patterns(language):
     en = language == "EN"
     for surface, aspect in _COUNT_SURFACES[language].items():
         patterns = ((rf"how many {surface} (?:does|do) (.+?) have",
-                     rf"(?:what is (?:the )?)?number of {surface} (?:of|on|for) (.+)")
+                     rf"(?:what is (?:the )?)?number of {surface} (?:of|on|for) (.+)",
+                     rf"how many {surface} (?:has|have) (.+?) got",
+                     rf"how many {surface} (.+?) (?:has|have)(?: got)?")
                     if en else (rf"kolko {surface} (?:ma|maju) (.+)",
                                 rf"kolko {surface} (.+?) (?:ma|maju)",
-                                rf"(?:aky je )?pocet {surface} (.+)"))
+                                rf"aky pocet {surface} (?:ma|maju) (.+)",
+                                rf"(?:aky je )?pocet {surface} (.+)",
+                                rf"kolko (?:ma|maju) (.+?) {surface}"))
         yield from ((("what", aspect), pattern) for pattern in patterns)
 
 
@@ -247,6 +251,8 @@ def inflected_topic(topic, names, normalize):
         variants.add(word + "s")
     if len(word) >= 6 and word.endswith("izmom"):
         variants.add(word[:-2] + "us")
+    if len(word) >= 6 and word.endswith("ovi"):
+        variants.add(word[:-3])
     if len(word) >= 5 and word.endswith("om"):
         variants.add(word[:-2])
     if len(word) >= 5 and word.endswith("ou"):

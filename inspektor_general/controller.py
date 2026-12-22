@@ -165,7 +165,12 @@ class InspectorGeneral:
         session_id = str(data.get("session_id", "local"))
         key = (session_id, channel, language)
         text = data.get("input", "").strip()
+        original_text = text
+        from .question_answering import conversational_surface
+        text = conversational_surface(text, language)
         norm = normalize(text)
+        # Only the read-only question grammar consumes the repaired surface.
+        # The original request remains the authority for confirmations/commands.
         with self.lock:
             if key not in self.sessions and len(self.sessions) >= 64:
                 return self.reply("Session capacity reached." if en else "Kapacita relácií je naplnená.",
@@ -176,7 +181,7 @@ class InspectorGeneral:
                 # A non-confirmation turn (including greetings and provenance
                 # requests handled above the legacy router) ends the old offer.
                 consent_words = {"yes", "no"} if en else {"áno", "ano", "nie"}
-                if getattr(self.runtime, "_awaiting_envoy_confirmation", False) and text.casefold() not in consent_words:
+                if getattr(self.runtime, "_awaiting_envoy_confirmation", False) and original_text.casefold() not in consent_words:
                     self.runtime._awaiting_envoy_confirmation = False
                     self.runtime._envoy_confirmation_expires = None
                     self.runtime.last_queried_entity = None
@@ -197,7 +202,9 @@ class InspectorGeneral:
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
                     extra = {"audit_trace": deepcopy(session.last_source_trace)} if session.last_source_trace else {}
                     return self.reply(message, language, "PROVENANCE", source_details=message, **extra)
-                result = self._process(data, text, norm, language, session)
+                result = self._process({**data, "input": text}, text, norm, language, session)
+                if text != original_text and isinstance(result, dict):
+                    result["question_surface"] = {"original": original_text, "interpreted": text}
                 if isinstance(result, dict):
                     from .general import describe_response
                     details = describe_response(result, language)
