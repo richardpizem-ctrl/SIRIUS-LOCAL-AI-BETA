@@ -169,8 +169,176 @@ _FROSTBITE = {
 }
 
 
+
+# Explicit emergency intent grammar. A reported emergency or request for
+# first aid is different from a definition, a historical event or a metaphor.
+_URGENT_PREFIX = {
+    "SK": r"(?:prosim,? |pomoc[!,.:]? )?",
+    "EN": r"(?:please,? |help[!,.:]? )?",
+}
+_URGENT_ACTION = {
+    "SK": r"(?:co (?:(?:mam|mame|treba) )?robit|ako (?:mam |mame )?(?:postupovat|pomoct|poskytnut prvu pomoc)|(?:aka je )?prva pomoc)",
+    "EN": r"(?:what (?:(?:should|can|must) (?:i|we|you) |do (?:i|we|you) |to )?do|how (?:to |(?:should|can|do) (?:i|we|you) )(?:help|respond|act)|first aid)",
+}
+_URGENT_CONDITIONS = {
+    "SK": {
+        "heart": r"(?:podozreni na |podozrenie na )?(?:infarkt(?:e|u)?(?: myokardu)?|srdcovy infarkt|srdcovom infarkte)",
+        "stroke": r"(?:podozreni na |podozrenie na )?(?:mozgova prihoda|mozgovej prihode|mozgovej prihody|mozgovu prihodu|porazka|porazke|porazku|porazky|cievna mozgova prihoda|cievnej mozgovej prihode|cievnej mozgovej prihody|cievnu mozgovu prihodu|mrtvica|mrtvici|mrtvicu|mrtvice)",
+    },
+    "EN": {
+        "heart": r"(?:an? |the |suspected |a suspected )?(?:heart attack|myocardial infarction)",
+        "stroke": r"(?:a |the |suspected |a suspected )?(?:stroke|cerebrovascular accident)",
+    },
+}
+_URGENT_REPORT_SUBJECT = {
+    "SK": r"(?:ja |on |ona |otec |mama |matka |dedko |babka |manzel |manzelka |clovek |niekto |pacient |osoba )?",
+    "EN": r"(?:i|we|he|she|they|someone|somebody|(?:my |the |a )(?:father|mother|dad|mom|husband|wife|person|patient|friend)) ",
+}
+_CHILD_SUBJECT = {
+    "SK": r"(?:(?:moje|moj|moja|nase|nas|nasa|to|male|toto|jeho|jej) )?(?:dieta|dojca|babatko|novorodenec|syn|dcera|chlapec|dievca|vnuk|vnucka)",
+    "EN": r"(?:(?:my|our|the|a|an|this|his|her) )?(?:child|baby|infant|newborn|son|daughter|boy|girl|toddler|grandchild)",
+}
+_NOT_BREATHING = {
+    "SK": r"(?:nedycha(?: normalne)?|prestalo dychat|prestal dychat|prestala dychat|prestava dychat|nemoze dychat|nedokaze dychat|len lapa po dychu)",
+    "EN": r"(?:(?:is |are )?(?:not breathing(?: normally)?|only gasping)|(?:isn't|aren't) breathing(?: normally)?|(?:has |have )?stopped breathing|stops breathing|(?:can't|cannot) breathe)",
+}
+_URGENT_SOURCES = {
+    "heart": {"origin": "NHS", "article_title": "Heart attack",
+              "source_url": "https://www.nhs.uk/conditions/heart-attack/"},
+    "stroke": {"origin": "NHS", "article_title": "Symptoms of a stroke",
+               "source_url": "https://www.nhs.uk/conditions/stroke/symptoms/"},
+    "child": {"origin": "Resuscitation Council UK",
+              "article_title": "Paediatric Life Support (basic and advanced), 2025",
+              "source_url": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/paediatric-basic-life-support-guidelines"},
+}
+_URGENT_CALL = {
+    "SK": "Volaj hneď miestnu tiesňovú linku (na Slovensku 155 alebo 112). ",
+    "EN": "Call your local emergency number now. ",
+}
+_URGENT_TEXT = {
+    "heart": {
+        "SK": ("Pri podozrení na infarkt nech postihnutý odpočíva v pohodlnej polohe. "
+               "Nech sám nešoféruje. Sleduj, či reaguje a dýcha, a riaď sa pokynmi operátora. "
+               "Ak prestane reagovať a nedýcha normálne, povedz to okamžite operátorovi."),
+        "EN": ("For a suspected heart attack, have the person rest comfortably; do not let them drive themselves. "
+               "Keep checking responsiveness and breathing and follow the dispatcher's guidance. "
+               "If they become unresponsive and stop breathing normally, tell the dispatcher immediately."),
+    },
+    "stroke": {
+        "SK": ("Pri podozrení na mozgovú príhodu nečakaj, ani ak príznaky ustúpia. "
+               "Varovné príznaky sú náhla slabosť tváre alebo ruky a ťažkosti s rečou. "
+               "Postihnutý nemá sám šoférovať. Riaď sa pokynmi operátora."),
+        "EN": ("If a stroke is suspected, do not wait even if the symptoms go away. "
+               "Sudden facial weakness, arm weakness or speech problems are warning signs. "
+               "Do not drive yourself. Follow the dispatcher's guidance."),
+    },
+    "child": {
+        "SK": ("Ak je bezpečné pristúpiť, skontroluj reakciu dieťaťa. Zapni hlasitý odposluch, "
+               "povedz operátorovi vek dieťaťa a že nedýcha normálne. "
+               "Ak nereaguje a nedýcha normálne, začni KPR podľa pokynov operátora; "
+               "postup pre bábätko a väčšie dieťa sa líši. Nečakaj na internetovú odpoveď."),
+        "EN": ("If safe to approach, check the child's responsiveness. Use speakerphone and tell the dispatcher "
+               "the child's age and that they are not breathing normally. "
+               "If unresponsive and not breathing normally, start CPR as directed by the dispatcher; "
+               "technique differs for babies and older children. Do not wait for an internet answer."),
+    },
+    "unknown": {
+        "SK": ("Ak je bezpečné pristúpiť, skontroluj reakciu osoby a zapni hlasitý odposluch. "
+               "Povedz operátorovi približný vek a že osoba nedýcha normálne. "
+               "Ak nereaguje a nedýcha normálne, začni KPR podľa jeho pokynov."),
+        "EN": ("If safe to approach, check responsiveness and put the phone on speaker. "
+               "Tell the dispatcher the person's approximate age and that they are not breathing normally. "
+               "If unresponsive and not breathing normally, start CPR as directed."),
+    },
+}
+_URGENT_LABEL = {
+    "heart": ("podozrenie na infarkt", "suspected heart attack"),
+    "stroke": ("podozrenie na mozgovú príhodu", "suspected stroke"),
+    "child": ("pomoc dieťaťu", "child emergency"),
+    "unknown": ("porucha dýchania", "breathing emergency"),
+}
+
+
+def urgent_reply(normalized, language):
+    """Match bounded, normalized emergency reports/procedure requests offline.
+
+    Do not diagnose from a phrase or infer age. Educational and historical
+    questions are not treated as an active emergency.
+    """
+    text = normalized.replace("’", "'")
+    text = re.sub(r"^(?:" + _URGENT_PREFIX[language] + ")", "", text)
+    action = _URGENT_ACTION[language]
+    if language == "SK":
+        action_prefix = rf"{action},? (?:pri|v pripade|ked|ak) "
+        action_suffix = r"(?:[,.;!]? co (?:(?:mam|mame|treba) )?robit)?"
+        report_verb = r"(?:mam|ma|mame|mam asi|ma asi|dostal|dostala|dostavam|asi mam|asi ma|myslim,? ze mam|myslim,? ze ma|mam podozrenie na|ma podozrenie na) "
+        report_prefix = _URGENT_REPORT_SUBJECT[language] + report_verb
+        child_report = _CHILD_SUBJECT[language] + r" (?:nereaguje(?: a|,)? )?" + _NOT_BREATHING[language]
+        child_report += r"(?:,? (?:a|ale) nereaguje)?"
+        child_unresponsive = _CHILD_SUBJECT[language] + r" (?:nereaguje|je v bezvedomi|neda sa zobudit|sa neda zobudit)"
+        other_report = r"(?:(?:clovek|osoba|niekto|dospely|otec|mama|matka|muz|zena|pacient|on|ona) )?" + _NOT_BREATHING[language]
+        normal_child = _CHILD_SUBJECT[language] + r" (?:nereaguje|je v bezvedomi)(?:,? (?:a|ale)|,)? dycha normalne"
+    else:
+        action_prefix = rf"{action},? (?:about|for|with|to|in case of|in|if|when) "
+        action_suffix = r"(?:[,.;!]? what (?:(?:should|can) i|do i|to) do)?"
+        report_prefix = _URGENT_REPORT_SUBJECT[language] + r"(?:(?:think (?:i am|i'm|he is|she is|they are) having)|(?:am|is|are) having|(?:have|has)|may be having) "
+        child_report = _CHILD_SUBJECT[language] + r" (?:(?:is )?(?:unresponsive|unconscious|not responding)(?:,? and|,)? )?" + _NOT_BREATHING[language]
+        child_report += r"(?:,? and (?:is )?(?:unresponsive|unconscious|not responding))?"
+        child_unresponsive = _CHILD_SUBJECT[language] + r" (?:(?:is )?(?:unresponsive|unconscious|not responding)|won't wake up|cannot be woken)"
+        other_report = _URGENT_REPORT_SUBJECT[language] + _NOT_BREATHING[language]
+        normal_child = _CHILD_SUBJECT[language] + r" (?:is )?(?:unresponsive|unconscious|not responding)(?:,? (?:and|but)|,)? (?:is )?breathing normally"
+
+    def matches(pattern):
+        return re.fullmatch(rf"(?:{action_prefix})?(?:{pattern}){action_suffix}", text) is not None
+
+    kind = None
+    for condition, forms in _URGENT_CONDITIONS[language].items():
+        # Bare condition names are knowledge topics, not a medical emergency.
+        if (re.fullmatch(rf"{action_prefix}{forms}", text)
+                or matches(report_prefix + forms)
+                or re.fullmatch(rf"{forms}{action_suffix}", text) and re.search(rf" {action}$", text)):
+            kind = condition
+            break
+    if kind is None and matches(normal_child):
+        return {
+            "message": _URGENT_CALL[language] + _CPR_NORMAL_ONLY[language] + " " + (
+                "Povedz operátorovi vek dieťaťa." if language == "SK" else "Tell the dispatcher the child's age."),
+            "entity": _URGENT_LABEL["child"][language == "EN"],
+            "response_source": "local_first_aid_reference",
+            "article_provenance": dict(_URGENT_SOURCES["child"]),
+        }
+    if kind is None and matches(child_report):
+        kind = "child"
+    if kind is None and matches(child_unresponsive):
+        return {
+            "message": _URGENT_CALL[language] + (
+                "Ak je bezpečné pristúpiť, zapni hlasitý odposluch a povedz operátorovi vek dieťaťa a že nereaguje. "
+                "Skontroluj dýchanie podľa jeho pokynov. Ak nedýcha normálne, začni KPR podľa pokynov operátora. "
+                "Ak dýcha normálne, nezačínaj stláčanie hrudníka."
+                if language == "SK" else
+                "If safe to approach, use speakerphone and explain the child's age and that they are unresponsive. "
+                "Check breathing as the dispatcher directs. If not breathing normally, start CPR as directed. "
+                "If breathing normally, do not start chest compressions."),
+            "entity": _URGENT_LABEL["child"][language == "EN"],
+            "response_source": "local_first_aid_reference",
+            "article_provenance": dict(_URGENT_SOURCES["child"]),
+        }
+    if kind is None and matches(other_report):
+        kind = "unknown"
+    if kind is None:
+        return None
+    return {
+        "message": _URGENT_CALL[language] + _URGENT_TEXT[kind][language],
+        "entity": _URGENT_LABEL[kind][language == "EN"],
+        "response_source": "local_first_aid_reference",
+        "article_provenance": dict(_ERC_BLS if kind == "unknown" else _URGENT_SOURCES[kind]),
+    }
+
+
 def first_aid_reply(normalized, language):
     """Match an explicit procedure form; only reviewed facts can answer it."""
+    if emergency := urgent_reply(normalized, language):
+        return emergency
     match = _HEAD[language].fullmatch(normalized)
     cpr_report = _CPR_REPORT[language].fullmatch(normalized)
     if (cpr_report or _CPR_REQUEST[language].fullmatch(normalized)

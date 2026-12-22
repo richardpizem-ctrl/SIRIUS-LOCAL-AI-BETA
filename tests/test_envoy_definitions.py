@@ -832,6 +832,108 @@ class EnvoyDefinitions(unittest.TestCase):
                 self.assertNotIn("100", answer["message"])
         self.assertFalse(self.calls)
 
+
+    def test_p0_urgent_report_and_first_aid_intent_cancel_pending_offline(self):
+        cases = {
+            "heart": {
+                "sk": ["Ako postupovať pri infarkte?", "Čo robiť pri infarkte?",
+                       "Čo mám robiť pri podozrení na infarkt?", "Prvá pomoc pri infarkte myokardu",
+                       "Čo robiť, keď má infarkt?", "Mám infarkt!", "Otec má infarkt.",
+                       "Pomoc! mama má infarkt", "Ako pomôcť pri srdcovom infarkte",
+                       "Čo treba robiť v prípade infarktu?", "Čo robiť keď dostala infarkt?",
+                       "Čo mám robiť pri srdcovom infarkte?"],
+                "en": ["What should I do in a heart attack?", "What should I do for a heart attack?",
+                       "First aid for suspected heart attack", "What to do in case of heart attack?",
+                       "What should I do if someone has a heart attack?", "I am having a heart attack.",
+                       "My father is having a heart attack", "Help! My dad has a heart attack",
+                       "How should I respond to a heart attack?", "What do I do if I have a heart attack?",
+                       "He may be having a myocardial infarction", "What should we do about a suspected heart attack?"],
+                "source": "https://www.nhs.uk/conditions/heart-attack/",
+            },
+            "stroke": {
+                "sk": ["Čo robiť pri mozgovej príhode?", "Ako postupovať pri porážke?",
+                       "Prvá pomoc pri cievnej mozgovej príhode", "Čo robiť pri podozrení na mozgovú príhodu?",
+                       "Mama má mozgovú príhodu.", "Čo robiť keď niekto dostal porážku?",
+                       "Pomoc! Otec má mŕtvicu.", "Čo mám robiť v prípade porážky?",
+                       "Čo treba robiť pri podozrení na cievnu mozgovú príhodu?", "Mám porážku!"],
+                "en": ["What should I do for a stroke?", "First aid for a stroke", "What to do in case of stroke",
+                       "What should I do if someone has a stroke?", "I am having a stroke.",
+                       "My mother may be having a stroke", "Help! My father is having a stroke",
+                       "What should we do about suspected stroke?", "How do I help with a stroke?",
+                       "What to do in a cerebrovascular accident?"],
+                "source": "https://www.nhs.uk/conditions/stroke/symptoms/",
+            },
+            "child": {
+                "sk": ["Čo robiť keď dieťa nedýcha?", "Čo mám robiť, keď moje dieťa nedýcha?",
+                       "Dieťa nedýcha!", "Bábätko nedýcha normálne", "Syn prestal dýchať",
+                       "Dcéra prestala dýchať", "Pomoc! dojča nedýcha", "Dieťa nereaguje a nedýcha.",
+                       "Čo robiť, ak novorodenec nedýcha?", "DIEŤA NEDÝCHA NORMÁLNE",
+                       "Dieťa nereaguje, ale dýcha normálne.", "Čo robiť, keď dieťa je v bezvedomí a dýcha normálne?",
+                       "Dieťa nedýcha a nereaguje", "Čo robiť, keď dieťa nereaguje?",
+                       "Bábätko sa nedá zobudiť", "Moja dcéra nemôže dýchať", "Čo robiť ak dieťa prestáva dýchať?"],
+                "en": ["What should I do when a child is not breathing?", "My child isn't breathing.",
+                       "The baby is not breathing normally", "My son stopped breathing!",
+                       "Help! My daughter cannot breathe", "What should I do if the infant has stopped breathing?",
+                       "The child is unresponsive and not breathing.", "What to do if a newborn is not breathing?",
+                       "The toddler is only gasping.", "My boy can't breathe",
+                       "The child is unresponsive but breathing normally.",
+                       "What should I do when my baby is unconscious and breathing normally?",
+                       "A child stops breathing", "My child is not breathing and is unresponsive",
+                       "What should I do if my baby is unresponsive?", "My toddler won't wake up",
+                       "My child is unconscious"],
+                "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/paediatric-basic-life-support-guidelines",
+            },
+            "unknown": {
+                "sk": ["Niekto nedýcha", "Čo robiť keď človek nedýcha?", "Nedýcha!"],
+                "en": ["Someone is not breathing", "What should I do if someone has stopped breathing?", "He isn't breathing"],
+                "source": "https://www.erc.edu/media/wrhj5sye/gl2025-04-bls-e.pdf",
+            }
+        }
+        before_sk = deepcopy(self.app.kg_sk.entities), deepcopy(self.app.kg_sk.relations)
+        before_en = deepcopy(self.app.kg_en.entities), deepcopy(self.app.kg_en.relations)
+        for kind, group in cases.items():
+            for lang in ("sk", "en"):
+                for query in group[lang]:
+                    with self.subTest(kind=kind, lang=lang, query=query):
+                        prior = self.ask("What is an unknown model?" if lang == "en" else "Čo je neznámy model?", lang)
+                        self.assertEqual("ENVOY_PROPOSAL", prior["status"])
+                        answer = self.ask(query, lang)
+                        self.assertEqual("PROCEDURE_QUESTION", answer["inspektor"]["intent"], answer)
+                        self.assertEqual("OK", answer["status"], answer)
+                        self.assertIn("emergency number" if lang == "en" else "tiesňovú linku", answer["message"].split(".")[0])
+                        self.assertIn(group["source"], answer["source_details"])
+                        self.assertNotIn("[YES/NO]", answer["message"])
+                        self.assertNotIn("[ÁNO/NIE]", answer["message"])
+                        if kind in ("child", "unknown"):
+                            self.assertNotIn("100 to 120", answer["message"])
+                            self.assertNotIn("100 až 120", answer["message"])
+                        if "breathing normally" in query and "unresponsive but" in query or "dýcha normálne" in query and "nereaguje, ale" in query.lower():
+                            self.assertIn("do not start chest compressions" if lang == "en" else "nezačínaj stláčanie hrudníka", answer["message"])
+                        self.assertEqual("NO_PENDING_REQUEST", self.ask("YES" if lang == "en" else "ÁNO", lang)["inspektor"]["intent"])
+        self.assertEqual(before_sk, (self.app.kg_sk.entities, self.app.kg_sk.relations))
+        self.assertEqual(before_en, (self.app.kg_en.entities, self.app.kg_en.relations))
+        self.assertFalse(self.calls)
+        self.assertFalse((self.root / "sk.json").exists())
+        self.assertFalse((self.root / "en.json").exists())
+
+    def test_p0_educational_and_nonmedical_questions_not_emergency(self):
+        from inspektor_general.controller import normalize
+        from inspektor_general.procedure_questions import first_aid_reply
+        for lang, questions in {
+            "SK": ["Čo je infarkt?", "Čo je mozgová príhoda?", "Prečo vzniká infarkt?",
+                   "Aké sú príznaky infarktu?", "Mám termín po infarkte.", "Pred rokom som mala porážku.",
+                   "Ako sa vyrába sklo?", "Ako pripraviť šalát?", "Ako oživiť firmu?",
+                   "Dieťa dýcha normálne.", "Čo znamená slovo infarkt?", "Infarkt", "Porážka"],
+            "EN": ["What is a heart attack?", "What is a stroke?", "Why do heart attacks occur?",
+                   "What are symptoms of a stroke?", "I had a stroke last year.", "How do I cook soup?",
+                   "How do I repair a laptop?", "How do I revive an old laptop?",
+                   "The child is breathing normally.", "What does heart attack mean?", "Heart attack", "Stroke",
+                   "My child is not breathing through their nose.", "What is a swimming stroke?"],
+        }.items():
+            for query in questions:
+                with self.subTest(lang=lang, query=query):
+                    self.assertIsNone(first_aid_reply(normalize(query), lang))
+
     def test_cpr_does_not_intercept_definitions_or_metaphors(self):
         from inspektor_general.controller import normalize
         from inspektor_general.procedure_questions import first_aid_reply
