@@ -203,7 +203,7 @@ def verify(graph, language, body, *, direct=False):
             polarity=role[1] or edge.get("negated") is True or edge.get("polarity")=="negative"
             evidence.append(Evidence("E"+str(len(evidence)+1),language,subject,"relation",edge["relation"],edge["target"],tuple(prov.items()),polarity))
         _,trace=run(request,tuple(evidence))
-        result={"entity":subject,"audit_trace":trace,"evidence":trace["evidence"]}
+        result={"entity":subject,"audit_trace":trace,"evidence":trace["evidence"],"fact_question_family":family,"fact_question_negated":neg}
         if family=="use" and trace["gaps"]==["missing_evidence"]:
             result["message_hint"]=(f"I have no stored use relation between ‘{subject}’ and ‘{target}’." if language=="EN" else
                                    f"V grafe nemám uložený vzťah použitia medzi pojmami „{subject}“ a „{target}“.")

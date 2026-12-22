@@ -7,6 +7,10 @@ MATERIAL = ("what", "material")
 PRODUCTS_FROM = ("what", "products_from")
 MILK_TYPE = ("what", "milk_type")
 USE = ("what", "use")
+HABITAT = ("where", "habitat")
+DIET = ("what", "diet")
+REQUIREMENTS = ("what", "requirements")
+PLANET_ORDER = ("what", "planet_order_from_sun")
 USERS_OF = ("what", "users_of")
 REVERSE_ASPECTS = {PRODUCTS_FROM, USERS_OF}
 ATOMIC_NUMBER = ("what", "atomic_number")
@@ -67,12 +71,16 @@ def count_followup_topic(text, language):
     return None
 
 
-NEW_ASPECTS = {INGREDIENTS, OXIDE_COMPOSITION, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF,
+NEW_ASPECTS = {HABITAT, DIET, REQUIREMENTS, PLANET_ORDER, INGREDIENTS, OXIDE_COMPOSITION, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF,
                *REFERENCE_PROPERTIES, *COUNT_LABELS}
 
 MATERIAL_REL = {"vyraba sa z", "vyrobene z", "stavia sa z", "material", "made from", "made of", "material of"}
 MILK_REL = {"druh mlieka", "milk type", *MATERIAL_REL}
 ATTRIBUTE_KEYS = {
+    HABITAT: {"habitat","vyskyt","rozsirenie"},
+    DIET: {"diet","strava","potrava"},
+    REQUIREMENTS: {"requirements","needs","potrebuje","potreby","poziadavky"},
+    PLANET_ORDER: {"planet_order_from_sun"},
     INGREDIENTS: {"composition", "ingredients", "zlozenie", "zlozky"},
     OXIDE_COMPOSITION: {"oxide_composition"},
     MATERIAL: {"materials", "material", "made_from", "vyrobene_z"},
@@ -85,6 +93,10 @@ ATTRIBUTE_KEYS = {
 }
 ATTRIBUTE_KEYS[("what", "wheel_count")].add(TYPICAL_ROAD_WHEEL_COUNT)
 RELATION_KEYS = {
+    HABITAT: {"zije v","vyskytuje sa v","lives in","found in","habitat"},
+    DIET: {"zivi sa","zerie","eats","feeds on","diet"},
+    REQUIREMENTS: {"potrebuje","vyzaduje","requires","needs"},
+    PLANET_ORDER: {"planet order from sun"},
     INGREDIENTS: {"pozostava", "pozostavaju", "sklada sa z", "consists of", "contains", "obsahuje"},
     MATERIAL: MATERIAL_REL,
     PRODUCTS_FROM: MATERIAL_REL,
@@ -100,7 +112,11 @@ _SK_PRONOUN = {"to", "neho", "nej", "toho", "nich", "nichto", "tie", "ony", "on"
 _EN_PRONOUN = {"it", "this", "that", "them", "they", "these", "those"}
 
 SK = (
-    (LATIN_NAME, r"(?:aky je )?latinsky nazov (.+)"),
+    (HABITAT, r"(?:kde zije|kde ziju|kde sa vyskytuje|kde sa vyskytuju) (.+)"),
+    (DIET, r"(?:cim sa zivi|cim sa zivia|co zerie) (.+)"),
+    (DIET, r"cim sa (.+?) (?:zivi|zivia)"),
+    (REQUIREMENTS, r"co (?:potrebuje|potrebuju|vyzaduje|vyzaduju) (.+)"),
+    (REQUIREMENTS, r"co (.+?) (?:potrebuje|potrebuju|vyzaduje|vyzaduju)"),    (LATIN_NAME, r"(?:aky je )?latinsky nazov (.+)"),
     (LATIN_NAME, r"aky latinsky nazov ma (.+)"),
     (LATIN_NAME, r"ako sa (.+?) povie po latinsky"),
     (LATIN_NAME, r"ako sa povie po latinsky (.+)"),
@@ -123,7 +139,9 @@ SK = (
     (USE, r"k comu (?:sluzi(?:a)?|sa pouziva(?:ju)?) (.+)"),
 )
 EN = (
-    (LATIN_NAME, r"(?:what is (?:the )?)?latin name (?:of|for) (.+)"),
+    (HABITAT, r"where (?:does|do) (.+?) live"),
+    (DIET, r"what (?:does|do) (.+?) (?:eat|feed on)"),
+    (REQUIREMENTS, r"what (?:does|do) (.+?) (?:need|require)"),    (LATIN_NAME, r"(?:what is (?:the )?)?latin name (?:of|for) (.+)"),
     (LATIN_NAME, r"what (?:is|are) (.+?) called in latin"),
     (ATOMIC_NUMBER, r"(?:what is (?:the )?)?atomic number(?: of)? (.+)"),
     (ATOMIC_NUMBER, r"how many protons (?:do|does) (.+?) (?:have|contain)"),

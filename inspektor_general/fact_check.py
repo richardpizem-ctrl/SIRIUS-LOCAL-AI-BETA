@@ -9,7 +9,7 @@ from .question_answering import answer_question
 from .topic_resolution import exact
 
 _QUOTES = '"“”„«»'
-_PREFIX = re.compile(r"(?:je pravda\b|is it true\b)", re.I)
+_PREFIX = re.compile(r"(?:je (?:to )?pravda\b|is it true\b)", re.I)
 _COMPLEMENT = re.compile(r"^\s*,?\s*(?:že|ze|that)\b\s*", re.I)
 _NUM = r"[0-9]{1,3}(?:[.,][0-9]{1,4})?"
 _ELEMENT = re.compile(
@@ -266,4 +266,5 @@ def check(graph, lang, body, *, direct=False):
     return {"status": result.get("status_override", "NOT_FOUND" if direct and disposition in {"unknown","conflict"} else "OK"), "entity": result.get("entity"), "claim_verdict": disposition,
             "audit_trace": trace, "evidence": trace["evidence"],
             "knowledge_gap": disposition in {"unknown", "conflict"}, "message": message, "response": message,
+            **{k:result[k] for k in ("fact_question_family","fact_question_negated") if k in result},
             "inspektor": {"intent": "FACT_CHECK", "language": lang}}
