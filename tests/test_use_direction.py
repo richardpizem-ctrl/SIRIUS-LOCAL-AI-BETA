@@ -22,6 +22,9 @@ class UseDirectionTests(TestCase):
                 graph = self.app.kg_sk if lang == "sk" else self.app.kg_en
                 graph.add_relation(first, relation, tool)
                 graph.add_relation(second, relation, tool)
+                # Factual polar checks require traceable provenance; the inverse
+                # inventory remains usable for discovery even without a source.
+                graph.find_relation(first, relation, tool)["origin"] = "user"
                 graph.add_relation(tool, relation, "force")
                 graph.add_relation("fixture", "related to", tool)
                 with patch.object(self.app, "_process_legacy", side_effect=AssertionError("unexpected legacy")):

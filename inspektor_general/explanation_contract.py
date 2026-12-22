@@ -6,6 +6,8 @@ import unicodedata
 
 ATTRIBUTE = "stored_attribute"
 RELATION = "stored_relation"
+NEGATIVE_RELATION = "stored_negative_relation"
+DIRECT_RELATION = ("check", "direct_relation")
 TAXONOMY = "taxonomy_two_steps"
 TAXONOMY_CHAIN = "sourced_taxonomy_chain"
 PACK_CLASSIFICATION = ("check", "taxonomy")
@@ -39,13 +41,15 @@ class Evidence:
     def text(self):
         if self.kind == "attribute":
             return self.value
-        return f"{self.subject} — {self.predicate} → {self.value}."
+        return f"{self.subject} — {self.predicate} → {self.value}." if not self.negative else (
+            ("Záporný podklad: " if self.language == "SK" else "Negative evidence: ") +
+            f"{self.subject} — {self.predicate} → {self.value}.")
 
     def as_record(self):
         common = {"evidence_id": self.id, "text": self.text(), "provenance": dict(self.sources)}
         if self.kind == "attribute":
             return {**common, "attribute": self.predicate}
-        return {**common, "relation": {"source": self.subject, "relation": self.predicate,
+        return {**common, **({"negative": True} if self.negative else {}), "relation": {"source": self.subject, "relation": self.predicate,
                                       "target": self.value}}
 
 

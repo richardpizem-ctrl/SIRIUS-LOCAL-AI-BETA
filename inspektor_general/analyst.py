@@ -1,12 +1,17 @@
 """Propose structured claims, without side effects or rendering."""
 from .explanation_contract import (
-    ATTRIBUTE, RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, LIMIT, Claim, Draft, key, taxonomy_relation,
+    ATTRIBUTE, RELATION, NEGATIVE_RELATION, DIRECT_RELATION, TAXONOMY, RELATED_DESCRIPTION, CLASSIFICATION, LIMIT, Claim, Draft, key, taxonomy_relation,
 )
 
 from .question_types import REVERSE_ASPECTS
 
 def propose(request, evidence, *, excluded=(), direct_only=False):
     blocked = set(excluded)
+    if request.aspect == DIRECT_RELATION:
+        claims=tuple(Claim(NEGATIVE_RELATION if item.negative else RELATION, item.subject, item.predicate, item.value, (item.id,))
+                     for item in evidence if item.kind == "relation"
+                     and Claim(NEGATIVE_RELATION if item.negative else RELATION, item.subject, item.predicate, item.value, (item.id,)) not in blocked)
+        return Draft(request, claims, () if claims else ("missing_evidence",))
     positive = tuple(item for item in evidence if not item.negative)
     if request.aspect in REVERSE_ASPECTS:
         direct = [item for item in positive if item.kind == "relation" and key(item.value) == key(request.entity)]

@@ -1771,64 +1771,18 @@ class RuntimeCore:
                 self._color_log(res_msg)
                 return {"status": "OK", "entity": self._resolve_alias(q_hab_ent), "message": res_msg, "response": res_msg, "dispatcher_result": {"message": res_msg}}
 
-        # 5. Overovanie faktu (ULTRA ROBUST FUZZY MATCH SO VSETKYMI ZATVORKAMI ODSTRANENYMI)
-        has_question_indicator = "?" in raw_input or clean_input.startswith(("je ", "sú ", "su ", "is ", "are ", "ma ", "má ", "has ", "have "))
-        verif_match = re.match(r"^(?:je|sú|su|is|are|má|ma|has|have)\s+(.+)\??$", clean_no_q)
-        
-        if verif_match and has_question_indicator:
-            rest_of_query = verif_match.group(1).strip()
-            query_stripped = self._strip_accents(rest_of_query)
-            
-            is_ma_query = clean_input.startswith(("ma ", "má ", "has ", "have "))
-            all_relations = getattr(self.kg, "relations", []) or (self.kg.get_all_relations() if hasattr(self.kg, "get_all_relations") else [])
-            
-            found_subjekt, found_kategoria, found_rel = None, None, False
-            
-            for r in all_relations:
-                s_raw = str(r.get("source", "")).strip()
-                t_raw = str(r.get("target", "")).strip()
-                rel_raw = self._strip_accents(str(r.get("relation", "")).strip().lower()).replace("[", "").replace("]", "")
-                
-                # Ignorujeme prazdne a negativne relacie
-                if not s_raw or not t_raw or rel_raw in {"nie je", "nema", "is not", "does not have"}:
-                    continue
-                    
-                s_clean = self._strip_accents(s_raw).lower()
-                t_clean = self._strip_accents(t_raw).lower()
-                
-                # Vyuzivame alias mapu priamo vo vnutri kontroly
-                s_alias = self._resolve_alias(s_clean)
-                t_alias = self._resolve_alias(t_clean)
-                
-                # Hľadáme, či sa zdroj aj cieľ nachádzajú vo vete - úplne ignorujeme konkrétne slovo relácie!
-                if len(s_clean) > 2 and len(t_clean) > 2:
-                    if (s_clean in query_stripped or s_alias in query_stripped) and (t_clean in query_stripped or t_alias in query_stripped):
-                        found_subjekt, found_kategoria, found_rel = s_raw, t_raw, True
-                        break
-            
-            if found_rel:
-                disp = self._get_display_name(found_subjekt, is_en=is_en)
-                disp_kat = self._get_display_name(found_kategoria, is_en=is_en).lower()
-                verb_out = ("has" if is_en else "má") if is_ma_query else ("is" if is_en else "je")
-                msg = f"SIRIUS: Yes, {disp} {verb_out} {disp_kat}." if is_en else f"SIRIUS: Áno, {disp} {verb_out} {disp_kat}."
-                self._color_log(msg)
-                return {"status": "OK", "entity": found_subjekt, "message": msg, "response": msg, "dispatcher_result": {"message": msg}}
-
-            subjekt = self._resolve_alias(rest_of_query.split()[0].lower()) if len(rest_of_query.split()) >= 2 else self._resolve_alias(rest_of_query.lower())
-            kategoria = " ".join(rest_of_query.split()[1:]).lower() if len(rest_of_query.split()) >= 2 else ""
-            disp = self._get_display_name(subjekt, is_en=is_en)
-
-            self.last_queried_entity = subjekt
-            self.last_queried_raw_input = None
-            self.last_queried_attribute = kategoria
-            self._arm_legacy_envoy()
-            proposal_msg = (
-                f"SIRIUS: Fakt, či '{disp}' má/je '{kategoria}' nemám overený. Chceš to overiť cez Envoy? [ÁNO/NIE]"
-                if not is_en else
-                f"SIRIUS: Fact whether '{disp}' has/is '{kategoria}' is not verified. Do you want to verify via Envoy? [YES/NO]"
-            )
-            self._color_log(proposal_msg)
-            return {"status": "ENVOY_PROPOSAL", "entity": subjekt, "message": proposal_msg, "response": proposal_msg, "dispatcher_result": {"action": "ENVOY_PROPOSAL", "entity": subjekt, "message": proposal_msg}}
+        # Boolean verification must never use word co-occurrence or infer a
+        # predicate from an arbitrary KG edge. Fail closed even if this legacy
+        # entry point is called without the InspectorGeneral router.
+        from inspektor_general import fact_check
+        from inspektor_general.direct_fact import is_polar
+        lang = "EN" if is_en else "SK"
+        wrapped = fact_check.extract(raw_input)
+        if wrapped is not None or is_polar(raw_input, lang):
+            graph = self.kg_en if is_en else self.kg_sk
+            with graph.write_lock:
+                return fact_check.check(graph, lang, raw_input if wrapped is None else wrapped,
+                                        direct=wrapped is None)
 
         # All sentence learning uses the confirmed path above. Never let a
         # downstream parser reinterpret input as an immediate relation write.

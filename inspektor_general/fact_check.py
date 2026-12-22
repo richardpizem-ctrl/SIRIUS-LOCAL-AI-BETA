@@ -124,73 +124,129 @@ def _dry_air(graph, lang, body):
     return "unknown", result
 
 
-def _use_link(graph, lang, body):
-    from runtime5.use_link_learning import parse_use_link
-    from runtime5.TECHNIC import _edges
-    from .question_answering import _collect_evidence, knowledge_view
-    from .topic_resolution import build_resolution, check_topic, has_alias_edge, spelling_equivalent, surface
-    from .general import run
-
-    if lang == "SK":
-        positive, changes = re.subn(r"\bne(pou[žz][íi]va(?:j[úu])?)\b", r"\1", body, flags=re.I)
-    else:
-        positive, changes = re.subn(r"\bdoes not use\b|\bdo not use\b", " uses ", body, flags=re.I)
-    parsed = parse_use_link(positive)
-    if not parsed or parsed[0] != lang or changes > 1:
-        return None
-    _, source, target = parsed
-    entities, edges = knowledge_view(graph, lang), _edges(graph)
-    def endpoint(term, *, inflect=False):
-        if has_alias_edge(term, edges, lang):
-            return None
-        found = [name for name in entities if spelling_equivalent(term, name)]
-        route = "name"
-        if not found and inflect and lang == "SK" and term.endswith("u"):
-            # Never infer a different diacritic or trim the noun to a stem.
-            found = [name for name in entities if spelling_equivalent(term[:-1] + "a", name)]
-            route = "inflection"
-        if len(found) != 1 or has_alias_edge(found[0], edges, lang):
-            return None
-        name = found[0]
-        if check_topic(Request(lang, name, types.USERS_OF, build_resolution(term, name, lang, route=route))):
-            return None
-        from runtime5.TECHNIC import _attributes
-        if _attributes(entities[name]).get("type") == "alias":
-            return None
-        return name, route
-
-    left, right = endpoint(source), endpoint(target, inflect=True)
-    if not left or not right:
-        return "unknown", {}
-    actor, tool = left[0], right[0]
-    request = Request(lang, tool, types.USERS_OF, build_resolution(surface(target, lang), tool, lang, route=right[1]))
-    evidence = tuple(item for item in _collect_evidence(request, entities, edges) if item.subject == actor)
-    if not evidence:
-        return "unknown", {}
-    if any(item.negative for item in evidence):
-        return ("conflict" if any(not item.negative for item in evidence) else "unknown"), {}
-    _, trace = run(request, evidence, relation_keys=types.RELATION_KEYS[types.USERS_OF])
-    result = {"entity": tool, "evidence": trace["evidence"], "audit_trace": trace}
-    return (_compare(True, bool(changes)), result) if _usable(result) else ("unknown", result)
-
-
 def _compare(matches, negated):
     return "supported" if matches != negated else "contradicted"
 
 
-def check(graph, lang, body):
+
+# Earth-specific ordinal claims use the same NASA-backed audited reference as
+# "which planet" questions, never legacy text matching or arbitrary graph rank.
+_RANKS = {
+    "SK": {"prva":1,"druha":2,"tretia":3,"stvrta":4,"piata":5,"siesta":6,"siedma":7,"osma":8,
+           "prvou":1,"druhou":2,"tretou":3,"stvrtou":4,"piatou":5,"siestou":6,"siedmou":7,"osmou":8},
+    "EN": {"first":1,"second":2,"third":3,"fourth":4,"fifth":5,"sixth":6,"seventh":7,"eighth":8},
+}
+def _earth(graph,lang,body,direct):
+    from .earth_reference import reply, LANGUAGE
+    from .direct_fact import clean
+    text=key(clean(body))
+    if lang=="SK":
+        subj=r"(?:planeta )?zem"
+        rank=r"(?P<rank>[a-z]+|[1-8]\.?) planet(?:a|ou) (?:od slnka|slnecnej sustavy)"
+        pat=rf"(?P<verb>je|nie je) {subj} {rank}" if direct else rf"{subj} (?P<verb>je|nie je) {rank}"
+        match=re.fullmatch(pat,text)
+        negative=bool(match and match["verb"]=="nie je")
+    else:
+        subj=r"(?:the )?(?:planet )?earth"
+        rank=r"(?:the )?(?P<rank>[a-z]+|[1-8](?:st|nd|rd|th)?) planet (?:from the sun|in the solar system)"
+        pat=rf"(?P<verb>is|isn't) {subj} (?P<not>not )?{rank}" if direct else rf"{subj} (?P<verb>is|isn't) (?P<not>not )?{rank}"
+        match=re.fullmatch(pat,text)
+        if match and match["verb"]=="isn't" and match["not"]:
+            return "unknown",{}
+        negative=bool(match and (match["verb"]=="isn't" or match["not"]))
+    if not match:
+        return None
+    item=match["rank"]
+    number=_RANKS[lang].get(item)
+    if number is None and re.fullmatch(r"[1-8](?:[.]|st|nd|rd|th)?",item):
+        number=int(item[0])
+    if number is None:
+        return "unknown",{}
+    # The query is internal and does not go through the legacy router.
+    result=reply(graph,lang,"Which planet from the Sun is Earth?" if lang=="EN" else "Ktorá planéta od Slnka je Zem?")
+    trace=result.get("audit_trace",{})
+    if trace.get("verdict")!="audited":
+        return ("conflict" if "contradictory_evidence" in trace.get("gaps",[]) else "unknown"),result
+    if not _usable(result):
+        return "unknown",result
+    result["reference_note"]=LANGUAGE[lang]["conflict"]+"."
+    values=set()
+    declared=re.compile(rf"{subj} (?:je|is) {rank}")
+    for c in trace["claims"]:
+        ref=declared.fullmatch(key(c["value"]).rstrip("."))
+        if ref and ref["rank"] in _RANKS[lang]:
+            values.add(_RANKS[lang][ref["rank"]])
+    if len(values)!=1:
+        return "unknown",result
+    return _compare(number==values.pop(),negative),result
+
+_COUNT_CLAIM = {
+    "SK": re.compile(r"(?P<topic>.+?)\s+(?P<verb>má|ma|nemá|nema|majú|maju|nemajú|nemaju)\s+(?P<number>[0-9]{1,6})\s+(?P<unit>nôh|noh|kolies|sedadiel)",re.I),
+    "EN": re.compile(r"(?P<topic>.+?)\s+(?P<verb>has|have|does not have|do not have)\s+(?P<number>[0-9]{1,6})\s+(?P<unit>legs|wheels|seats)",re.I),
+}
+def _count_claim(graph,lang,body):
+    match=_COUNT_CLAIM[lang].fullmatch(body)
+    if not match:
+        return None
+    from .topic_resolution import surface
+    aspect={"noh":"leg_count","kolies":"wheel_count","sedadiel":"seat_count",
+            "legs":"leg_count","wheels":"wheel_count","seats":"seat_count"}[key(match["unit"])]
+    result=_query(graph,lang,surface(match["topic"],lang),("what",aspect))
+    if not _usable(result):
+        return "unknown",result
+    claims=result["audit_trace"]["claims"]
+    # A typical or otherwise scoped property is not an exact universal count.
+    if any(c["predicate"]==types.TYPICAL_ROAD_WHEEL_COUNT for c in claims):
+        return "unknown",result
+    values={types.count_value(c["value"]) for c in claims}
+    if len(values)!=1 or None in values:
+        return "conflict",result
+    negative=key(match["verb"]).startswith(("ne","do"))
+    return _compare(str(int(match["number"]))==values.pop(),negative),result
+
+def _direct_reference(graph,lang,body):
+    """Reuse the existing independent audited checks for direct question inversions."""
+    from .direct_fact import candidates
+    parsed=[]
+    for a,f,b,neg in candidates(body,lang,direct=True):
+        if f=="possession":
+            v=("does not have" if neg else "has") if lang=="EN" else ("nemá" if neg else "má")
+            statement=f"{a} {v} {b}"
+            if re.fullmatch(_ELEMENT.pattern,statement,re.I):
+                parsed.append((_element,statement))
+            elif _COUNT_CLAIM[lang].fullmatch(statement):
+                parsed.append((_count_claim,statement))
+        if f=="component":
+            v=("does not contain" if neg else "contains") if lang=="EN" else ("neobsahuje" if neg else "obsahuje")
+            statement=f"{a} {v} {b}"
+            if _DRY[lang].fullmatch(statement):
+                parsed.append((_dry_air,statement))
+    if len(parsed)==1:
+        fn,statement=parsed[0]
+        return fn(graph,lang,statement)
+    return None
+
+
+def check(graph, lang, body, *, direct=False):
     """Compare only audited facts; abstain for out-of-scope formulations."""
+    from .direct_fact import verify
     try:
-        evaluated = None if len(body) > 240 else (
-            _dry_air(graph, lang, body) or _element(graph, lang, body) or _use_link(graph, lang, body))
+        evaluated = None if len(body) > 240 else (_earth(graph,lang,body,direct)
+            or (_direct_reference(graph,lang,body) if direct else (_dry_air(graph,lang,body) or _element(graph,lang,body) or _count_claim(graph,lang,body)))
+            or verify(graph,lang,body,direct=direct))
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
         evaluated = None
     disposition, result = evaluated or ("unknown", {})
     trace = result.get("audit_trace")
+    if disposition=="unknown" and trace and "contradictory_evidence" in trace.get("gaps",[]):
+        disposition="conflict"
+    prior_trace=trace
     if not trace or (disposition in {"unknown", "conflict"} and trace["verdict"] == "audited"):
         _, trace = _result(Request(lang, result.get("entity") or ("claim" if lang == "EN" else "tvrdenie"),
                                     ("check", "claim")), (), (), "rejected" if disposition == "conflict" else "gap",
                            0, ("contradictory_evidence" if disposition == "conflict" else "missing_evidence",))
+    if disposition=="conflict" and prior_trace and prior_trace.get("evidence") and not trace.get("conflict_evidence"):
+        trace["conflict_evidence"]=prior_trace["evidence"]
     en = lang == "EN"
     messages = {
         "supported": ("Áno, tvrdenie má oporu v mojich podkladoch.", "Yes, my local evidence supports that claim."),
@@ -200,12 +256,14 @@ def check(graph, lang, body):
         "conflict": ("K tomuto tvrdeniu mám rozporné podklady. Nevyberiem jednu odpoveď.",
                      "My evidence conflicts on that claim, so I cannot choose a verdict."),
     }
-    message = "SIRIUS: " + messages[disposition][int(en)]
+    message = "SIRIUS: " + (result.get("message_hint") if disposition=="unknown" and result.get("message_hint") else messages[disposition][int(en)])
     if disposition in {"supported", "contradicted"}:
         items = trace["evidence"]
         if items:
             message += "\n" + "\n".join(dict.fromkeys(item["text"] for item in items))
-    return {"status": "OK", "entity": result.get("entity"), "claim_verdict": disposition,
+        if result.get("reference_note") and trace.get("conflicting_local_records"):
+            message += "\n" + result["reference_note"]
+    return {"status": result.get("status_override", "NOT_FOUND" if direct and disposition in {"unknown","conflict"} else "OK"), "entity": result.get("entity"), "claim_verdict": disposition,
             "audit_trace": trace, "evidence": trace["evidence"],
             "knowledge_gap": disposition in {"unknown", "conflict"}, "message": message, "response": message,
             "inspektor": {"intent": "FACT_CHECK", "language": lang}}
