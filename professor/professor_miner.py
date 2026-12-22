@@ -3,6 +3,11 @@ SIRIUS TARGETED MINER V2.4 - Definitívny beh na 1000 relácií.
 Pancierová ochrana proti zacykleniu a čisté riadenie frontu.
 """
 
+# Historical network entry point: use consented ENVOY in BETA instead.
+if __name__ == "__main__":
+    print("[PROFESSOR] Legacy network miner disabled. Use consented ENVOY; panel Professor remains offline.")
+    raise SystemExit(0)
+
 import json
 from pathlib import Path
 import re
@@ -127,6 +132,9 @@ def save_topic_queue(queue: list):
 
 
 def main():
+    if not GatekeeperNet.NETWORK_ENABLED:
+        print("[PROFESSOR] Legacy network miner disabled. Use consented ENVOY; panel Professor remains offline.")
+        return
     print("=" * 60)
     print(f"[SIRIUS MINER V2.4] Definitívny beh na {TARGET_COUNT} relácií")
     print("=" * 60)

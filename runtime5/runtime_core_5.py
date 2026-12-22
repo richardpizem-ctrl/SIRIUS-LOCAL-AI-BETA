@@ -1,10 +1,12 @@
 # runtime5/runtime_core_5.py
 import glob
 import json
+import math
 import os
 import re
 import shlex
 import socket
+import time
 import unicodedata
 from datetime import datetime
 from .anchor_resolver_5 import AnchorResolver5
@@ -33,6 +35,9 @@ from .self_repair_5 import SelfRepair5
 from .system_agent_5 import SystemAgent5
 from .system_hooks_5 import SystemHooks5
 from .workflow_engine_5 import WorkflowEngine5
+
+
+LEGACY_ENVOY_TTL = 120
 
 
 class OfflineFallbackController:
@@ -307,6 +312,7 @@ class RuntimeCore:
         self.last_queried_raw_input = None
         self.last_queried_attribute = None
         self._awaiting_envoy_confirmation = False
+        self._envoy_confirmation_expires = None
         self.fallback_ctrl = OfflineFallbackController(queue_file="offline_missing_queries.json")
 
         from .kg_flowerpot_repair import repair_flowerpot
@@ -1068,11 +1074,26 @@ class RuntimeCore:
             log5(f"[INSPEKTOR GENERAL] intent={info.get('intent')} language={info.get('language')}")
         return result
 
+    def _arm_legacy_envoy(self):
+        self._awaiting_envoy_confirmation = True
+        self._envoy_confirmation_expires = time.monotonic() + LEGACY_ENVOY_TTL
+
+    def _clear_legacy_envoy(self):
+        self._awaiting_envoy_confirmation = False
+        self._envoy_confirmation_expires = None
+        self.last_queried_entity = None
+        self.last_queried_raw_input = None
+        self.last_queried_attribute = None
+
     def _process_legacy(self, data: dict):
         raw_input = data.get("input", "")
         language = data.get("language", "SK")
         is_en = str(language).upper().startswith("EN")
         log5(f"[RuntimeCore] Processing input: {data}")
+        exact_reply = raw_input.strip().casefold()
+        consent_words = {"yes", "no"} if is_en else {"áno", "ano", "nie"}
+        if self._awaiting_envoy_confirmation and exact_reply not in consent_words:
+            self._clear_legacy_envoy()
 
         self._switch_active_kg(is_en)
         pending_learning = getattr(self, "_pending_knowledge_facts", None)
@@ -1224,12 +1245,20 @@ class RuntimeCore:
                     raw_input = raw_input[len(filler):].strip()
                     break
 
-        exact_confirm = clean_input in ("áno", "ano", "yes", "y", "ok", "potvrdzujem", "confirm")
+        exact_confirm = exact_reply in ({"yes"} if is_en else {"áno", "ano"})
         if exact_confirm:
             if not self._awaiting_envoy_confirmation or not self.last_queried_entity:
                 msg = "SIRIUS: No pending request." if is_en else "SIRIUS: Žiadna požiadavka nečaká na potvrdenie."
                 self._color_log(msg)
                 return {"status": "OK", "message": msg, "response": msg, "dispatcher_result": {"message": msg}}
+
+            expires = getattr(self, "_envoy_confirmation_expires", None)
+            if (type(expires) not in (int, float) or not math.isfinite(expires)
+                    or time.monotonic() >= expires):
+                self._clear_legacy_envoy()
+                message = ("SIRIUS: The Envoy offer expired. Ask the question again." if is_en else
+                           "SIRIUS: Platnosť ponuky Envoy vypršala. Zadaj otázku znova.")
+                return {"status": "EXPIRED", "message": message, "response": message}
 
             target_ent = self._strip_leading_articles(self.last_queried_entity)
             target_attr = self.last_queried_attribute
@@ -1241,7 +1270,15 @@ class RuntimeCore:
                 request.update(attribute="vyskyt", language="SK")
             if target_attr == "formation":
                 request["attribute"] = "formation"
-            envoy_result = self.envoy_execution_layer.execute(request)
+            # Consume before transport, including timeout/exception paths.
+            # Keep the original question visible to the normalizer until the
+            # approved lookup completes; the context itself grants no consent.
+            self._awaiting_envoy_confirmation = False
+            self._envoy_confirmation_expires = None
+            try:
+                envoy_result = self.envoy_execution_layer.execute(request)
+            finally:
+                self._clear_legacy_envoy()
             normalized = envoy_result.get("normalized", {})
             if target_attr == "formation":
                 self._awaiting_envoy_confirmation = False
@@ -1369,10 +1406,7 @@ class RuntimeCore:
 
         if self._awaiting_envoy_confirmation:
             if clean_input in ("nie", "no", "n") or clean_input.startswith("nie ") or clean_input.startswith("no "):
-                self._awaiting_envoy_confirmation = False
-                self.last_queried_entity = None
-                self.last_queried_raw_input = None
-                self.last_queried_attribute = None
+                self._clear_legacy_envoy()
                 msg = "SIRIUS: Zrušené." if not is_en else "SIRIUS: Canceled."
                 self._color_log(msg)
                 return {"status": "OK", "message": msg, "response": msg, "dispatcher_result": {"message": msg}}
@@ -1679,7 +1713,7 @@ class RuntimeCore:
             self.last_queried_entity = target_ent
             self.last_queried_raw_input = raw_target_topic
             self.last_queried_attribute = "formation" if formation_match else None
-            self._awaiting_envoy_confirmation = True
+            self._arm_legacy_envoy()
             proposal_msg = (
                 f"SIRIUS: I do not have verified local information about '{disp_topic}'. "
                 "Do you want to check via Envoy? [YES/NO]"
@@ -1728,7 +1762,7 @@ class RuntimeCore:
                 self.last_queried_entity = target
                 self.last_queried_raw_input = raw_input
                 self.last_queried_attribute = "vyskyt"
-                self._awaiting_envoy_confirmation = True
+                self._arm_legacy_envoy()
                 message = f"SIRIUS: Nemám lokálny údaj o výskyte pojmu „{target}“. Chceš ho overiť cez Envoy? [ÁNO/NIE]"
                 self._color_log(message)
                 return {"status": "ENVOY_PROPOSAL", "entity": target, "message": message, "response": message}
@@ -1787,7 +1821,7 @@ class RuntimeCore:
             self.last_queried_entity = subjekt
             self.last_queried_raw_input = None
             self.last_queried_attribute = kategoria
-            self._awaiting_envoy_confirmation = True
+            self._arm_legacy_envoy()
             proposal_msg = (
                 f"SIRIUS: Fakt, či '{disp}' má/je '{kategoria}' nemám overený. Chceš to overiť cez Envoy? [ÁNO/NIE]"
                 if not is_en else
@@ -1832,19 +1866,17 @@ class RuntimeCore:
         result = self.workflow.execute(wf_payload)
         if isinstance(result, dict):
             res_msg = result.get("message", "") or result.get("response", "")
-            lower_msg = res_msg.lower()
 
             is_envoy_proposal = (
-                result.get("action") == "ENVOY_CONFIRM"
-                or result.get("status") == "pending_confirmation"
-                or any(m in lower_msg for m in ["envoy", "overiť cez envoy", "overit cez envoy", "[áno/nie]", "[ano/nie]", "[yes/no]"])
+                result.get("action") in ("ENVOY_CONFIRM", "ENVOY_PROPOSAL")
+                or result.get("status") == "ENVOY_PROPOSAL"
             )
 
             if is_envoy_proposal:
                 self.last_queried_entity = result.get("entity") or resolved_ent
                 self.last_queried_raw_input = raw_input
                 self.last_queried_attribute = result.get("relation") or parsed.get("args", {}).get("relation")
-                self._awaiting_envoy_confirmation = True
+                self._arm_legacy_envoy()
 
             if "entity" not in result and resolved_ent:
                 result["entity"] = resolved_ent

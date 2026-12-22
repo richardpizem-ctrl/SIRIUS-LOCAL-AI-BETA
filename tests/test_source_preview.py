@@ -12,6 +12,7 @@ import unittest
 
 from executor_approval_cases import ExecutorApprovalTests
 from colnik_scope_cases import ColnikScopeTests
+from offline_envoy_expiry_cases import LegacyEnvoyExpiryTests, ProfessorOfflineTests
 
 ROOT = Path(__file__).resolve().parents[1]
 

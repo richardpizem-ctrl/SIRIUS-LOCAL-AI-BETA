@@ -1,3 +1,8 @@
+# Historical network entry point: use consented ENVOY in BETA instead.
+if __name__ == "__main__":
+    print("[PROFESSOR] Legacy network miner disabled. Use consented ENVOY; panel Professor remains offline.")
+    raise SystemExit(0)
+
 import json
 import os
 from pathlib import Path
@@ -238,6 +243,9 @@ def get_sirius_idle_time(last_active: float) -> float:
 
 
 def main():
+  if not GatekeeperNet.NETWORK_ENABLED:
+    print("[PROFESSOR] Legacy network miner disabled. Use consented ENVOY; panel Professor remains offline.")
+    return
   print("=" * 60)
   print("[SIRIUS PROFESSOR DAEMON V1.7] Klasické pojmy & Veda...")
   print("=" * 60)

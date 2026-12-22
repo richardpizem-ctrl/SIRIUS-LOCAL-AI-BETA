@@ -221,3 +221,19 @@ Only verified, normalized facts are committed to the designated language Knowled
 ENVOY Permission Layer 5 serves as the defensive boundary and permission backbone for all external retrieval operations in SIRIUS Local AI (v6.0.1).  
 It ensures that ENVOY retrieves only safe, identity-validated, explainable, autonomy-approved, and COLNIK-verified facts under orchestrator supervision and PanelAPI confirmation loops — maintaining compound semantic integrity, binding payloads to isolated dual-language graph partitions, rotating quarantine storage via sliding windows, protecting domain boundaries, enforcing SafeRollback state recovery, verifying cognitive outputs via Professor Validator, and preserving strict offline-first runtime isolation (with optional user-approved ENVOY web lookups).
 
+
+
+## BETA: general Envoy consent expiry and offline Professor
+
+Every general knowledge lookup offer has a 120-second monotonic lifetime
+in its current session, channel and language, matching the targeted recipe
+and aspect flows. An exact YES consumes the offer before transport. On
+expiry, cancellation, a new turn, reset or transport failure, a fresh
+question and a new explicit confirmation are required. Text mentioning
+Envoy or confirmation brackets alone does not create an offer.
+
+The active panel Professor retains its offline graph analysis. The
+historical automatic network miner entry points stop without processing
+legacy queues or fetching from the web. Their Gatekeeper API can read
+valid language-scoped local cache entries, but never refreshes them online.
+All new external knowledge lookups use the existing consented ENVOY route.

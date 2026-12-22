@@ -38,7 +38,7 @@ class InspectorGeneral:
     # session under one lock; never let a different channel consume approval.
     STATE = ("_pending_knowledge_facts", "_pending_habitat_choice", "_pending_comparison",
              "_pending_usage_fact", "_awaiting_envoy_confirmation", "last_queried_entity",
-             "last_queried_raw_input", "last_queried_attribute")
+             "last_queried_raw_input", "last_queried_attribute", "_envoy_confirmation_expires")
     SOCIAL = {
         "ahoj": ("Ahoj! S čím ti môžem pomôcť?", "Hello! How can I help?"),
         "dobry den": ("Dobrý deň! S čím môžem pomôcť?", "Hello! How can I help?"),
@@ -174,6 +174,15 @@ class InspectorGeneral:
             session = self.sessions.setdefault(key, ConversationSession())
             self._load(session)
             try:
+                # A non-confirmation turn (including greetings and provenance
+                # requests handled above the legacy router) ends the old offer.
+                consent_words = {"yes", "no"} if en else {"áno", "ano", "nie"}
+                if getattr(self.runtime, "_awaiting_envoy_confirmation", False) and text.casefold() not in consent_words:
+                    self.runtime._awaiting_envoy_confirmation = False
+                    self.runtime._envoy_confirmation_expires = None
+                    self.runtime.last_queried_entity = None
+                    self.runtime.last_queried_raw_input = None
+                    self.runtime.last_queried_attribute = None
                 if norm in self.SOURCE_QUESTIONS[language]:
                     session.pending_envoy_recipe = None
                     session.pending_envoy_aspect = None
@@ -546,6 +555,7 @@ class InspectorGeneral:
             # A new request replaces the old Envoy proposal; a subsequent YES
             # must never authorize a search for a topic the user has left.
             self.runtime._awaiting_envoy_confirmation = False
+            self.runtime._envoy_confirmation_expires = None
             self.runtime.last_queried_entity = None
             self.runtime.last_queried_raw_input = None
             self.runtime.last_queried_attribute = None
