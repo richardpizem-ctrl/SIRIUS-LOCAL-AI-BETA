@@ -7,6 +7,7 @@ from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS
 MAX_RETRIES = 1
 
 RULE_NAMES = {
+    "structured_reference": ("odvodenie z doložených štruktúrovaných údajov", "structured reference proof"),
     "quantified_membership": ("kvantifikovaný logický dôkaz", "quantified logical proof"),
     "documented_chemical_identity_comparison": ("porovnanie doloženej chemickej identity", "comparison of documented chemical identities"),
     "sourced_cuisine_membership": ("zaradenie podľa uloženého článku", "membership from a stored article"),
@@ -219,6 +220,15 @@ def explain_trace(trace, language):
         if rule_id == "documented_chemical_identity_comparison":
             operator = "=" if claim["predicate"] == "same_chemical_identity" else "≠"
             value = f"{claim['subject']} {operator} {value}"
+        if rule_id == "structured_reference":
+            label = {
+                "atom_counts_in_molecule": ("atómy v molekule", "atoms per molecule"),
+                "neutral_atom_electron_count": ("elektróny v neutrálnom atóme", "electrons per neutral atom"),
+                "atomic_number": ("protónové číslo", "atomic number"),
+                "nitrogen_volume_percent": ("objemový podiel dusíka (%)", "nitrogen volume percentage (%)"),
+                "different_chemical_identity": ("nie je totožný s", "is not identical to"),
+            }[claim["predicate"]][int(en)]
+            value=f"{claim['subject']} — {label}: {value}"
         if rule_id == "quantified_membership":
             words = {"all_members": ("Všetky", "All"), "not_all_members": ("Nie všetky", "Not all"),
                      "some_members": ("Niektoré", "Some"), "no_members": ("Žiadne", "No")}

@@ -142,3 +142,16 @@ body {
 .term-magenta { color: #ff00ff; }
 .term-red     { color: #ff0033; }
 .term-default { color: #00eaff; }
+
+/* Native, read-only response selection and ordinary editable input. */
+#output, #answer-source-details, #user-input {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: text;
+}
+#output:focus-visible, #answer-source-details:focus-visible { outline: 1px solid #00eaff; }
+#output::selection, #answer-source-details::selection, #user-input::selection { background: #00eaff; color: #000; }
+#local-confirmation { margin-top: 12px; color: #00eaff; }
+#local-confirmation[hidden], #btn-local-yes[hidden] { display: none; }
+#btn-local-yes { background-color: #004400; color: #0f0; border-color: #0f0; }
+#btn-local-no { background-color: #440000; color: #f66; border-color: #f66; }

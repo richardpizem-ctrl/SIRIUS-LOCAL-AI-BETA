@@ -90,15 +90,16 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 fp.parent.mkdir(parents=True,exist_ok=True)
                 fp.write_bytes(b"fixture only")
             window=SimpleNamespace(create_confirmation_dialog=MagicMock(return_value=False))
-            def ask_app(text,lang,token=None,module="none"):
+            def ask_app(text,lang,token=None,module="none",extra=None):
                 c=http.client.HTTPConnection("127.0.0.1",orch.httpd_server.server_port,timeout=25)
                 headers={"Content-Type":"application/json"}
                 if token is not None: headers["X-Sirius-Token"]=token
                 try:
                     c.request("POST","/",body=json.dumps({"text":text,"language":lang,"module":module,
-                              "approval_id":"fake","approved":True}),headers=headers)
-                    response=c.getresponse()
-                    return response.status,json.loads(response.read())["dispatcher_result"]["data"]
+                              "approval_id":"fake","approved":True,**(extra or {})}),headers=headers)
+                    response=c.getresponse(); raw=response.read()
+                    if response.status==403 and not raw.lstrip().startswith(b"{"): return 403,{}
+                    return response.status,json.loads(raw)["dispatcher_result"]["data"]
                 finally: c.close()
             with patch.object(launch_policy,"windows_root",return_value=fake_root), \
                  patch.object(orch.webview,"token","fixture-panel-token",create=True), \
@@ -126,6 +127,24 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 status,res=ask_app("ÁNO","SK","fixture-panel-token")
                 assert res["inspektor"]["intent"]=="NO_PENDING_REQUEST",res
                 spawn.assert_not_called()
+                native_dialog_calls=window.create_confirmation_dialog.call_count
+                # Dedicated local UI choice travels through the same HTTP/IPC
+                # panel path. It must not be reinterpreted as Envoy/native approval.
+                for lang,q,yes,no in (("SK","Koľko nôh má živočích, ktorý spriada siete?","ÁNO","NIE"),
+                                      ("EN","How many legs does the animal that spins webs have?","YES","NO")):
+                    status,res=ask_app(q,lang); assert status==200 and res["status"]=="NEEDS_CLARIFICATION",res
+                    offer=res["logical_confirmation"]; assert offer["kind"]=="local_candidate" and offer["allow_yes"],offer
+                    choice={"logical_confirmation":{"id":offer["id"],"choice":"yes"}}
+                    assert ask_app(yes,lang,extra=choice)[0]==403
+                    assert ask_app(yes,lang,"fixture-panel-token",module="terminal",extra=choice)[0]==403
+                    status,res=ask_app(yes,lang,"fixture-panel-token",extra=choice)
+                    assert status==200 and res["status"]=="OK" and "8" in res["response"],res
+                    status,res=ask_app(yes,lang,"fixture-panel-token",extra=choice)
+                    assert res["inspektor"]["intent"]=="LOGICAL_DESCRIPTION_STALE",res
+                    status,res=ask_app(q,lang); offer=res["logical_confirmation"]
+                    status,res=ask_app(no,lang,"fixture-panel-token",extra={"logical_confirmation":{"id":offer["id"],"choice":"no"}})
+                    assert res["status"]=="CANCELLED",res
+                    spawn.assert_not_called(); assert window.create_confirmation_dialog.call_count==native_dialog_calls
                 window.create_confirmation_dialog.return_value=True
                 for lang,text,app_id in (("SK","Otvor poznámkový blok","notepad"),("EN","Open calculator","calculator")):
                     status,res=ask_app(text,lang,"fixture-panel-token")

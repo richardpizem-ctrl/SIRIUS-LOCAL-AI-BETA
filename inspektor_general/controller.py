@@ -32,6 +32,7 @@ class ConversationSession:
     pending_envoy_recipe: object = None
     comparison_terms: tuple | None = None
     pending_logic: tuple | None = None
+    pending_logic_offer: tuple | None = None
 
 
 class InspectorGeneral:
@@ -218,6 +219,7 @@ class InspectorGeneral:
                     session.pending_tool = session.pending_directory = None
                     session.pending_topic_clarification = None
                     session.pending_logic = None
+                    session.pending_logic_offer = None
                     session.pending_envoy_recipe = None
                     session.pending_envoy_aspect = None
                     session.pending_claim_sources = None
@@ -254,7 +256,35 @@ class InspectorGeneral:
         session.comparison_terms = None
         session.context_frame = None
         pending_logic = session.pending_logic
+        local_offer = session.pending_logic_offer
         session.pending_logic = None
+        session.pending_logic_offer = None
+        # A visible local choice is a typed one-use reply. Never reinterpret an
+        # invalid/stale local UI button as a generic textual YES/NO.
+        from time import monotonic
+        if "logical_confirmation" in data:
+            choice = data["logical_confirmation"]
+            if (not pending_logic or not local_offer or monotonic() > local_offer[1]
+                    or not isinstance(choice,dict) or set(choice) != {"id","choice"}
+                    or choice.get("id") != local_offer[0] or choice.get("choice") not in ("yes","no")
+                    or (choice["choice"] == "yes" and len(pending_logic[1]) != 1)):
+                return self.reply("This local choice is no longer available. Ask the question again." if en else
+                                  "Toto lokálne potvrdenie už nie je platné. Zadaj otázku znova.",
+                                  language,"LOGICAL_DESCRIPTION_STALE",status="NEEDS_CLARIFICATION")
+            from .logical_queries import clarification as logic_clarification
+            graph = self.runtime.kg_en if en else self.runtime.kg_sk
+            self._clear_pending()
+            session.pending_envoy_recipe = session.pending_envoy_aspect = None
+            session.pending_claim_sources = session.unverified_claim = None
+            session.pending_envoy_meanings = session.pending_envoy_meaning_lookup = None
+            session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
+            session.pending_tool = session.pending_directory = None
+            session.pending_topic_clarification = None
+            session.pending_self = False
+            answer = logic_clarification(graph,language,pending_logic,choice["choice"] if en else ("áno" if choice["choice"]=="yes" else "nie"))
+            if answer is not None:
+                return answer
+            return self.reply("The local choice could not be verified." if en else "Lokálne potvrdenie sa nepodarilo overiť.",language,"LOGICAL_DESCRIPTION_STALE",status="NEEDS_CLARIFICATION")
         pending_recipe = session.pending_envoy_recipe
         session.pending_envoy_recipe = None
         previous_recipe_entity = previous.entity if previous else None
@@ -289,6 +319,11 @@ class InspectorGeneral:
             key = "ako sa mas" if label == "wellbeing" else self.ALIASES.get(normalize(label), normalize(label))
             return self.reply(self.SOCIAL.get(key, self.SOCIAL["ahoj"])[int(en)],
                               language, "SOCIAL_CHITCHAT")
+        if pending_logic is not None:
+            if local_offer and monotonic() > local_offer[1]:
+                if text.casefold() in ({"yes","no"} if en else {"áno","ano","nie"}):
+                    return self.reply("The local choice expired. Ask the question again." if en else "Lokálne potvrdenie vypršalo. Zadaj otázku znova.",language,"LOGICAL_DESCRIPTION_STALE",status="NEEDS_CLARIFICATION")
+                pending_logic = None
         if pending_logic is not None:
             from .logical_queries import clarification as logic_clarification
             graph = self.runtime.kg_en if en else self.runtime.kg_sk
@@ -431,7 +466,10 @@ class InspectorGeneral:
         from .material_presence import reply as presence_reply
         body = claim if claim is not None else text
         from .chemical_identity import reply as chemical_identity_reply
-        local_check = chemical_identity_reply(graph, language, body, wrapped=claim is not None)
+        from .structured_data import reply as structured_reply
+        local_check = structured_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None:
+            local_check = chemical_identity_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
             local_check = presence_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
@@ -456,7 +494,11 @@ class InspectorGeneral:
             session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             session.answer = {}
             if candidates := local_check.pop("logical_candidates",None):
+                from uuid import uuid4
                 session.pending_logic = (body,tuple(candidates))
+                offer_id=uuid4().hex
+                session.pending_logic_offer=(offer_id,monotonic()+120)
+                local_check["logical_confirmation"]={"kind":"local_candidate","id":offer_id,"allow_yes":len(candidates)==1}
             return local_check
         from .direct_fact import is_polar
         direct_claim = claim is None and not bounded_ellipsis(text,language) and is_polar(text, language)
