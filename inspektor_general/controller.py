@@ -31,6 +31,7 @@ class ConversationSession:
     context_frame: object = None
     pending_envoy_recipe: object = None
     comparison_terms: tuple | None = None
+    pending_logic: tuple | None = None
 
 
 class InspectorGeneral:
@@ -216,6 +217,7 @@ class InspectorGeneral:
                     self._clear_pending()
                     session.pending_tool = session.pending_directory = None
                     session.pending_topic_clarification = None
+                    session.pending_logic = None
                     session.pending_envoy_recipe = None
                     session.pending_envoy_aspect = None
                     session.pending_claim_sources = None
@@ -251,6 +253,8 @@ class InspectorGeneral:
         previous_comparison = session.comparison_terms
         session.comparison_terms = None
         session.context_frame = None
+        pending_logic = session.pending_logic
+        session.pending_logic = None
         pending_recipe = session.pending_envoy_recipe
         session.pending_envoy_recipe = None
         previous_recipe_entity = previous.entity if previous else None
@@ -285,6 +289,12 @@ class InspectorGeneral:
             key = "ako sa mas" if label == "wellbeing" else self.ALIASES.get(normalize(label), normalize(label))
             return self.reply(self.SOCIAL.get(key, self.SOCIAL["ahoj"])[int(en)],
                               language, "SOCIAL_CHITCHAT")
+        if pending_logic is not None:
+            from .logical_queries import clarification as logic_clarification
+            graph = self.runtime.kg_en if en else self.runtime.kg_sk
+            if (resolved := logic_clarification(graph,language,pending_logic,text)) is not None:
+                self._clear_pending()
+                return resolved
         if pending_recipe is not None:
             exact_reply = text.casefold()
             if exact_reply == ("no" if en else "nie"):
@@ -428,6 +438,9 @@ class InspectorGeneral:
             from .element_classification import reply as element_reply
             local_check = element_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
+            from .logical_queries import reply as logical_reply
+            local_check = logical_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None:
             local_check = classification_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
             from .earth_reference import reply as earth_reply
@@ -442,6 +455,8 @@ class InspectorGeneral:
             session.pending_self = False
             session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             session.answer = {}
+            if candidates := local_check.pop("logical_candidates",None):
+                session.pending_logic = (body,tuple(candidates))
             return local_check
         from .direct_fact import is_polar
         direct_claim = claim is None and not bounded_ellipsis(text,language) and is_polar(text, language)

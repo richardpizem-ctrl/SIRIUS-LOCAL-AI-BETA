@@ -44,11 +44,12 @@ class AnimalTaxonomy(unittest.TestCase):
 
     def test_d_new_sourced_species_can_be_listed_not_inherit_diet(self):
         data = json.loads(pack._PATH.read_text(encoding="utf-8"))
+        data["nodes"].pop("leopard", None)
         path = self.root / "extended_pack.json"
         name = "panthera pardus"
         data["nodes"][name] = {"SK": ["leopard"], "EN": ["leopard"]}
         data["sources"][name] = ("ITIS", "Panthera pardus", "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=183804")
-        links = data["links"]
+        links = [edge for edge in data["links"] if edge[0] != "leopard"]
         candidate = [name, "felids", name]
         self.addCleanup(pack._load.cache_clear)
         for lang, query, inverse, diet in [
@@ -72,10 +73,11 @@ class AnimalTaxonomy(unittest.TestCase):
 
     def test_same_family_requires_two_independent_direct_proofs(self):
         data = json.loads(pack._PATH.read_text(encoding="utf-8"))
+        data["nodes"].pop("leopard", None)
         path = self.root / "shared_family.json"
         data["nodes"]["leopard"] = {"SK": ["leopard"], "EN": ["leopard"]}
         data["sources"]["leopard"] = ["ITIS", "Panthera pardus", "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=183804"]
-        links = data["links"]
+        links = [edge for edge in data["links"] if edge[0] != "leopard"]
         novel = ["leopard", "felids", "leopard"]
         self.addCleanup(pack._load.cache_clear)
         for lang, query, second in (

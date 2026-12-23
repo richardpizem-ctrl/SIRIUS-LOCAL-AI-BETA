@@ -7,6 +7,7 @@ from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS
 MAX_RETRIES = 1
 
 RULE_NAMES = {
+    "quantified_membership": ("kvantifikovaný logický dôkaz", "quantified logical proof"),
     "documented_chemical_identity_comparison": ("porovnanie doloženej chemickej identity", "comparison of documented chemical identities"),
     "sourced_cuisine_membership": ("zaradenie podľa uloženého článku", "membership from a stored article"),
     "stored_attribute": ("uložený podklad", "stored attribute"),
@@ -207,6 +208,8 @@ def explain_trace(trace, language):
             lines.append(("Requested group: " if en else "Overovaná skupina: ") + trace["condition"])
         else:
             lines.append(("Question condition: " if en else "Časť otázky na vysvetlenie: ") + trace["condition"])
+    if trace.get("witness"):
+        lines.append(("Documented witness: " if en else "Doložený príklad: ") + trace["witness"])
     for claim in trace["claims"]:
         rule_id = claim["rule_id"]
         if rule_id == TAXONOMY_CHAIN and len(claim["evidence_ids"]) == 1:
@@ -216,6 +219,11 @@ def explain_trace(trace, language):
         if rule_id == "documented_chemical_identity_comparison":
             operator = "=" if claim["predicate"] == "same_chemical_identity" else "≠"
             value = f"{claim['subject']} {operator} {value}"
+        if rule_id == "quantified_membership":
+            words = {"all_members": ("Všetky", "All"), "not_all_members": ("Nie všetky", "Not all"),
+                     "some_members": ("Niektoré", "Some"), "no_members": ("Žiadne", "No")}
+            verb = 'are' if en else 'nie sú' if claim['predicate'] == 'no_members' else 'sú'
+            value = f"{words[claim['predicate']][int(en)]} {claim['subject']} {verb} {value}"
         if rule_id == PRESENCE_CHAIN:
             verb = "is present in" if en else "nachádza sa v"
             value = f"{claim['subject']} — {verb} → {value}"
