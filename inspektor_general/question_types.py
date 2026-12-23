@@ -254,9 +254,9 @@ def inflected_topic(topic, names, normalize):
     if len(word) >= 6 and word.endswith("ovi"):
         variants.add(word[:-3])
     if len(word) >= 5 and word.endswith("om"):
-        variants.add(word[:-2])
+        variants.update((word[:-2], word[:-2] + "o"))
     if len(word) >= 5 and word.endswith("ou"):
-        variants.add(word[:-2] + "a")
+        variants.update((word[:-2], word[:-2] + "a"))
     if len(word) >= 5 and word.endswith("ia"):
         variants.add(word[:-2] + "ie")
     if len(word) >= 5 and word.endswith("ii"):

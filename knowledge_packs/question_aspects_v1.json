@@ -19,6 +19,12 @@
             "text": "Oceľ je zliatina založená na železe s uhlíkom (menej než 2 % hmotnosti); podľa druhu obsahuje aj ďalšie prvky.",
             "origin": "World Steel Association",
             "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
+          },
+          "comparison_material_kind": {
+            "text": "zliatina železa a uhlíka",
+            "origin": "World Steel Association",
+            "title": "What is steel?",
+            "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
           }
         }
       },
@@ -36,6 +42,12 @@
           "definition": {
             "text": "Oxid uhoľnatý je zlúčenina uhlíka a kyslíka s molekulovým vzorcom CO.",
             "origin": "PubChem CID 281",
+            "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/281"
+          },
+          "comparison_material_kind": {
+            "text": "chemická zlúčenina uhlíka a kyslíka",
+            "origin": "PubChem CID 281",
+            "title": "Carbon Monoxide",
             "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/281"
           }
         }
@@ -415,6 +427,12 @@
             "text": "Steel is based on iron with less than 2% carbon by mass; further elements may be present depending on grade.",
             "origin": "World Steel Association",
             "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
+          },
+          "comparison_material_kind": {
+            "text": "alloy of iron and carbon",
+            "origin": "World Steel Association",
+            "title": "What is steel?",
+            "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
           }
         }
       },
@@ -432,6 +450,12 @@
           "definition": {
             "text": "Carbon monoxide is a compound of carbon and oxygen with the molecular formula CO.",
             "origin": "PubChem CID 281",
+            "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/281"
+          },
+          "comparison_material_kind": {
+            "text": "chemical compound of carbon and oxygen",
+            "origin": "PubChem CID 281",
+            "title": "Carbon Monoxide",
             "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/281"
           }
         }
