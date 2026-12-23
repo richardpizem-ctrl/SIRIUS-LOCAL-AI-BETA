@@ -63,6 +63,12 @@ def decide(req):
     action = req.get("action")
     payload = req.get("payload", {})
 
+    if action == "OPEN_APP":
+        from validator import validate_request
+        if validate_request(req) or ttl_expired(req):
+            return {"decision": "DENY", "reason": "Invalid or expired application scope"}
+        return {"decision": "REQUIRE_CONFIRMATION", "reason": "Local application launch requires confirmation"}
+
     # DETECTION – neblokuj triage/duplicates akcie
     if action in ["MOVE", "ARCHIVE_DUPLICATE", "REPORT_DUPLICATE", "CLASSIFY"]:
         pass

@@ -34,6 +34,7 @@ def validate_request(req):
         "MOVE",
         "NAVIGATE",
         "OPEN",
+        "OPEN_APP",
         "SYSTEM_CHANGE",
         "DELETE",
         "EXECUTE",
@@ -65,6 +66,14 @@ def validate_request(req):
         # target môže byť explorer.exe, control.exe, ms-settings:
         if not req.get("target"):
             errors.append("NAVIGATE_missing_target")
+
+    if action == "OPEN_APP":
+        from app_launch_policy import validate_launch_params
+        if (req.get("origin") != "USER" or req.get("requires_confirmation") is not True
+                or type(req.get("ttl")) not in (int, float) or not 0 < req["ttl"] <= 120
+                or "target" in payload
+                or not validate_launch_params(dict(payload, target=req.get("target")))):
+            errors.append("OPEN_APP_invalid_catalogue_scope")
 
     # === SYSTEM_CHANGE ===
     # autonómia posiela SYSTEM_CHANGE bez targetu, preto target NIE JE povinný

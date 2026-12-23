@@ -1,16 +1,8 @@
 # SIRIUS LOCAL AI — Workflow Engine 5.x (FINAL UNIFIED KG & APP EXECUTION VERSION)
 
-import os
-import subprocess
 from runtime5.logging_5 import log5
 from runtime5.error_handler_5 import ErrorHandler5
 from runtime5.workflow_step_registry_5 import WorkflowStepRegistry5
-
-# ⭐ Import pre navigačné skripty / aliasy aplikácií
-try:
-    import navigation
-except Exception:
-    navigation = None
 
 # ⭐ HOOK — import formattera
 try:
@@ -82,75 +74,12 @@ class WorkflowEngine5:
         log5("[WorkflowEngine5] Initialized workflow engine.")
 
     def _execute_open_app(self, reasoning_output: dict) -> dict:
-        """Vykoná otvorenie systémovej aplikácie cez navigation.py alebo systémový shell."""
-        target = reasoning_output.get("entity") or reasoning_output.get("args", {}).get("app", "")
-        target_clean = str(target).strip().lower()
-
-        log5(f"[WorkflowEngine5] Launching application target='{target_clean}'")
-
-        if navigation:
-            for fn_name in ("open_app", "launch_app", "navigate_to", "execute_app"):
-                fn = getattr(navigation, fn_name, None)
-                if callable(fn):
-                    try:
-                        res = fn(target_clean)
-                        return {"status": "SUCCESS", "action": "OPEN_APP", "target": target_clean, "result": res}
-                    except Exception as e:
-                        log5(f"[WorkflowEngine5] navigation.{fn_name} failed: {e}")
-
-        sys_aliases = {
-            "prieskumnik": "explorer.exe",
-            "prieskumník": "explorer.exe",
-            "explorer": "explorer.exe",
-            "notepad": "notepad.exe",
-            "notepadd": "notepad.exe",
-            "poznamkovy blok": "notepad.exe",
-            "poznámkový blok": "notepad.exe",
-            "spravcu uloh": "taskmgr.exe",
-            "správcu úloh": "taskmgr.exe",
-            "spravca uloh": "taskmgr.exe",
-            "taskmgr": "taskmgr.exe",
-            "taskmanager": "taskmgr.exe",
-            "kalkulacka": "calc.exe",
-            "kalkulačka": "calc.exe",
-            "kalkulacku": "calc.exe",
-            "kalkulačku": "calc.exe",
-            "calc": "calc.exe",
-            "cmd": "cmd.exe",
-            "powershell": "powershell.exe",
-            "nastavenia": "control.exe",
-        }
-
-        executable = sys_aliases.get(target_clean)
-        if not executable and len(target_clean) > 2 and target_clean[-1] == target_clean[-2]:
-            fallback_clean = target_clean[:-1]
-            executable = sys_aliases.get(fallback_clean, None)
-
-        if not executable:
-            if "." in target_clean and " " not in target_clean:
-                url = target_clean if target_clean.startswith("http") else f"https://{target_clean}"
-                executable = f"start {url}"
-            else:
-                executable = target_clean
-
-        try:
-            subprocess.Popen(executable, shell=True)
-            log5(f"[WorkflowEngine5] Successfully spawned process: {executable}")
-            return {
-                "status": "SUCCESS",
-                "action": "OPEN_APP",
-                "target": executable,
-                "message": f"SIRIUS: Aplikácia '{target_clean}' bola spustená."
-            }
-        except Exception as ex:
-            log5(f"[WorkflowEngine5] Process spawn error: {ex}")
-            return {
-                "status": "ERROR",
-                "action": "OPEN_APP",
-                "target": executable,
-                "reason": str(ex),
-                "message": f"SIRIUS: Nepodarilo sa spustiť aplikáciu '{target_clean}': {ex}"
-            }
+        """Legacy/runtime/CLI requests cannot mint native approval or launch."""
+        en = str(reasoning_output.get("language") or
+                 getattr(self.runtime, "language", "SK")).upper().startswith("EN")
+        return {"status": "DENIED", "action": "OPEN_APP",
+                "message": ("SIRIUS: Opening applications requires explicit confirmation in the local panel."
+                            if en else "SIRIUS: Otvorenie aplikácie vyžaduje výslovné potvrdenie v lokálnom paneli.")}
 
     def _execute_kg_relate(self, reasoning_output: dict) -> dict:
         """Deterministické vykonanie prepojenia dvoch entít v grafe s priamym zápisom."""
@@ -287,10 +216,6 @@ class WorkflowEngine5:
             log5(f"[WorkflowEngine5] ROUTE RESOLVE intent='{intent}' → route='{route}'")
 
             if route == "OPEN_APP":
-                step = self.registry.get_step("OPEN_APP")
-                if step:
-                    step.reasoning_output = reasoning_output
-                    return step.execute(reasoning_output)
                 return self._execute_open_app(reasoning_output)
 
             # Priame deterministické vykonanie pre KG_RELATE

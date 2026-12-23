@@ -7,7 +7,7 @@ import json
 # Labels identify proposal classes; never treat an origin string as authentication.
 # Only the trusted native confirmation route can mint an execution approval.
 USER_ACTIONS = frozenset({"READ", "WRITE", "MOVE", "DELETE", "EXECUTE", "SYSTEM_CHANGE",
-                          "NAVIGATE", "OPEN", "CLASSIFY", "REPORT_DUPLICATE", "ARCHIVE_DUPLICATE"})
+                          "NAVIGATE", "OPEN", "OPEN_APP", "CLASSIFY", "REPORT_DUPLICATE", "ARCHIVE_DUPLICATE"})
 AUTONOMY_ACTIONS = frozenset({"MOVE", "NAVIGATE", "OPEN", "CLASSIFY", "REPORT_DUPLICATE",
                               "ARCHIVE_DUPLICATE"})
 MODULE_ACTIONS = {"USER": USER_ACTIONS, "AUTONOMY": AUTONOMY_ACTIONS,

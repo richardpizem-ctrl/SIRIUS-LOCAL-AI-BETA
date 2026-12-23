@@ -6,6 +6,7 @@ SAFE_ACTIONS = {
     "WRITE",
     "MOVE",
     "NAVIGATE",
+    "OPEN_APP",
     "OPTIMIZE_RAM",
     "OPTIMIZE_CPU",
     "CLEAN_DISK",

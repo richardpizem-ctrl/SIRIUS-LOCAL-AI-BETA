@@ -12,6 +12,7 @@ import unittest
 
 from executor_approval_cases import ExecutorApprovalTests
 from colnik_scope_cases import ColnikScopeTests
+from app_launch_cases import AppLaunchTests
 from offline_envoy_expiry_cases import LegacyEnvoyExpiryTests, ProfessorOfflineTests
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +82,65 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
         assert app.gama_bridge is None
         worker=threading.Thread(target=app.run);worker.start()
         try:
+            from unittest.mock import MagicMock
+            import app_launch_policy as launch_policy
+            fake_root=Path.cwd()/"private-data"/"windows-fixture"
+            for rel in launch_policy.CATALOG.values():
+                fp=fake_root.joinpath(*rel)
+                fp.parent.mkdir(parents=True,exist_ok=True)
+                fp.write_bytes(b"fixture only")
+            window=SimpleNamespace(create_confirmation_dialog=MagicMock(return_value=False))
+            def ask_app(text,lang,token=None,module="none"):
+                c=http.client.HTTPConnection("127.0.0.1",orch.httpd_server.server_port,timeout=25)
+                headers={"Content-Type":"application/json"}
+                if token is not None: headers["X-Sirius-Token"]=token
+                try:
+                    c.request("POST","/",body=json.dumps({"text":text,"language":lang,"module":module,
+                              "approval_id":"fake","approved":True}),headers=headers)
+                    response=c.getresponse()
+                    return response.status,json.loads(response.read())["dispatcher_result"]["data"]
+                finally: c.close()
+            with patch.object(launch_policy,"windows_root",return_value=fake_root), \
+                 patch.object(orch.webview,"token","fixture-panel-token",create=True), \
+                 patch.object(orch.webview,"windows",[window]), \
+                 patch("executor_actions.subprocess.Popen",return_value=object()) as spawn:
+                for lang,q in (("SK","Otvor poznámkový blok"),("EN","Open calculator")):
+                    for token in (None,"invalid"):
+                        status,res=ask_app(q,lang,token)
+                        assert status==403 and res["status"]=="DENIED",res
+                    window.create_confirmation_dialog.assert_not_called()
+                    status,res=ask_app(q,lang,"fixture-panel-token")
+                    assert status==200 and res["status"]=="CANCELLED",res
+                    spawn.assert_not_called()
+                    window.create_confirmation_dialog.reset_mock()
+                for lang,unknown in (("SK","Otvor neznámu aplikáciu"),("EN","Open https://example.invalid")):
+                    status,res=ask_app(unknown,lang,"fixture-panel-token")
+                    assert status==200 and res["status"]=="DENIED",res
+                    window.create_confirmation_dialog.assert_not_called()
+                # A new app turn clears an old generic Envoy offer. A typed
+                # YES, even with fabricated approval fields, cannot launch.
+                status,missing=ask_app("Čo je xzptestneexistujucipojem?","SK")
+                assert missing["status"] in ("ENVOY_PROPOSAL","pending_confirmation"),missing
+                status,res=ask_app("Otvor kalkulačku","SK","fixture-panel-token")
+                assert res["status"]=="CANCELLED",res
+                status,res=ask_app("ÁNO","SK","fixture-panel-token")
+                assert res["inspektor"]["intent"]=="NO_PENDING_REQUEST",res
+                spawn.assert_not_called()
+                window.create_confirmation_dialog.return_value=True
+                for lang,text,app_id in (("SK","Otvor poznámkový blok","notepad"),("EN","Open calculator","calculator")):
+                    status,res=ask_app(text,lang,"fixture-panel-token")
+                    assert status==200 and res["status"]=="OK",res
+                    target=launch_policy.resolve_app(app_id)
+                    spawn.assert_called_with([target["target"]],cwd=target["cwd"],shell=False)
+                assert spawn.call_count==2
+                window.create_confirmation_dialog.return_value=False
+                status,res=ask_app("Open calculator","EN","fixture-panel-token")
+                assert res["status"]=="CANCELLED",res
+                assert spawn.call_count==2
+                status,res=ask_app("Zobraziť zdroj","SK")
+                assert res["inspektor"]["intent"]=="PROVENANCE",res
+                legacy=app.runtime.workflow.execute({"intent":"OPEN_APP","entity":"notepad","language":"EN","status":"APPROVED"})
+                assert legacy["status"]=="DENIED" and spawn.call_count==2,legacy
             for language,text,needle in [('SK','Čo je gravitačné pole?','lopt'),('EN','What is electromagnetic field?','vacuum'),
                                          ('SK','AKY JE LATINSKÝ NÁZOV KYSLÍKA?','oxygenium'),
                                          ('EN','What is the Latin name of oxygen?','oxygenium'),
