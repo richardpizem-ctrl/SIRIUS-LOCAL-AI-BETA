@@ -19,6 +19,7 @@ class KnowledgeGraph:
         self.relations = []       # list of relation dicts
         self.relation_index = {}  # key: lowercase name → list of relations (source OR target)
         self.explanations = {}    # entity → key → explanation dict
+        self.quality_quarantine = []
         self.write_lock = RLock()
         log5("[KnowledgeGraph] Initialized KG Core (Unified Schema)")
 
@@ -94,6 +95,8 @@ class KnowledgeGraph:
             if isinstance(attrs, dict) and "attributes" in attrs and "name" in attrs:
                 attrs = attrs["attributes"]
 
+            from runtime5.kg_quality_review import blocked_attribute
+            attrs = {k: v for k, v in attrs.items() if not blocked_attribute(self.quality_quarantine, key, k, v)}
             if key in self.entities:
                 self.entities[key]["attributes"].update(attrs)
                 if not silent:
@@ -201,11 +204,14 @@ class KnowledgeGraph:
         def _exec():
             e = entity.strip().lower()
 
+            from runtime5.kg_quality_review import blocked_attribute
+            if blocked_attribute(self.quality_quarantine, e, key, value):
+                return False
             if e not in self.entities:
                 self.entities[e] = make_entity(entity)
 
             if key == "attributes" and isinstance(value, dict) and "attributes" in value and "name" in value:
-                clean = value["attributes"]
+                clean = {k: v for k, v in value["attributes"].items() if not blocked_attribute(self.quality_quarantine, e, k, v)}
                 self.entities[e]["attributes"].update(clean)
             else:
                 self.entities[e]["attributes"][key] = value
@@ -251,11 +257,14 @@ class KnowledgeGraph:
         def _exec():
             e = entity.strip().lower()
 
+            from runtime5.kg_quality_review import blocked_attribute
+            if blocked_attribute(self.quality_quarantine, e, key, value):
+                return False
             if e not in self.entities:
                 self.entities[e] = make_entity(entity)
 
             if key == "attributes" and isinstance(value, dict) and "attributes" in value and "name" in value:
-                clean = value["attributes"]
+                clean = {k: v for k, v in value["attributes"].items() if not blocked_attribute(self.quality_quarantine, e, k, v)}
                 self.entities[e]["attributes"].update(clean)
             else:
                 self.entities[e]["attributes"][key] = value
@@ -286,10 +295,16 @@ class KnowledgeGraph:
         return next((row for row in self.relations if self.relation_key(
             row["source"], row["relation"], row["target"]) == key), None)
 
-    def add_relation(self, source: str, relation: str, target: str, silent: bool = False):
+    def add_relation(self, source: str, relation: str, target: str, silent: bool = False, *, record=None):
         def _exec():
             s = source.strip().lower()
             t = target.strip().lower()
+
+            from runtime5.kg_quality_review import is_quarantined, unsourced_proposal_blocked
+            candidate = record if record is not None else make_relation(source, relation, target)
+            if (is_quarantined(self.quality_quarantine, candidate)
+                    or (record is None and unsourced_proposal_blocked(self.quality_quarantine, candidate))):
+                return False
 
             # --- SIRIUS KG INPUT FILTER (GUARD) ---
             bad_subjects = {
@@ -510,18 +525,28 @@ class KnowledgeGraph:
     # EXPORT / IMPORT
     # --------------------------------------------------------
     def export_json(self):
-        return {
+        data = {
             "entities": {
                 name: ent["attributes"]
                 for name, ent in self.entities.items()
             },
             "relations": self.relations
         }
+        if self.quality_quarantine:
+            from copy import deepcopy
+            data["quality_quarantine"] = deepcopy(self.quality_quarantine)
+        return data
 
     def import_json(self, data, silent: bool = False):
+        from runtime5.kg_quality_review import quarantine_records
+        review = quarantine_records(data)
+        for entry in review:
+            if entry not in self.quality_quarantine:
+                self.quality_quarantine.append(entry)
         self.entities = {}
         self.relations = []
         self.relation_index = {}
+        self.explanations = {}
 
         for name, attrs in data.get("entities", {}).items():
             if isinstance(attrs, dict) and "attributes" in attrs and "name" in attrs:
@@ -534,7 +559,11 @@ class KnowledgeGraph:
             tgt = r.get("target")
 
             if src and rel and tgt:
-                self.add_relation(src, rel, tgt, silent=True)
+                if self.add_relation(src, rel, tgt, silent=True, record=r):
+                    stored = self.find_relation(src, rel, tgt)
+                    if stored is not None:
+                        from copy import deepcopy
+                        stored.update(deepcopy(r))
             else:
                 log5(f"[KG] Skipped invalid relation: {r}")
 

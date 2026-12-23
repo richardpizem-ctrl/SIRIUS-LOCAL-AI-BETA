@@ -54,6 +54,15 @@
     <div id="language-switch">
         <button id="btn-lang-en" onclick="setLanguage('EN')">EN 🇬🇧</button>
         <button id="btn-lang-sk" onclick="setLanguage('SK')">SK 🇸🇰</button>
+        <div id="text-zoom-controls" role="group" aria-label="Veľkosť textu">
+            <span id="text-zoom-label">Text:</span>
+            <button type="button" id="btn-text-smaller" onclick="changeTextZoom(-10)"
+                    aria-label="Zmenšiť text" title="Zmenšiť text (Ctrl + -)">A−</button>
+            <button type="button" id="btn-text-reset" onclick="setTextZoom(100)"
+                    aria-label="Obnoviť pôvodnú veľkosť textu" title="Obnoviť pôvodnú veľkosť (Ctrl + 0)">100%</button>
+            <button type="button" id="btn-text-larger" onclick="changeTextZoom(10)"
+                    aria-label="Zväčšiť text" title="Zväčšiť text (Ctrl + +)">A+</button>
+        </div>
     </div>
 
     <div id="clock" class="clock-display">--:--:--</div>
@@ -131,6 +140,7 @@
                 trashLoadErr: "Chyba pri načítaní obsahu koša.",
                 btnKeep: "Ponechať", btnDeleteForever: "Zmazať",
                 showSource: "Zobraziť zdroj", hideSource: "Skryť zdroj",
+                zoomGroup: "Veľkosť textu", zoomLabel: "Text:", zoomSmaller: "Zmenšiť text", zoomLarger: "Zväčšiť text", zoomReset: "Obnoviť pôvodnú veľkosť textu",
                 localChoice: "Potvrdiť pojem (lokálne):", localChooseName: "Napíš názov vybraného pojmu alebo odmietni:",
                 sourceUnavailable: "Pri tejto odpovedi nemám uvedený zdroj.",
                 trashType: "Typ", trashOriginal: "Pôvodná cesta", trashReason: "Dôvod"
@@ -157,6 +167,7 @@
                 trashLoadErr: "Error loading trash contents.",
                 btnKeep: "Keep", btnDeleteForever: "Delete",
                 showSource: "Show source", hideSource: "Hide source",
+                zoomGroup: "Text size", zoomLabel: "Text:", zoomSmaller: "Decrease text size", zoomLarger: "Increase text size", zoomReset: "Restore default text size",
                 localChoice: "Confirm topic (local):", localChooseName: "Enter the selected topic name or decline:",
                 sourceUnavailable: "Source details are not available for this response.",
                 trashType: "Type", trashOriginal: "Original Path", trashReason: "Reason"
@@ -193,10 +204,70 @@
             document.getElementById("btn-local-yes").innerText = t.yes;
             document.getElementById("btn-local-no").innerText = t.no;
             document.getElementById("local-confirmation-label").textContent = t.localChoice;
+            document.documentElement.lang = lang === "EN" ? "en" : "sk";
+            updateTextZoomControls(t);
             updateSourceButton(t);
         }
 
+        // Local display setting only: never changes text, routing or confirmation.
+        const TEXT_ZOOM_MIN = 80, TEXT_ZOOM_MAX = 200, TEXT_ZOOM_KEY = "sirius_text_zoom_percent";
+        let textZoomPercent = 100;
+        let textZoomTranslations = TRANSLATIONS.SK;
+
+        function readTextZoom() {
+            try {
+                const stored = localStorage.getItem(TEXT_ZOOM_KEY);
+                const value = Number(stored);
+                if (stored !== null && Number.isInteger(value) && value >= TEXT_ZOOM_MIN &&
+                    value <= TEXT_ZOOM_MAX && value % 10 === 0) return value;
+            } catch (_) { /* Private or unavailable browser storage is optional. */ }
+            return 100;
+        }
+
+        function updateTextZoomControls(t = textZoomTranslations) {
+            textZoomTranslations = t;
+            document.getElementById("text-zoom-controls").setAttribute("aria-label", t.zoomGroup);
+            document.getElementById("text-zoom-label").textContent = t.zoomLabel;
+            const smaller = document.getElementById("btn-text-smaller");
+            const larger = document.getElementById("btn-text-larger");
+            const reset = document.getElementById("btn-text-reset");
+            smaller.disabled = textZoomPercent <= TEXT_ZOOM_MIN;
+            larger.disabled = textZoomPercent >= TEXT_ZOOM_MAX;
+            reset.textContent = textZoomPercent + "%";
+            for (const [button, label, key] of [[smaller, t.zoomSmaller, "-"],
+                 [larger, t.zoomLarger, "+"], [reset, t.zoomReset, "0"]]) {
+                button.setAttribute("aria-label", label + (button === reset ? " (" + textZoomPercent + "%)" : ""));
+                button.title = label + " (Ctrl + " + key + ")";
+            }
+        }
+
+        function setTextZoom(percent, persist = true) {
+            if (typeof percent !== "number" || !Number.isFinite(percent)) return;
+            textZoomPercent = Math.min(TEXT_ZOOM_MAX, Math.max(TEXT_ZOOM_MIN, Math.round(percent / 10) * 10));
+            document.documentElement.style.setProperty("--sirius-text-scale", String(textZoomPercent / 100));
+            updateTextZoomControls();
+            if (persist) {
+                try { localStorage.setItem(TEXT_ZOOM_KEY, String(textZoomPercent)); }
+                catch (_) { /* The session setting still works. */ }
+            }
+        }
+
+        function changeTextZoom(delta) {
+            setTextZoom(textZoomPercent + delta);
+        }
+
+        document.addEventListener("keydown", e => {
+            if (e.defaultPrevented || e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+            let handled = true;
+            if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") changeTextZoom(10);
+            else if (e.key === "-" || e.code === "NumpadSubtract") changeTextZoom(-10);
+            else if (e.key === "0") setTextZoom(100);
+            else handled = false;  // Leave native copy/paste, selection and editing keys alone.
+            if (handled) e.preventDefault();
+        });
+
         window.onload = function() {
+            setTextZoom(readTextZoom(), false);
             applyLanguage(localStorage.getItem("sirius_language") || "SK");
         };
 

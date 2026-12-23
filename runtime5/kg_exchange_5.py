@@ -30,7 +30,10 @@ class KGExchangeAdapter5:
         added_entities = 0
         added_attributes = 0
         added_relations = 0
+        from runtime5.kg_quality_review import blocked_attribute
         for name, attrs in data['entities'].items():
+            if any(blocked_attribute(candidate.quality_quarantine, name, k, v) for k, v in attrs.items()):
+                raise exchange.ExchangeError("quarantined_attribute_record")
             if name in candidate.entities:
                 existing = candidate.entities[name]['attributes']
                 if any(k in existing and exchange.canonical(existing[k]) != exchange.canonical(v) for k, v in attrs.items()):
@@ -46,7 +49,10 @@ class KGExchangeAdapter5:
                 added_entities += 1
                 added_attributes += len(attrs)
         index = {(r['source'].strip().lower(), r['relation'], r['target'].strip().lower()): r for r in candidate.relations}
+        from runtime5.kg_quality_review import is_quarantined
         for incoming in data['relations']:
+            if is_quarantined(candidate.quality_quarantine, incoming):
+                raise exchange.ExchangeError("quarantined_relation_record")
             key = incoming['source'].strip().lower(), incoming['relation'], incoming['target'].strip().lower()
             if key in index:
                 existing = index[key]
@@ -57,7 +63,7 @@ class KGExchangeAdapter5:
                 normalized = candidate.relation_key(*key)
                 if any(candidate.relation_key(r['source'], r['relation'], r['target']) == normalized for r in candidate.relations):
                     raise exchange.ExchangeError('beta_relation_normalization_conflict')
-                if not candidate.add_relation(*key, silent=True):
+                if not candidate.add_relation(*key, silent=True, record=incoming):
                     raise exchange.ExchangeError('relation_rejected_by_beta')
                 stored = candidate.find_relation(*key)
                 if not isinstance(stored, dict):

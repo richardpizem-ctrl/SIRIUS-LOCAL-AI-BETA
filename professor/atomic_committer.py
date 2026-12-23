@@ -88,7 +88,12 @@ class AtomicCommitter:
       }
       added_count = 0
 
+      from runtime5.kg_quality_review import quarantine_records, unsourced_proposal_blocked
+      quarantined = quarantine_records(base_data)
       for t in new_triplets:
+        candidate = {k: t[k] for k in ("source", "relation", "target")}
+        if unsourced_proposal_blocked(quarantined, candidate):
+          continue
         sig = f"{t['source']}|{t['relation']}|{t['target']}"
         if sig not in existing_rels:
           relations.append({
