@@ -331,15 +331,76 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps({"status": "LIGHTWEIGHT IPC BRIDGE RUNNING"}).encode("utf-8"))
 
     def do_POST(self):
-        content_length = int(self.headers.get("Content-Length", 0))
+        try:
+            content_length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            self.send_error(400)
+            return
+        if self.path == "/cookbook" and not 0 < content_length <= 128 * 1024:
+            self.send_error(413)
+            return
         try:
             data = json.loads(self.rfile.read(content_length).decode("utf-8"))
         except:
             data = {}
 
+        if not isinstance(data, dict):
+            self.send_error(400)
+            return
         text = data.get("text", "")
         language = str(data.get("language", "SK")).upper()
         module = data.get("module", "none")
+        token = getattr(webview, "token", None)
+        supplied = self.headers.get("X-Sirius-Token", "")
+        native = bool(token and hmac.compare_digest(supplied.encode(), token.encode()))
+
+        def private_reply(result):
+            # Private data is returned only to this authenticated UI, never to
+            # the request/response spool, runtime logs, graph, or history files.
+            self.send_response(200)
+            self.send_header("Content-Type","application/json; charset=utf-8")
+            self.send_header("Access-Control-Allow-Origin","*")
+            self.send_header("Cache-Control","no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps({"response":result["message"], "dispatcher_result":{"data":result}},
+                                        ensure_ascii=False).encode("utf-8"))
+
+        def clear_generic_consent():
+            inspector = sirius.runtime.inspektor_general
+            with inspector.lock:
+                inspector.reset_session("local")
+                inspector._clear_pending()
+
+        if self.path == "/cookbook":
+            if not native or set(data) != {"action","language","payload"} or language not in {"SK","EN"}:
+                self.send_error(403)
+                return
+            clear_generic_consent()
+            provider = lambda dish,lang: sirius.runtime.envoy_execution_layer.approved_public_recipe(dish,lang,approved=True)
+            private_reply(sirius.cookbook.handle(data["action"],language,data["payload"],provider=provider))
+            return
+
+        # Exact native private recipe lookups are intercepted BEFORE generic
+        # persistence. All other topics keep their previous routing.
+        if native and module == "none" and "logical_confirmation" not in data and language in {"SK","EN"} and isinstance(text,str):
+            if sirius.cookbook.pending and text.strip().casefold() in {"yes","no","áno","ano","nie"}:
+                sirius.cookbook.clear()
+                clear_generic_consent()
+                from cookbook import response
+                msg = "Use the dedicated cookbook buttons after a new request." if language=="EN" else "Zadaj novú požiadavku v kuchárke a použi jej vlastné tlačidlá."
+                private_reply(response(language,"CANCELLED",msg))
+                return
+            graph = sirius.runtime.kg_en if language=="EN" else sirius.runtime.kg_sk
+            try:
+                local = sirius.cookbook.natural(text, language, graph)
+            except (OSError,ValueError,TypeError):
+                local = sirius.cookbook.error(language)
+            if local is not None:
+                clear_generic_consent()
+                private_reply(local)
+                return
+        elif native:
+            sirius.cookbook.clear()
 
         # Dedicated local confirmation cannot fall through to an application,
         # terminal, or ENVOY action. The WebView token authenticates only the UI.
@@ -480,6 +541,8 @@ def start_http_bridge_server():
 class SiriusOrchestrator:
     def __init__(self):
         self.runtime = RuntimeCore()
+        from cookbook import CookbookController
+        self.cookbook = CookbookController()
         self.runtime.inspektor_general.terminal = terminal_handler
         global _inspector_runtime
         _inspector_runtime = self.runtime

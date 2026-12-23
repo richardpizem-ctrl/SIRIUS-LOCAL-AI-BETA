@@ -33,4 +33,6 @@ jobs:
       - run: python -B -m unittest discover -s tests -p test_professor_idle_priority.py -v
       - run: python -B -m unittest discover -s tests -p test_professor_content_quality.py -v
       - run: python -B -m unittest discover -s tests -p test_kg_quality_review.py -v
+      - run: python -B -m unittest discover -s tests -p test_private_cookbook.py -v
+      - run: python -B -m unittest discover -s tests -p test_cookbook_panel.py -v
       - run: python -B -m unittest discover -s tests -p test_envoy_definitions.py -v

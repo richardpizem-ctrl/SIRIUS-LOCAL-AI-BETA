@@ -193,3 +193,25 @@ body {
 #proposals-container, #trash-container {
     font-size: calc(16px * var(--sirius-text-scale, 1));
 }
+
+#cookbook-panel {
+  margin: 0.6em 0; padding: 1em;
+  border: 1px solid #00eaff; color: #00eaff; background: #101218;
+  font-size: calc(15px * var(--sirius-text-scale, 1));
+  overflow-wrap: anywhere;
+}
+#cookbook-panel label { display: block; margin-top: .5em; }
+#cookbook-panel input, #cookbook-panel textarea {
+  display:block; box-sizing:border-box; width:100%; margin:.3em 0;
+  color:#e7faff; background:#151922; border:1px solid #00eaff;
+  padding:.4em; font:inherit; user-select:text; -webkit-user-select:text;
+}
+#cookbook-panel button, #cookbook-confirmation button {
+  background:#111; color:#00eaff; border:1px solid #00eaff; cursor:pointer;
+  font:inherit; padding:.4em .8em; margin:.2em .3em .2em 0; max-width:100%;
+  white-space: normal; overflow-wrap:anywhere;
+}
+#cookbook-panel details { margin-top:.7em; }
+#cookbook-panel summary { cursor:pointer; padding:.3em 0; }
+#cookbook-confirmation { color:#00eaff; margin:.5em 0; }
+#cookbook-panel[hidden], #cookbook-confirmation[hidden] {display:none!important;}

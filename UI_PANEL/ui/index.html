@@ -65,7 +65,11 @@
         </div>
     </div>
 
-    <div id="clock" class="clock-display">--:--:--</div>
+    <div id="clock-calendar" class="clock-display" role="group" aria-label="Miestny čas a dátum">
+        <time id="clock">--:--:--</time>
+        <span aria-hidden="true">|</span>
+        <time id="calendar-date">--</time>
+    </div>
 
     <div id="module-buttons">
         <button id="btn-duplicates" onclick="selectModule('duplicates')">Duplikáty</button>
@@ -73,6 +77,7 @@
         <button id="btn-trash" onclick="selectModule('trash')">Kôš</button>
         <button id="btn-navigation" onclick="selectModule('navigation')">Navigácia</button>
         <button id="btn-terminal" onclick="selectModule('terminal')">Terminál</button>
+        <button id="btn-cookbook" type="button" onclick="selectModule('cookbook')">Kuchárka</button>
         <button id="btn-delta" onclick="showDelta(true)">DELTA-MEDIC (demo)</button>
     </div>
 
@@ -92,6 +97,30 @@
         </div>
         <div id="proposals-container" style="display: none; padding: 10px; color: #0f0;"></div>
         <div id="trash-container" style="display: none; padding: 10px; color: #0f0;"></div>
+        <section id="cookbook-panel" hidden aria-label="Súkromná kuchárka">
+            <h2 id="cookbook-title">Moja offline kuchárka</h2>
+            <p id="cookbook-private-hint">Súkromné recepty ostávajú v počítači.</p>
+            <button type="button" id="cookbook-list-button" onclick="cookbookRequest('list',{})">Moje recepty</button>
+            <div id="cookbook-list"></div>
+            <label id="cookbook-local-label" for="cookbook-local-title">Nájsť lokálny recept</label>
+            <input id="cookbook-local-title" maxlength="160" type="text">
+            <button type="button" id="cookbook-find-button" onclick="cookbookRequest('lookup',{title:document.getElementById('cookbook-local-title').value})">Nájsť</button>
+            <details id="cookbook-form">
+                <summary id="cookbook-add-label">Pridať vlastný recept</summary>
+                <label id="cookbook-name-label" for="cookbook-name">Názov</label><input id="cookbook-name" maxlength="160">
+                <label id="cookbook-alias-label" for="cookbook-aliases">Iné názvy (aj v druhom jazyku, jeden na riadok)</label><textarea id="cookbook-aliases" rows="2"></textarea>
+                <label id="cookbook-ingredients-label" for="cookbook-ingredients">Suroviny a množstvá (jeden riadok na položku)</label><textarea id="cookbook-ingredients" rows="4"></textarea>
+                <label id="cookbook-steps-label" for="cookbook-steps">Postup (jeden krok na riadok)</label><textarea id="cookbook-steps" rows="5"></textarea>
+                <label id="cookbook-notes-label" for="cookbook-notes">Poznámky / porcie</label><textarea id="cookbook-notes" rows="2" maxlength="4000"></textarea>
+                <button type="button" id="cookbook-preview-button" onclick="previewCookbook()">Skontrolovať pred uložením</button>
+            </details>
+            <details id="cookbook-public-form">
+                <summary id="cookbook-public-label">Verejný recept cez Envoy</summary>
+                <p id="cookbook-public-hint">Napíš výlučne verejný názov jedla. Pred odoslaním si vyžiadam súhlas.</p>
+                <label id="cookbook-public-name-label" for="cookbook-public-title">Verejný názov jedla</label><input id="cookbook-public-title" maxlength="100">
+                <button type="button" id="cookbook-public-button" onclick="cookbookRequest('public_search',{title:document.getElementById('cookbook-public-title').value})">Pripraviť vyhľadanie</button>
+            </details>
+        </section>
     </div>
 
     <div id="input-area">
@@ -105,9 +134,15 @@
             <button type="button" id="btn-local-yes" onclick="sendLocalChoice('yes')">ÁNO</button>
             <button type="button" id="btn-local-no" onclick="sendLocalChoice('no')">NIE</button>
         </div>
+        <div id="cookbook-confirmation" hidden role="group" aria-label="Potvrdenie kuchárky">
+            <span id="cookbook-confirm-label"></span>
+            <button type="button" id="cookbook-confirm-yes" onclick="cookbookConfirm('yes')">ÁNO</button>
+            <button type="button" id="cookbook-confirm-no" onclick="cookbookConfirm('no')">NIE</button>
+        </div>
         <div id="autocomplete-box"></div>
     </div>
 
+    <script src="cookbook.js"></script>
     <script>
         function showDelta(visible) {
             const frame = document.getElementById('delta-frame');
@@ -176,6 +211,10 @@
 
         function setLanguage(lang) {
             if (lang !== (localStorage.getItem("sirius_language") || "SK")) {
+                if (typeof cookbookOffer !== "undefined" && (cookbookOffer || cookbookShowing || currentModule === "cookbook")) {
+                    cancelCookbookLocal(); hideCookbookButtons();
+                    document.getElementById("output").textContent=""; showAnswerSource(null);
+                }
                 responseVersion++;
                 hideLocalButtons();
                 hideEnvoyButtons();
@@ -186,6 +225,8 @@
                 fetchProposals(lang, currentModule);
             } else if (currentModule === 'trash') {
                 fetchTrash(lang);
+            } else if (currentModule === 'cookbook') {
+                cookbookRequest('list',{});
             }
         }
 
@@ -196,6 +237,7 @@
             document.getElementById("btn-trash").innerText = t.trash;
             document.getElementById("btn-navigation").innerText = t.navigation;
             document.getElementById("btn-terminal").innerText = t.terminal;
+            translateCookbook(lang);
             document.getElementById("user-input").placeholder = t.placeholder;
             document.getElementById("lbl-send").innerText = t.send;
             document.getElementById("lbl-delete").innerText = t.delete;
@@ -207,6 +249,7 @@
             document.documentElement.lang = lang === "EN" ? "en" : "sk";
             updateTextZoomControls(t);
             updateSourceButton(t);
+            updateClock(lang);
         }
 
         // Local display setting only: never changes text, routing or confirmation.
@@ -305,6 +348,9 @@
         function clearOutput() {
             responseVersion++;
             showAnswerSource(null);
+            if (cookbookOffer || cookbookShowing || currentModule === "cookbook") cancelCookbookLocal();
+            hideCookbookButtons();
+            document.getElementById("cookbook-panel").hidden=true;
             document.getElementById("output").textContent = "";
             document.getElementById("proposals-container").style.display = "none";
             document.getElementById("trash-container").style.display = "none";
@@ -315,10 +361,26 @@
             hideEnvoyButtons();
         }
 
-        function updateClock() {
-            const lang = localStorage.getItem("sirius_language") || "SK";
-            const locale = lang === "EN" ? "en-GB" : "sk-SK";
-            document.getElementById("clock").innerText = new Date().toLocaleTimeString(locale, { hour12: false });
+        function updateClock(lang = localStorage.getItem("sirius_language") || "SK") {
+            const en = lang === "EN";
+            const locale = en ? "en-GB" : "sk-SK";
+            // Both values use one local clock sample, including across midnight.
+            const now = new Date();
+            const pad = value => String(value).padStart(2, "0");
+            const localTime = [now.getHours(), now.getMinutes(), now.getSeconds()].map(pad).join(":");
+            const localDate = String(now.getFullYear()).padStart(4, "0") + "-" +
+                pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+            const clock = document.getElementById("clock");
+            const date = document.getElementById("calendar-date");
+            const group = document.getElementById("clock-calendar");
+            const timeText = now.toLocaleTimeString(locale, { hour12: false });
+            const dateText = now.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
+            const label = en ? "Local time and date" : "Miestny čas a dátum";
+            if (group.getAttribute("aria-label") !== label) group.setAttribute("aria-label", label);
+            if (clock.dateTime !== localTime) clock.dateTime = localTime;
+            if (clock.textContent !== timeText) clock.textContent = timeText;
+            if (date.dateTime !== localDate) date.dateTime = localDate;
+            if (date.textContent !== dateText) date.textContent = dateText;
         }
         setInterval(updateClock, 1000);
         updateClock();
@@ -331,6 +393,9 @@
             hideLocalButtons();
             hideEnvoyButtons();
             showAnswerSource(null);
+            if (cookbookOffer || cookbookShowing || currentModule === "cookbook") cancelCookbookLocal();
+            hideCookbookButtons();
+            document.getElementById("cookbook-panel").hidden=moduleName!=="cookbook";
             currentModule = moduleName;
             const lang = localStorage.getItem("sirius_language") || "SK";
             const t = TRANSLATIONS[lang];
@@ -343,6 +408,8 @@
                 fetchProposals(lang, moduleName);
             } else if (moduleName === 'trash') {
                 fetchTrash(lang);
+            } else if (moduleName === 'cookbook') {
+                cookbookRequest("list",{});
             }
         }
 
@@ -595,6 +662,14 @@
 
         function sendInput(confirmation = null) {
             const text = inputField.value.trim();
+            if (currentModule === "cookbook" && !confirmation && text) {
+                inputField.value="";
+                cookbookRequest("lookup",{title:text});
+                return;
+            }
+            if (cookbookOffer || cookbookShowing) {
+                hideCookbookButtons(); cookbookShowing=false;
+            }
             if (!text) return;
 
             hideEnvoyButtons();
@@ -628,6 +703,12 @@
                 const dispRes = data.dispatcher_result;
                 const resultData = dispRes?.data || {};
                 const localConfirmation = resultData.logical_confirmation;
+                if (resultData.private_cookbook === true) {
+                    if (uiHistory[uiHistory.length-1] === text) uiHistory.pop();
+                    lastQuery="";
+                    renderCookbook(resultData,lang,version);
+                    return;
+                }
                 
                 const rawMsg = data.response || data.message || (dispRes ? (dispRes.response || dispRes.message) : "") || "";
                 const lowerMsg = rawMsg.toLowerCase();
