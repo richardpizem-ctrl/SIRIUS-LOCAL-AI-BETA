@@ -216,7 +216,8 @@ class NaturalIntentTests(unittest.TestCase):
             graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
             graph.add_entity(entity, {"leg_count": 8})
             answer = self.fx.ask(query, lang)
-            self.assertEqual("GROUNDED_QUESTION", answer["inspektor"]["intent"], answer)
+            self.assertEqual("LOGICAL_DESCRIPTION", answer["inspektor"]["intent"], answer)
+            self.assertIn("spider-webs", answer["source_details"])
             self.assertEqual("NEEDS_CLARIFICATION", answer["status"])
             self.assertFalse(answer.get("entity"))
             self.fx.ask(confirm, lang)

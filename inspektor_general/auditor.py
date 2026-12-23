@@ -252,3 +252,90 @@ def inspect_direct_relation(request, evidence, draft, denials):
     if set(draft.claims)!=expected:
         return Verdict("rejected",rejected=draft.claims,reasons=("claim_differs_from_evidence",))
     return Verdict("audited",claims=draft.claims)
+
+
+def inspect_quantified(request, evidence, draft, denials):
+    """Independently verify one quantified proposition from exact typed premises.
+
+    Paths must be directed. A counterexample needs a documented witness,
+    two applicable properties and an explicit exclusion, never a missing edge.
+    Diet is separate from type-of and cannot propagate through taxonomy.
+    """
+    def reject(reason):
+        return Verdict("rejected", reasons=(reason,))
+    if (not isinstance(draft,Draft) or draft.request != request or request.aspect != ("check", "quantifier")
+            or len(draft.claims) != 1 or len(evidence) > LIMIT or denials is None):
+        return reject("invalid_contract")
+    claim = draft.claims[0]
+    if (not isinstance(claim,Claim) or claim.rule != "quantified_membership" or claim.subject != request.entity
+            or claim.value != request.condition or claim.subject == claim.value
+            or claim.predicate not in {"all_members", "not_all_members", "some_members", "no_members"}):
+        return reject("invalid_claim")
+    indexed = {e.id: e for e in evidence}
+    if len(indexed) != len(evidence) or len(set(claim.evidence_ids)) != len(claim.evidence_ids):
+        return reject("invalid_evidence_snapshot")
+    used = [indexed.get(i) for i in claim.evidence_ids]
+    if not used or any(e is None for e in used):
+        return reject("missing_premise")
+    negative = {assertion(e.language,e.subject,e.predicate,e.value) for e in evidence if e.negative}
+    blocked = negative | denials
+    for e in used:
+        src = dict(e.sources)
+        url = urlsplit(src.get("source_url", ""))
+        if (e.language != request.language or e.kind != "relation" or e.negative
+                or not src.get("origin") or not src.get("title") or url.scheme != "https"
+                or not url.hostname or url.username or url.password):
+            return reject("unverified_relation_origin")
+        if assertion(e.language,e.subject,e.predicate,e.value) in blocked:
+            return reject("contradictory_evidence")
+    if assertion(request.language,claim.subject,claim.predicate,claim.value) in denials:
+        return reject("denied_by_anti_graph")
+    if claim.predicate == "all_members" and assertion(request.language,claim.subject,"taxonomy",claim.value) in blocked:
+        return reject("contradictory_evidence")
+    # Derive reachability independently of TECHNIC's proposal and only from
+    # the stated premises. Return the exact evidence IDs used by the proof.
+    def paths(start, finish, *, diet=False, reflexive=False):
+        if start == finish:
+            return [frozenset()] if reflexive else []
+        if assertion(request.language,start,"taxonomy",finish) in blocked:
+            return []
+        result=[]; frontier=[(start,frozenset(),frozenset({start}))]
+        while frontier:
+            node, ids, visited = frontier.pop()
+            if len(ids) == 4: continue
+            for e in used:
+                if e.subject != node or e.value in visited: continue
+                if not taxonomy_relation(e.predicate) and not (diet and not ids and e.predicate == "diet_class" and e.value == finish):
+                    continue
+                next_ids=ids | {e.id}
+                if e.value == finish: result.append(next_ids)
+                elif taxonomy_relation(e.predicate): frontier.append((e.value,next_ids,visited | {e.value}))
+        return result
+    a,b,w=claim.subject,claim.value,request.condition_auxiliary
+    expected=set(claim.evidence_ids)
+    valid=False
+    if claim.predicate == "all_members":
+        valid=not w and any(ids==expected for ids in paths(a,b))
+    elif claim.predicate == "some_members":
+        valid=bool(w and w not in {a,b} and any(x|y==expected for x in paths(w,a) for y in paths(w,b,diet=True)))
+    else:
+        for e in used:
+            if e.predicate != "disjoint_with": continue
+            if assertion(e.language,e.value,e.predicate,e.subject) in blocked: continue
+            for left,right in ((e.subject,e.value),(e.value,e.subject)):
+                if claim.predicate == "no_members":
+                    first=paths(a,left,reflexive=True)
+                else:
+                    if not w or w in {a,b}: continue
+                    first=[x|y for x in paths(w,a) for y in paths(w,left,diet=True,reflexive=True)]
+                second=paths(b,right,reflexive=True)
+                if any(x|y|{e.id}==expected for x in first for y in second): valid=True
+    if not valid:
+        return reject("invalid_quantified_proof")
+    # A directly asserted opposite membership of the witness or a proof of
+    # the opposite conclusion invalidates the counterexample; not absence.
+    if w and claim.predicate == "not_all_members":
+        from runtime5.TECHNIC import taxonomy_path
+        if taxonomy_path(w,b,evidence) or any(e.subject==w and e.value==b and not e.negative and e.predicate=="diet_class" for e in evidence):
+            return reject("contradictory_evidence")
+    return Verdict("audited", claims=(claim,))

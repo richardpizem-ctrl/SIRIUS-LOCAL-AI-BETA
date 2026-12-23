@@ -173,6 +173,12 @@ def reply(graph, language, body, *, wrapped=False):
     if not overview and not wrapped and (match := _EXAMPLES[language].fullmatch(norm)):
         examples_of = _node(aliases[language], next(x for x in match.groups() if x), language)
     pair = None if overview or examples_of else _pair(body, language, aliases[language], wrapped)
+    # Dietary classes are a separate semantic axis, never taxonomic ranks.
+    diets = info.get("logic", {}).get("diet_groups", ())
+    if pair and any(node in diets for node in pair[:2]):
+        pair = None
+    if examples_of in diets:
+        examples_of = None
     if not overview and not examples_of and analogy is None and pair is None:
         return None
     en = language == "EN"

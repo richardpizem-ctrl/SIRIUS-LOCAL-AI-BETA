@@ -39,12 +39,14 @@
         "pavúky",
         "pavúk",
         "pavúky (rad)",
-        "pavúkov"
+        "pavúkov",
+        "pavúka"
       ],
       "EN": [
         "spiders",
         "spider",
-        "araneae"
+        "araneae",
+        "spider (animal)"
       ]
     },
     "insects": {
@@ -292,6 +294,60 @@
         "dogs",
         "canis familiaris"
       ]
+    },
+    "leopard": {
+      "SK": [
+        "leopard",
+        "leopard škvrnitý",
+        "panthera pardus"
+      ],
+      "EN": [
+        "leopard",
+        "leopards",
+        "panthera pardus"
+      ]
+    },
+    "koala": {
+      "SK": [
+        "koala",
+        "koaly",
+        "koala medvedíkovitá"
+      ],
+      "EN": [
+        "koala",
+        "koalas",
+        "phascolarctos cinereus"
+      ]
+    },
+    "herbivores": {
+      "SK": [
+        "bylinožravce",
+        "bylinožravec"
+      ],
+      "EN": [
+        "herbivores",
+        "herbivore"
+      ]
+    },
+    "carnivores": {
+      "SK": [
+        "mäsožravce",
+        "mäsožravec"
+      ],
+      "EN": [
+        "carnivores",
+        "carnivore"
+      ]
+    },
+    "omnivores": {
+      "SK": [
+        "všežravce",
+        "všežravec"
+      ],
+      "EN": [
+        "omnivores",
+        "omnivore"
+      ]
     }
   },
   "sources": {
@@ -321,9 +377,9 @@
       "https://www.nhm.uio.no/english/collections/zoological/helminth/"
     ],
     "animals": [
-      "Australian Museum",
-      "What are worms?",
-      "https://australian.museum/learn/species-identification/ask-an-expert/what-are-worms/"
+      "Smithsonian National Museum of Natural History",
+      "How Do Skeletons Affect Animal Lifestyles?",
+      "https://naturalhistory.si.edu/education/teaching-resources/featured-collections/how-do-skeletons-affect-animal-lifestyles"
     ],
     "mammals": [
       "Integrated Taxonomic Information System (ITIS)",
@@ -354,6 +410,46 @@
       "Integrated Taxonomic Information System (ITIS)",
       "Canis familiaris",
       "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=183815"
+    ],
+    "canids": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Canidae",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=180594"
+    ],
+    "leopard": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Panthera pardus",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=183804"
+    ],
+    "koala": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Phascolarctos cinereus",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=552677"
+    ],
+    "backbone": [
+      "Smithsonian National Museum of Natural History",
+      "How Do Skeletons Affect Animal Lifestyles?",
+      "https://naturalhistory.si.edu/education/teaching-resources/featured-collections/how-do-skeletons-affect-animal-lifestyles"
+    ],
+    "diet_categories": [
+      "OpenStax",
+      "Biology 34.1 Digestive Systems",
+      "https://openstax.org/books/biology/pages/34-1-digestive-systems"
+    ],
+    "koala_diet": [
+      "Australian Museum",
+      "Koala",
+      "https://australian.museum/learn/animals/mammals/koala/"
+    ],
+    "webs": [
+      "Australian Museum",
+      "Spider webs",
+      "https://australian.museum/learn/animals/spiders/spider-webs/"
+    ],
+    "lion_diet": [
+      "OpenStax",
+      "Biology for AP Courses 25.1 Digestive Systems",
+      "https://openstax.org/books/biology-ap-courses/pages/25-1-digestive-systems"
     ]
   },
   "links": [
@@ -445,7 +541,7 @@
     [
       "canids",
       "mammals",
-      "wolf"
+      "canids"
     ],
     [
       "felids",
@@ -471,6 +567,16 @@
       "domestic_dog",
       "canids",
       "domestic_dog"
+    ],
+    [
+      "leopard",
+      "felids",
+      "leopard"
+    ],
+    [
+      "koala",
+      "mammals",
+      "koala"
     ]
   ],
   "overview": {
@@ -493,6 +599,44 @@
     "families": [
       "felids",
       "canids"
-    ]
+    ],
+    "logic": {
+      "disjoint": [
+        [
+          "invertebrates",
+          "vertebrates",
+          "backbone"
+        ],
+        [
+          "herbivores",
+          "carnivores",
+          "diet_categories"
+        ]
+      ],
+      "diets": [
+        [
+          "koala",
+          "herbivores",
+          "koala_diet"
+        ],
+        [
+          "lion",
+          "carnivores",
+          "lion_diet"
+        ]
+      ],
+      "clues": [
+        [
+          "spiders",
+          "builds_webs",
+          "webs"
+        ]
+      ],
+      "diet_groups": [
+        "herbivores",
+        "carnivores",
+        "omnivores"
+      ]
+    }
   }
 }
