@@ -289,8 +289,8 @@ trash_handler = TrashPanel()
 
 
 class BridgeHandler(BaseHTTPRequestHandler):
-    def _set_headers(self):
-        self.send_response(200)
+    def _set_headers(self, status=200):
+        self.send_response(status)
         self.send_header("Content-type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
@@ -373,6 +373,33 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     dup_result = duplicates_handler.handle(data.get("proposal_data", {}), language)
             self._set_headers()
             self.wfile.write(json.dumps({"module_selected": module, "dispatcher_result": dup_result}, indent=2, ensure_ascii=False).encode("utf-8"))
+            return
+
+        # Application launches are a native-dialog route, not IPC text or
+        # a legacy workflow action. The WebView token only authenticates
+        # the caller; it is not consent to launch anything.
+        from app_launch_approval import handle_application, parse_application_request
+        app_id = (parse_application_request(text, terminal=module == "terminal")
+                  if module in ("none", "terminal") else None)
+        if app_id is not None:
+            token = getattr(webview, "token", None)
+            supplied = self.headers.get("X-Sirius-Token", "")
+            authorized = bool(token and hmac.compare_digest(supplied.encode(), token.encode()))
+            if not authorized:
+                message = ("SIRIUS: Native local panel required." if language.startswith("EN")
+                           else "SIRIUS: Vyžaduje sa lokálny panel.")
+                result = {"status": "DENIED", "message": message, "response": message,
+                          "inspektor": {"intent": "APP_LAUNCH", "language": language}}
+            else:
+                sirius.runtime.inspektor_general.reset_session("local")
+                result = handle_application(sirius.colnik, webview.windows[0] if webview.windows else None,
+                                            app_id, language)
+            self._set_headers(200 if authorized else 403)
+            self.wfile.write(json.dumps({"module_selected": module, "language": language,
+                "input": text, "response": result["message"], "message": result["message"],
+                "dispatcher_result": {"request_id": "APP_LAUNCH", "success": result["status"] == "OK",
+                    "module": "core", "message": result["message"], "data": result}},
+                ensure_ascii=False).encode("utf-8"))
             return
 
         if module == "terminal":

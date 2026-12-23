@@ -487,7 +487,7 @@
             document.getElementById("output").textContent = `${t.processingQuery}: ${text}...`;
 
             fetch("http://127.0.0.1:18787", {
-                method: "POST", headers: { "Content-Type": "application/json" },
+                method: "POST", headers: { "Content-Type": "application/json", "X-Sirius-Token": window.pywebview?.token || "" },
                 body: JSON.stringify({ module: currentModule, text: text, language: lang })
             })
             .then(response => response.json())

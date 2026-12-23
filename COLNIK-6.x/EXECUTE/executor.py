@@ -173,7 +173,8 @@ class Executor:
 
         if not isinstance(params, dict):
             return {"status": "DENIED", "reason": "Invalid action parameters"}
-        if not self._authorized(decision, "regular"):
+        route = "app" if action == "OPEN_APP" else "regular"
+        if not self._authorized(decision, route):
             return {"status": "DENIED", "reason": "Current COLNIK approval required"}
         reason = self._claim(decision)
         if reason:
@@ -181,6 +182,9 @@ class Executor:
         # A failed or interrupted action still consumes the approval.
         result = execute_action(action, params)
         executed(action, result)
+        if action == "OPEN_APP":
+            return {"request_id": req_id, "action": action, "result": result,
+                    "status": "OK" if isinstance(result, dict) and result.get("success") is True else "ERROR"}
 
         return {
             "request_id": req_id,

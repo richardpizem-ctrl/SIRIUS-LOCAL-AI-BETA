@@ -32,6 +32,9 @@ def execute_action(action, params):
     if action == "CLEAN_DISK":
         return clean_disk()
 
+    if action == "OPEN_APP":
+        return open_catalogue_app(params)
+
     # NAVIGÁCIA (COLNÍK posiela NAVIGATE)
     if action == "NAVIGATE":
         return navigate(params)
@@ -49,6 +52,17 @@ def execute_action(action, params):
         return read_file(params)
 
     return f"UNKNOWN_ACTION: {action}"
+
+
+def open_catalogue_app(params):
+    from app_launch_policy import validate_launch_params
+    if not validate_launch_params(params):
+        return {"success": False, "reason": "Application scope changed"}
+    try:
+        subprocess.Popen([params["target"]], cwd=params["cwd"], shell=False)
+        return {"success": True}
+    except (OSError, ValueError, TypeError):
+        return {"success": False, "reason": "Application launch failed"}
 
 
 # ------------------------------------------------------------

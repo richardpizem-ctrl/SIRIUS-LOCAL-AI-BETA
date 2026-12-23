@@ -143,8 +143,10 @@ class Colnik:
         action = pending["action"]
         if route == "trash":
             allowed = proposal["origin"] == "USER" and action in ("MOVE", "DELETE")
+        elif route == "app":
+            allowed = proposal["origin"] == "USER" and action == "OPEN_APP"
         else:
-            allowed = route == "regular" and is_action_safe(action)
+            allowed = route == "regular" and action != "OPEN_APP" and is_action_safe(action)
         if not allowed:
             return self._denied(proposal, "Action not available on this confirmation route")
         try:
