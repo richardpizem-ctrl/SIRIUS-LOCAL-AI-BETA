@@ -52,11 +52,12 @@ class InspectorGeneral:
     SOURCE_QUESTIONS = {
         "SK": {"preco takto", "odkial to mas", "odkial to vies", "aky je zdroj",
                "aky je zdroj tejto odpovede", "z coho si vychadzal", "z coho si cerpal",
-               "odkial si cerpal informacie", "ukaz zdroj", "zobraz zdroj"},
+               "odkial si cerpal informacie", "ukaz zdroj", "zobraz zdroj",
+               "ukazat zdroj", "zobrazit zdroj", "ukaz mi zdroj", "zobraz mi zdroj"},
         "EN": {"why this answer", "where did you get that",
                "where did you get that from", "where did this come from", "what is the source",
                "what's the source", "what source did you use", "what did you base that on",
-               "show source", "show the source"},
+               "show source", "show the source", "show me the source"},
     }
     FOLLOW = {"vysvetli to jednoduchsie": "simplify", "explain it more simply": "simplify",
               "explain that more simply": "simplify", "simplify": "simplify",
@@ -166,8 +167,31 @@ class InspectorGeneral:
         key = (session_id, channel, language)
         text = data.get("input", "").strip()
         original_text = text
-        from .question_answering import conversational_surface
-        text = conversational_surface(text, language)
+        from .question_answering import conversational_surface, parse_question
+        from .self_description import split_greeting, classify
+        from .comparison_questions import natural_pair
+        from .direct_fact import is_polar
+        from .procedure_questions import first_aid_reply
+        greeting = split_greeting(text, language)
+        social_turn = None
+        if greeting:
+            label, body = greeting
+            candidate = conversational_surface(body, language)
+            # Strip only a bounded question. Never unwrap a command,
+            # consent token, compound instruction or learning statement.
+            if (body and len(body) <= 220 and not re.search(r"[;:\\\\\r\n]", body)
+                    and "?" not in body.rstrip("?") and (
+                        normalize(candidate) in self.SOURCE_QUESTIONS[language]
+                        or parse_question(candidate, language) is not None
+                        or natural_pair(candidate, language)
+                        or is_polar(candidate, language)
+                        or first_aid_reply(normalize(candidate), language)
+                        or classify(normalize(candidate), language, raw=candidate))):
+                text = candidate
+            else:
+                social_turn = (label, bool(body))
+        else:
+            text = conversational_surface(text, language)
         norm = normalize(text)
         # Only the read-only question grammar consumes the repaired surface.
         # The original request remains the authority for confirmations/commands.
@@ -202,7 +226,7 @@ class InspectorGeneral:
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
                     extra = {"audit_trace": deepcopy(session.last_source_trace)} if session.last_source_trace else {}
                     return self.reply(message, language, "PROVENANCE", source_details=message, **extra)
-                result = self._process({**data, "input": text}, text, norm, language, session)
+                result = self._process({**data, "input": text}, text, norm, language, session, social_turn=social_turn)
                 if text != original_text and isinstance(result, dict):
                     result["question_surface"] = {"original": original_text, "interpreted": text}
                 if isinstance(result, dict):
@@ -218,7 +242,7 @@ class InspectorGeneral:
             finally:
                 self._save(session)
 
-    def _process(self, data, text, norm, language, session):
+    def _process(self, data, text, norm, language, session, *, social_turn=None):
         from .question_answering import route_question, knowledge_view, find_question_topics
 
         en = language == "EN"
@@ -241,6 +265,23 @@ class InspectorGeneral:
             session.pending_envoy_meanings = session.pending_envoy_meaning_lookup = None
             session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             return self.reply(language=language, intent="PROCEDURE_QUESTION", **procedure)
+        if social_turn is not None:
+            label, unparsed = social_turn
+            self._clear_pending()
+            session.answer = {}
+            session.pending_tool = session.pending_directory = None
+            session.pending_self = False
+            session.pending_envoy_aspect = session.pending_topic_clarification = None
+            session.unverified_claim = session.pending_claim_sources = None
+            session.pending_envoy_meanings = session.pending_envoy_meaning_lookup = None
+            session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
+            if unparsed:
+                return self.reply("Hello! Please ask your question separately." if en else
+                                  "Ahoj! Napíš, prosím, svoju otázku samostatne.",
+                                  language, "SOCIAL_CHITCHAT", status="NEEDS_CLARIFICATION")
+            key = "ako sa mas" if label == "wellbeing" else self.ALIASES.get(normalize(label), normalize(label))
+            return self.reply(self.SOCIAL.get(key, self.SOCIAL["ahoj"])[int(en)],
+                              language, "SOCIAL_CHITCHAT")
         if pending_recipe is not None:
             exact_reply = text.casefold()
             if exact_reply == ("no" if en else "nie"):
@@ -323,9 +364,18 @@ class InspectorGeneral:
                                    "message": result["message"]}
                                   if result.get("entity") and result.get("question") else {})
                 return result
+        from .self_description import explicit_capability
+        if explicit_capability(norm, language):
+            own = self._self_answer(text, norm, language, session)
+            if own is not None:
+                return own
         social = self.ALIASES.get(norm, norm)
         if social in self.SOCIAL:
+            self._clear_pending()
+            session.answer = {}
+            session.pending_tool = session.pending_directory = None
             session.pending_self = False
+            session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             return self.reply(self.SOCIAL[social][int(en)], language, "SOCIAL_CHITCHAT")
         from . import fact_check
         from .conversation_context import bind_polar_pronoun, bounded_ellipsis

@@ -2,6 +2,18 @@
 import re
 
 PROFILE = {
+    "code": (
+        "V tejto BETE si nedokážem samostatne meniť vlastný zdrojový kód ani sa sám preprogramovať. "
+        "Podporované nástroje a konkrétne príkazy podliehajú príslušným oprávneniam; otázka nie je súhlas s akciou.",
+        "In this BETA I cannot autonomously modify my own source code or reprogram myself. "
+        "Supported tools and explicit commands remain subject to their permissions; a question is not approval for an action.",
+    ),
+    "mail": (
+        "V tejto BETE nemám pripojený e-mailový modul na čítanie, vyhľadávanie alebo odosielanie správ. "
+        "Práca so schránkou je samostatný plánovaný projekt; nepokúšam sa do nej pripojiť.",
+        "This BETA has no connected email module for reading, searching or sending messages. "
+        "Mailbox integration is a separate planned project; I do not attempt to connect to it.",
+    ),
     "identity": (
         "Som SIRIUS LOCAL AI BETA, lokálny znalostný a nástrojový asistent. "
         "Pracujem so znalostným grafom, pravidlami a podporovanými funkciami.",
@@ -81,7 +93,7 @@ OPTIONS = {
 }
 
 QUESTION = {
-    "SK": r"^(?:co|kto|ako|ake|aka|aky|ktore|ktory|ktora|preco|kde|kedy|kolko|k comu|ku comu|comu|s cim|cim|z coho|odkial|si|mas|vies|fungujes|rozumies|pouzivas|dokazes|pamatas|ucis|porovnaj|povedz|ovladas|hovoris|rozpravas|podporujes)\b",
+    "SK": r"^(?:co|kto|ako|ake|aka|aky|ktore|ktory|ktora|preco|kde|kedy|kolko|k comu|ku comu|comu|s cim|cim|z coho|odkial|si|mas|vies|mozes|mohol|vedel|fungujes|rozumies|pouzivas|dokazes|pamatas|ucis|porovnaj|povedz|ovladas|hovoris|rozpravas|podporujes|vedel)\b",
     "EN": r"^(?:what|which|who|how|why|where|when|are|is|do|does|did|can|could|will|would|tell|compare)\b",
 }
 ADDRESS = {
@@ -108,6 +120,63 @@ TOPICS = {
         ("abilities", r"\b(?:abilities|skills|capabilit\w*|limits?|limitations?|what can you do|what do you do|what can sirius do|role|purpose|job)\b"),
     ),
 }
+
+
+# A greeting/vocative is not a knowledge entity. Keep the remaining clause
+# in its original spelling, and never turn a greeting into an approval.
+_GREETING = {
+    "SK": r"ahoj|čau|cau|dobrý deň|dobry den|dobré ráno|dobre rano|dobrý večer|dobry vecer|zdravím|zdravim",
+    "EN": r"hello|hi|hey|good morning|good afternoon|good evening",
+}
+_WELLBEING = {
+    "SK": r"(?:ako sa máš|ako sa mas|ako sa ti darí|ako sa ti dari)(?: dnes)?",
+    "EN": r"(?:how are you|how are you doing|how's it going|how is it going)(?: today)?",
+}
+
+def split_greeting(text, language):
+    """Return (greeting, remaining clause), or None. No fuzzy aliases."""
+    standalone = re.sub(r"^sirius(?: local ai(?: beta)?)?\s*[:,]\s*", "", text.strip(), count=1, flags=re.I)
+    if re.fullmatch(_WELLBEING[language], standalone.rstrip("?!. "), re.I):
+        return "wellbeing", ""
+    match = re.match(rf"^({_GREETING[language]})(?=$|[\s,!.?])", text.strip(), re.I)
+    if not match:
+        return None
+    rest = text.strip()[match.end():].lstrip(" ,!.?")
+    rest = re.sub(r"^sirius(?: local ai(?: beta)?)?(?=$|[\s,!.?])", "", rest, count=1, flags=re.I)
+    rest = rest.lstrip(" ,!.?")
+    greeting = match[1].casefold()
+    if not rest:
+        return greeting, ""
+    if re.fullmatch(_WELLBEING[language], rest.rstrip("?!. "), re.I):
+        return "wellbeing", ""
+    return greeting, rest
+
+# Only direct questions about the product's own abilities enter this
+# capability boundary. Domain questions mentioning code or email do not.
+_CAPABILITY_HEAD = {
+    "SK": r"^(?:(?:ty )?(?:mozes|vies|dokazes|vedel by si|mohol by si)|(?:je mozne|da sa) aby si|(?:mas|podporujes)|co (?:vies|dokazes|mozes)|ake (?:mas|su tvoje) moznosti)\b",
+    "EN": r"^(?:(?:can|could|do|would|will|are) you|what (?:can|do|could) you|(?:can|does|could) sirius(?: local ai(?: beta)?)?)\b",
+}
+def explicit_capability(norm, language):
+    norm = re.sub(r"^(?:sirius(?: local ai(?: beta)?)?)[,:]\s*|^(?:prosim(?: ta)?|please)[, ]+", "", norm)
+    if not re.match(_CAPABILITY_HEAD[language], norm):
+        return None
+    # A polite request for factual information is not a capability question.
+    overview = (r"^co vies(?: povedat)? o\b|\bpovedat mi o\b|\bmi povedat o\b" if language == "SK"
+                else r"^what (?:do you know|can you tell me) about\b|\btell me about\b")
+    if re.search(overview, norm):
+        return None
+    if re.search(r"\b(?:povedat|vysvetlit)\s+(?:mi\s+)?(?:co|ako|preco|kto|aky|ake)|\b(?:tell me|explain)\s+(?:what|how|why|who|which)", norm):
+        return None
+    mail = (r"\b(?:e-?mail\w*|mail\w*|posta|postou|postu|schrank\w*)\b" if language == "SK"
+            else r"\b(?:e-?mails?|mailbox(?:es)?|inbox(?:es)?|mail)\b")
+    code = (r"\b(?:vlastn\w*|svoj\w*)\s+(?:zdrojov\w*\s+)?kod\w*\b|\b(?:preprogramovat|aktualizovat|opravit)\s+(?:sa|seba)\b|\bsa (?:sam )?(?:preprogramovat|aktualizovat|opravit)\b" if language == "SK"
+            else r"\b(?:your (?:own )?(?:source )?code|(?:modify|update|rewrite|repair|reprogram|patch|fix) yourself|self-modif\w*)\b")
+    if re.search(mail, norm):
+        return "mail"
+    if re.search(code, norm):
+        return "code"
+    return None
 
 
 def classify(norm, language, pending=False, raw=""):
@@ -144,6 +213,8 @@ def classify(norm, language, pending=False, raw=""):
     )
     if re.fullmatch(name_question, norm.replace("\u2019", "'")):
         return "identity"
+    if capability := explicit_capability(norm, language):
+        return capability
     if not re.search(QUESTION[language], norm):
         return None
     vocative = bool(re.match(r"^\s*sirius(?: local ai(?: beta)?)?[,:]", raw, re.I))
@@ -153,6 +224,7 @@ def classify(norm, language, pending=False, raw=""):
     if named and not explicit_program and not vocative and (astronomy or "sírius" in raw.casefold()):
         named = False
     if not (named or vocative or re.search(ADDRESS[language], norm)
+            or re.match(_CAPABILITY_HEAD[language], norm)
             or norm in {"co vies robit", "s cim sa das porovnat", "s cim sa das prirovnat", "comu sa podobas"}):
         return None
     if re.fullmatch(r"(?:co|kto) (?:vlastne )?si(?: ty)?|what are you|who are you|"

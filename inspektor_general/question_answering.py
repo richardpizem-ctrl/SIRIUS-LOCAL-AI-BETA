@@ -221,6 +221,10 @@ def conversational_surface(text, language):
         return text
     body = re.sub(_POLITE_HEAD[language], "", inner, count=1, flags=re.I)
     wrapped = body != inner
+    if wrapped and language == "EN" and re.match(r"about\s+\S", body, re.I):
+        body = "Tell me " + body
+    elif wrapped and language == "SK" and re.match(r"o\s+\S", body, re.I):
+        body = "Povedz mi " + body
     if wrapped:
         body = re.sub(r"[, ]+pros[ií]m(?:\s+[tť]a)?(?=[?!. ]*$)" if language == "SK"
                       else r"[, ]+please(?=[?!. ]*$)", "", body, flags=re.I)
