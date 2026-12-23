@@ -50,6 +50,7 @@ function renderCookbook(result,lang,version){
  document.getElementById("output").textContent=result.message||t.error;
  document.getElementById("output-window").scrollTop=0;
  showAnswerSource(typeof result.source_details==="string"?result.source_details:null);
+ renderAnswerState(result.answer_state,lang);
  const list=document.getElementById("cookbook-list");
  if (Array.isArray(result.recipes)){
    list.replaceChildren();
@@ -77,5 +78,5 @@ function cookbookRequest(action,payload){
  body:JSON.stringify({action,language:lang,payload})})
  .then(r=>{if(!r.ok)throw Error("cookbook");return r.json();})
  .then(data=>{const result=data.dispatcher_result?.data;if(!result?.private_cookbook)throw Error("cookbook");renderCookbook(result,lang,version);})
- .catch(()=>{if(version===responseVersion){document.getElementById("output").textContent=t.error;hideCookbookButtons();}});
+ .catch(()=>{if(version===responseVersion){document.getElementById("output").textContent=t.error;hideCookbookButtons();renderAnswerState("error",lang);}});
 }

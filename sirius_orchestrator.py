@@ -355,6 +355,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         native = bool(token and hmac.compare_digest(supplied.encode(), token.encode()))
 
         def private_reply(result):
+            from inspektor_general.presentation import answer_state
+            result={**result,"answer_state":answer_state(result)}
             # Private data is returned only to this authenticated UI, never to
             # the request/response spool, runtime logs, graph, or history files.
             self.send_response(200)
@@ -568,40 +570,35 @@ class SiriusOrchestrator:
         except (OSError, ValueError):
             print('[GAMA BRIDGE] Most nie je dostupny; skontroluj lokalne sparovanie a port.')
 
-    def _get_entity_metrics(self, entity: str) -> str:
-        if not entity:
-            return ""
-        ent_clean = str(entity).strip().lower()
+    def _get_entity_metrics(self, entity: str, language: str = "SK") -> str:
+        """Exact local active relation counts only; no alias inference or fabricated defaults."""
+        if not isinstance(entity,str) or not entity.strip():return ""
+        label="[METRIC]" if language=="EN" else "[METRIKA]"
         try:
-            kg_core = getattr(self.runtime, "kg", None) or getattr(self.runtime, "kg_core", None)
-            if kg_core:
-                all_rels = getattr(kg_core, "relations", [])
-                resolved_ent = ent_clean
-                for r in all_rels:
-                    if str(r.get("source", "")).strip().lower() == ent_clean and str(r.get("relation", "")).strip().lower() in {"alias", "synonymum", "canonical"}:
-                        resolved_ent = str(r.get("target", "")).strip().lower()
-                        break
-
-                outgoing = sum(1 for r in all_rels if str(r.get("source", "")).strip().lower() in {ent_clean, resolved_ent} and str(r.get("target", "")).strip().lower() not in {ent_clean, resolved_ent})
-                incoming = sum(1 for r in all_rels if str(r.get("target", "")).strip().lower() in {ent_clean, resolved_ent} and str(r.get("source", "")).strip().lower() not in {ent_clean, resolved_ent})
-                
-                if outgoing > 0 or incoming > 0:
-                    return f"[METRIKA] {resolved_ent}:{outgoing}:{incoming}"
-        except Exception:
-            pass
-        return f"[METRIKA] {ent_clean}:1:0"
+            from runtime5.TECHNIC import _edges,ALIASES
+            kg=getattr(self.runtime,"kg_en" if language=="EN" else "kg_sk",None)
+            if kg is None:return ""
+            nodes=getattr(kg,"entities",{})
+            if entity not in nodes:return ""
+            edges=[e for e in _edges(kg) if e["relation"].strip().casefold() not in ALIASES
+                   and str(e.get("status","")).casefold() not in {"pending","proposed","quarantined","draft","rejected"}]
+            outgoing=sum(e["source"]==entity and e["target"]!=entity for e in edges)
+            incoming=sum(e["target"]==entity and e["source"]!=entity for e in edges)
+            return f"{label} {entity}:{outgoing}:{incoming} (stored relations out/in)" if language=="EN" else f"{label} {entity}:{outgoing}:{incoming} (uložené vzťahy von/dnu)"
+        except (ValueError,TypeError,AttributeError,KeyError):return ""
 
     def format_panel_output(self, raw_result, entity_hint: str = None, language: str = "SK") -> str:
         main_text = ""
-        ent = entity_hint
+        ent = None
+        from inspektor_general.presentation import display_math
         is_en = (str(language).upper() == "EN")
 
         if isinstance(raw_result, dict):
             main_text = raw_result.get("human_response") or raw_result.get("response") or raw_result.get("message") or ""
             inspector = raw_result.get("inspektor", {})
             if inspector and inspector.get("intent") != "RUNTIME" and not raw_result.get("entity"):
-                return main_text
-            ent = raw_result.get("entity") or raw_result.get("args", {}).get("entity") or ent
+                return display_math(main_text)
+            ent = raw_result.get("entity") or raw_result.get("args", {}).get("entity")
 
             from runtime5.deterministic_synthesis import append_panel_summary
             main_text = append_panel_summary(raw_result, main_text, language)
@@ -609,27 +606,20 @@ class SiriusOrchestrator:
         elif isinstance(raw_result, str):
             main_text = raw_result
 
-        if not main_text or "Interakcia bola ukončená" in main_text or "bol úspešne prijatý" in main_text:
-            if is_en:
-                main_text = f"SIRIUS (Zero-Code Learning): Input '{entity_hint or 'custom input'}' was successfully received and integrated."
-            else:
-                main_text = f"SIRIUS (Zero-Code Learning): Vstup '{entity_hint or 'custom input'}' bol úspešne prijatý a integrovaný."
-
         if not main_text:
-            main_text = "SIRIUS: Command successfully processed in autonomous mode." if is_en else "SIRIUS: Povel úspešne spracovaný v autonómnom režime."
+            # Missing output is not successful learning or command execution.
+            main_text = ("SIRIUS: The request ended without a response. Successful execution is not confirmed." if is_en else
+                         "SIRIUS: Požiadavka skončila bez odpovede. Úspešné vykonanie nie je potvrdené.")
 
-        metric_label = "[METRIC]" if is_en else "[METRIKA]"
-        for existing_label in ("[METRIKA]", "[METRIC]"):
-            separator = f"\n---\n{existing_label}"
+        # Strip only the old trailing diagnostic suffix, never infer a topic from query words.
+        for existing_label in ("[METRIKA]","[METRIC]"):
+            separator=f"\n---\n{existing_label}"
             if separator in main_text:
-                return main_text.replace(separator, f"\n---\n{metric_label}", 1)
-
-        if not ent and entity_hint:
-            ent = entity_hint
-
-        metric_line = self._get_entity_metrics(ent) if ent else f"[METRIKA] {ent or 'input'}:1:0"
-
-        return f"{main_text}\n---\n{metric_line.replace('[METRIKA]', metric_label, 1)}"
+                left,tail=main_text.rsplit(separator,1)
+                if "\n" not in tail:main_text=left
+        main_text=display_math(main_text)
+        metric_line=self._get_entity_metrics(ent,"EN" if is_en else "SK") if ent else ""
+        return f"{main_text}\n---\n{metric_line}" if metric_line else main_text
 
     def run(self):
         # SIRIUS_SAFE_EXIT_V1
@@ -940,6 +930,8 @@ class SiriusOrchestrator:
                 final_panel_text = self.format_panel_output(runtime_out, entity_hint=extracted_entity, language=input_language)
 
                 bridge_payload = runtime_out if isinstance(runtime_out, dict) else {"status": "OK", "data": runtime_out}
+                from inspektor_general.presentation import answer_state
+                bridge_payload["answer_state"] = answer_state(bridge_payload)
                 bridge_payload["response"] = final_panel_text
                 bridge_payload["message"] = final_panel_text
 

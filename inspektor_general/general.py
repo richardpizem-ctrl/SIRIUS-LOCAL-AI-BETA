@@ -135,21 +135,29 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
     return lines, trace
 
 
+def _describe_audit(trace,language):
+    en=language=="EN"
+    details=explain_trace(trace,language)
+    if trace["verdict"]=="audited":
+        unknown={"", "unknown", "unknown source", "neznámy"}
+        if any(not any(value.strip().casefold() not in unknown for value in item["provenance"].values()) for item in trace["evidence"]):
+            details += ("\nSome supporting information is stored in the graph without a recorded source." if en else
+                        "\nČasť podkladov mám uloženú v grafe, ale nemám pri nich uvedený zdroj.")
+        details += ("\nSupport in recorded evidence is not independent verification of truth." if en else
+                    "\nOpora v uložených podkladoch nie je nezávislé overenie pravdivosti.")
+    return details
+
+
 def describe_response(result, language):
     """Describe the exact delivered answer, without querying the graph again."""
     en = language == "EN"
+    from .presentation import numbered_parts,display_math
     if trace := result.get("audit_trace"):
-        details = explain_trace(trace, language)
-        if trace["verdict"] == "audited":
-            unknown = {"", "unknown", "unknown source", "neznámy"}
-            if any(not any(value.strip().casefold() not in unknown
-                           for value in item["provenance"].values()) for item in trace["evidence"]):
-                details += ("\nSome supporting information is stored in the graph without a recorded source." if en else
-                            "\nČasť podkladov mám uloženú v grafe, ale nemám pri nich uvedený zdroj.")
-        return details
+        return display_math(_describe_audit(trace,language))
     if parts := result.get("comparison_audit"):
-        return "\n\n".join(part["label"] + ":\n" + describe_response(
-            {"audit_trace": part.get("audit_trace")}, language) for part in parts)
+        return display_math("\n\n".join(label + ":\n" + (_describe_audit(trace,language) if trace else
+            ("No audited evidence for this part." if en else "Pre túto časť nemám auditovaný podklad."))
+            for label,trace in numbered_parts(parts)))
     if result.get("response_source") == "sirius_local_profile":
         return ("Source: built-in SIRIUS capability description; no web lookup." if en else
                 "Zdroj: zabudovaný opis SIRIUS-u; bez webového vyhľadávania.")
@@ -167,8 +175,8 @@ def describe_response(result, language):
             if result.get("response_source") == "wikipedia_envoy_count" and result.get("count_evidence"):
                 source += ("\nEvidence: " if en else "\nPodklad: ") + result["count_evidence"]
             return source
-        return ("Source: Wikipedia, retrieved by Envoy." if en else
-                "Zdroj: Wikipédia, načítaná cez Envoy.")
+        return ("Source: Wikipedia via Envoy; exact article was not recorded." if en else
+                "Zdroj: Wikipédia cez Envoy; presný článok nie je zaznamenaný.")
     return ("Source details are not available for this response." if en else
             "Pri tejto odpovedi nemám uvedený zdroj.")
 

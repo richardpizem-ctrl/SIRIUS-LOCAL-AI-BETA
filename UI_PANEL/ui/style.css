@@ -215,3 +215,10 @@ body {
 #cookbook-panel summary { cursor:pointer; padding:.3em 0; }
 #cookbook-confirmation { color:#00eaff; margin:.5em 0; }
 #cookbook-panel[hidden], #cookbook-confirmation[hidden] {display:none!important;}
+
+/* Typed answer status; wording is authoritative, colour is secondary. */
+#answer-status { font-size: calc(0.9rem * var(--sirius-text-scale, 1)); margin: .25rem 0 .6rem; padding-left: .5rem; border-left: 3px solid #6c8490; color: #b8d5df; }
+#answer-status[data-state="supported"], #answer-status[data-state="stored_recipe"] { border-color:#38c79a; color:#80e5c4; }
+#answer-status[data-state="partial"], #answer-status[data-state="missing"], #answer-status[data-state="clarify"], #answer-status[data-state="pending"] { border-color:#e8c479; color:#f1d392; }
+#answer-status[data-state="conflict"], #answer-status[data-state="error"] { border-color:#fb9292; color:#ffb1b1; }
+#answer-status[hidden] { display:none; }

@@ -230,14 +230,15 @@ class InspectorGeneral:
                         "No previous answer in this session." if en else
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
                     extra = {"audit_trace": deepcopy(session.last_source_trace)} if session.last_source_trace else {}
-                    return self.reply(message, language, "PROVENANCE", source_details=message, **extra)
+                    return self.reply(message, language, "PROVENANCE", source_details=message, answer_state="source_only", **extra)
                 result = self._process({**data, "input": text}, text, norm, language, session, social_turn=social_turn)
                 if text != original_text and isinstance(result, dict):
                     result["question_surface"] = {"original": original_text, "interpreted": text}
                 if isinstance(result, dict):
                     from .general import describe_response
+                    from .presentation import answer_state
                     details = describe_response(result, language)
-                    result = {**result, "source_details": details}
+                    result = {**result, "source_details": details, "answer_state": answer_state(result)}
                     session.last_source_details = details
                     session.last_source_trace = deepcopy(result.get("audit_trace"))
                     from .conversation_context import capture
