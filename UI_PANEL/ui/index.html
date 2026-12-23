@@ -663,8 +663,13 @@
         function sendInput(confirmation = null) {
             const text = inputField.value.trim();
             if (currentModule === "cookbook" && !confirmation && text) {
+                // The ordinary chat remains the primary interface, even when the cookbook was open.
+                currentModule="none";
+                document.getElementById("cookbook-panel").hidden=true;
+            }
+            if (!confirmation && cookbookOffer && text && /^(áno|ano|yes|nie|no)$/i.test(text)) {
                 inputField.value="";
-                cookbookRequest("lookup",{title:text});
+                cookbookConfirm(/^(áno|ano|yes)$/i.test(text)?"yes":"no");
                 return;
             }
             if (cookbookOffer || cookbookShowing) {

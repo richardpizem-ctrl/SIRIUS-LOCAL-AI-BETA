@@ -30,6 +30,48 @@ class CookbookTests(TestCase):
     def confirm(self,i,lang="SK",choice="yes",provider=None):
         return self.app.handle("confirm",lang,{"id":i,"choice":choice},provider)
 
+    def test_chat_first_100_formulations_and_consent(self):
+        calls=[]
+        def fetch(dish,lang):
+            calls.append((dish,lang))
+            return {"fields":fixture(dish,lang),"source":source_for(provider_title(dish,lang),12,lang)}
+        for lang,forms in (("SK",("Daj mi recept na ","Ukáž mi recept na ","Nájdi recept na ","Recept na ","Chcem recept na ")),
+                           ("EN",("Give me a recipe for ","Show me a recipe for ","Find a recipe for ","Recipe for ","I want a recipe for "))):
+            for i in range(10):
+                for form in forms:
+                    name=f"Sample Dish {i}"
+                    result=self.app.natural(form+name,lang)
+                    self.assertEqual(result["cookbook_confirmation"]["kind"],"search")
+                    self.assertEqual(self.app.pending.value,name)
+                    self.assertEqual(calls,[])
+                    self.assertEqual(self.confirm(result["cookbook_confirmation"]["id"],lang,"no",fetch)["status"],"CANCELLED")
+        self.assertFalse(self.store.path.exists())
+        r=self.app.natural("Daj mi recept na Zemiakový šalát","SK")
+        i=r["cookbook_confirmation"]["id"]
+        r=self.confirm(i,"SK",provider=fetch)
+        self.assertEqual(r["cookbook_confirmation"]["kind"],"save")
+        self.assertFalse(self.store.path.exists())
+        self.assertEqual(self.confirm(i,"SK",provider=fetch)["status"],"EXPIRED")
+        self.assertEqual(len(calls),1)
+        r=self.app.natural("Daj mi recept na Zemiakový šalát","SK")
+        r=self.confirm(r["cookbook_confirmation"]["id"],"SK",provider=fetch)
+        self.assertEqual(self.confirm(r["cookbook_confirmation"]["id"],"SK")["status"],"OK")
+        self.assertEqual(self.app.natural("Ukáž mi recept na šalát zemiakový","SK")["status"],"OK")
+        self.assertEqual(len(calls),2)
+        self.assertEqual(self.app.natural("Môj recept na súkromné tajomstvo","SK")["status"],"NOT_FOUND")
+        self.assertIsNone(self.app.pending)
+        self.assertIsNone(self.app.natural("Ako pripraviť motor?","SK"))
+        self.assertIsNone(self.app.natural("How to prepare a machine?","EN"))
+        self.assertFalse("cookbook_confirmation" in self.app.natural("Daj mi recept","SK"))
+
+    def test_candidate_titles_are_not_recipe_or_approval(self):
+        r=self.app.natural("Give me a recipe for potato salad","EN")
+        found=self.confirm(r["cookbook_confirmation"]["id"],"EN",provider=lambda *a:{"candidates":["German Potato Salad"]})
+        self.assertEqual(found["status"],"NOT_FOUND")
+        self.assertIn("German Potato Salad",found["message"])
+        self.assertIsNone(self.app.pending)
+        self.assertFalse(self.store.path.exists())
+
     def test_graph_absent_recipe_restart_and_exact_fields(self):
         record=fixture("Domáca skúšobná miska",aliases=["Home test bowl"])
         i=self.draft(record);self.assertFalse(self.store.path.exists())
@@ -150,6 +192,33 @@ class ProviderTests(TestCase):
             denied=SimpleNamespace(check_url=lambda *args,**kwargs:SimpleNamespace(allowed=False))
             self.assertIsNone(fetch_recipe(dish,lang,denied,approved=True,get=get))
             self.assertEqual(len(calls),1)
+
+    def test_bounded_title_search_and_list_without_terminal_period(self):
+        from runtime5.cookbook_provider import lookup_recipe,search_url,candidate_titles
+        calls=[]
+        class Reply:
+            status_code=200
+            def __init__(self,result):self.result=result
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def iter_content(self,**kwargs):yield json.dumps(self.result).encode()
+        def get(url,**opts):
+            calls.append(url);self.assertFalse(opts["allow_redirects"])
+            if "action=parse" in url:return Reply({"error":{"code":"missingtitle"}})
+            return Reply({"query":{"search":[{"title":"Cookbook:German Potato Salad"},{"title":"Cookbook:Chocolate Cake"},{"title":"User:Potato Salad"},{"title":"Cookbook:Potato Salad"}]}})
+        perm=PermissionLayer5()
+        url=search_url("potato salad","EN")
+        self.assertIn("srnamespace=102",url)
+        self.assertTrue(allowed_provider_url(url))
+        self.assertFalse(allowed_provider_url(url.replace("srlimit=8","srlimit=500")))
+        self.assertFalse(perm.check_url(url).allowed)
+        self.assertIsNone(lookup_recipe("potato salad","EN",perm,get=get))
+        self.assertEqual(calls,[])
+        self.assertEqual(lookup_recipe("potato salad","EN",perm,approved=True,get=get),{"candidates":["German Potato Salad"]})
+        self.assertEqual(len(calls),2)
+        html="<h2>Ingredients</h2><ul><li>100 g fixture</li></ul><h2>Procedure</h2><ol><li>Mix.</li><li>Serve</li></ol>"
+        self.assertEqual(extract_recipe(html,"EN")["steps"],["Mix.","Serve"])
+        self.assertIsNone(extract_recipe(html.replace("Serve","..."),"EN"))
 
     def test_native_permission_gate(self):
         policy=PermissionLayer5()

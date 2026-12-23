@@ -205,27 +205,50 @@ class CookbookController:
             return self.offer("language",lang,r["id"],f"Recipe '{r['title']}' is saved in {r['language']}. Show that version?" if lang=="EN" else f"Recept '{r['title']}' je uložený v {r['language']}. Zobraziť túto verziu?")
         return self.shown(r,lang)
 
+    def public_offer(self,title,lang):
+        from runtime5.cookbook_provider import provider_title
+        if not provider_title(title,lang) or self.store.lookup(title,lang):return self.error(lang)
+        site="en.wikibooks.org" if lang=="EN" else "sk.wikibooks.org"
+        msg=(f"No recipe in your offline cookbook. Search via Envoy? Send only the public dish name '{title}' to {site}?" if lang=="EN" else
+             f"V offline kuchárke nemám tento recept. Vyhľadať cez Envoy? Poslať iba verejný názov jedla '{title}' na {site}?")
+        return self.offer("search",lang,title,msg)
+
     def natural(self,text,lang,graph=None):
-        """Intercept native UI recipe queries ahead of generic persistence."""
+        """Native chat first: private lookup, scoped public offer, separate save."""
         from inspektor_general.procedure_questions import recipe_subject,culinary_subject
+        from inspektor_general.topic_resolution import original_term
+        from inspektor_general.controller import normalize
+        normalized=normalize(text)
+        if lang=="SK":
+            prefix=r"(?:(?:prosim )?(?:(?:daj|ukaz|najdi|vyhladaj|napis|posli)(?: mi)? |chcem |potrebujem |mas )?)?(?P<private>moj |vlastny |lokalny )?recept(?: na| pre)?"
+        else:
+            prefix=r"(?:(?:please )?(?:(?:give|show|find|search for|write|send)(?: me)? |i want |i need |do you have )?)?(?P<private>my |private |local )?(?:a |the )?recipe(?: for)?"
+        match=re.fullmatch(prefix+r"(?: (?P<dish>[\w -]{1,100}))?",normalized)
+        explicit=match is not None
+        private_only=bool(match and match.group("private"))
         q=recipe_subject(text,lang)
-        explicit=bool(re.match(r"^(?:recept(?: na| pre)?|(?:a |the )?recipe(?: for)?)\b",fold(text)))
+        if explicit and q!="":
+            q=original_term(text,match.group("dish")) if match.group("dish") else None
         if q is None and not explicit:
-            self.clear()
-            return None
+            self.clear();return None
         if q=="" and self.last_recipe:
             record=next((r for r in self.store.read() if r["id"]==self.last_recipe),None)
             if record:
                 self.pending=None
                 return self.lookup(record["title"],lang)
         if q:
-            try: matched=self.store.lookup(q,lang)
+            try:
+                matched=self.store.lookup(q,lang)
+                if matched:
+                    self.clear();return self.lookup(q,lang)
+                if private_only:
+                    self.clear();return self.lookup(q,lang)
+                if explicit or (graph is not None and culinary_subject(graph,q,lang)):
+                    self.clear();return self.public_offer(q,lang)
             except CookbookError:
                 self.clear();return self.error(lang)
-            if matched or explicit or (graph is not None and culinary_subject(graph,q,lang)):
-                self.clear();return self.lookup(q,lang)
         self.clear()
-        if explicit:return response(lang,"NEEDS_CLARIFICATION","Enter a dish name." if lang=="EN" else "Zadaj názov jedla.")
+        if explicit or q=="":return response(lang,"NEEDS_CLARIFICATION","Enter a dish name." if lang=="EN" else "Zadaj názov jedla.")
         return None
 
     @staticmethod
@@ -252,7 +275,13 @@ class CookbookController:
                     if self.store.lookup(old.value,lang):return self.error(lang)
                     if provider is None:return self.error(lang)
                     found=provider(old.value,lang)
-                    if not found:return response(lang,"NOT_FOUND","No complete exact recipe found. Nothing was saved." if en else "Nenašiel som úplný recept s presným názvom. Nič som neuložil.")
+                    if not found:return response(lang,"NOT_FOUND","No complete exact recipe found in Wikibooks. Nothing was saved. Try another dish or a more precise recipe name." if en else "Vo Wikiknihách som nenašiel úplný recept s presným názvom. Nič som neuložil. Skús iný názov alebo konkrétny variant jedla.")
+                    if "candidates" in found:
+                        # Candidate titles are not recipes. A new named chat request and consent are required.
+                        from runtime5.cookbook_provider import provider_title
+                        candidates=[x for x in found["candidates"][:4] if provider_title(x,lang)]
+                        msg=("No complete exact recipe found. Possible recipe titles (not yet verified):" if en else "Úplný presný recept som nenašiel. Možné názvy receptov (zatiaľ neoverené):")
+                        return response(lang,"NOT_FOUND",msg+"\n"+"\n".join("• "+x for x in candidates)+("\nAsk for a specific title in chat. Nothing was saved." if en else "\nNapíš konkrétny názov do chatu. Nič som neuložil."))
                     draft=self.new_record(fields(found["fields"]),found["source"])
                     msg,source=recipe_display(draft,lang)
                     return self.offer("save",lang,draft,msg+("\nSave this recipe offline?" if en else "\nUložiť tento recept offline?"),source_details=source)
@@ -273,12 +302,7 @@ class CookbookController:
                 msg,details=recipe_display(record,lang)
                 return self.offer("save",lang,record,msg+("\nSave your recipe?" if en else "\nUložiť vlastný recept?"),source_details=details)
             if action=="public_search" and set(payload)=={"title"}:
-                from runtime5.cookbook_provider import provider_title
-                title=payload["title"]
-                if not provider_title(title,lang) or self.store.lookup(title,lang):return self.error(lang)
-                site="en.wikibooks.org" if en else "sk.wikibooks.org"
-                msg=f"Send only the public dish name '{title}' to {site}?" if en else f"Poslať iba verejný názov jedla '{title}' na {site}?"
-                return self.offer("search",lang,title,msg)
+                return self.public_offer(payload["title"],lang)
             if action=="cancel" and not payload:return response(lang,"CANCELLED","Cancelled." if en else "Zrušené.")
             return self.error(lang)
         except (OSError,ValueError,UnicodeError,TypeError,KeyError):

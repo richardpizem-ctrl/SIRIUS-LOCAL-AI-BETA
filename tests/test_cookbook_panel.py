@@ -85,7 +85,7 @@ with (root/"cookbook-runtime.log").open("w",encoding="utf-8") as log,contextlib.
                 assert cb("lookup",payload={"title":"secret missing dish"})[1]["status"]=="NOT_FOUND"
                 assert calls==[]
                 # Separate public lookup, then separate saving.
-                _,pending=cb("public_search","EN",{"title":"Sample Food"})
+                pending=ask("Give me a recipe for Sample Food","EN")
                 assert pending["cookbook_confirmation"]["kind"]=="search" and calls==[]
                 i=pending["cookbook_confirmation"]["id"]
                 _,retrieved=cb("confirm","EN",{"id":i,"choice":"yes"})
