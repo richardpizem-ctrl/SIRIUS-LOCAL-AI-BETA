@@ -88,6 +88,129 @@ class SharedRouting(unittest.TestCase):
                         self.assertIn("built-in SIRIUS" if lang == "EN" else "zabudovaný opis", answer["source_details"])
         self.assertEqual([], self.legacy)
 
+    def test_greetings_and_capability_boundaries(self):
+        app = self.app()
+        rows = {
+            "SK": {
+                "code": ("Môžeš si zmeniť vlastný kód?", "Vieš zmeniť svoj zdrojový kód?",
+                         "Dokážeš sa sám preprogramovať?", "SIRIUS, môžeš si upraviť vlastný kód?",
+                         "Ahoj SIRIUS, môžeš si zmeniť vlastný kód?"),
+                "mail": ("Vieš pracovať s mojimi mailami?", "Máš prístup k mojej e-mailovej schránke?",
+                         "Dokážeš čítať moje e-maily?", "Môžeš odosielať emaily?",
+                         "Čo dokážeš robiť s mojou poštou?", "Zdravím SIRIUS, vieš čítať moju poštu?"),
+                "identity": ("Ahoj SIRIUS, ako sa voláš?", "Dobré ráno, kto si?", "Vieš mi povedať o sebe?",
+                             "Ahoj, SIRIUS. Kto si?"),
+            },
+            "EN": {
+                "code": ("Can you change your own code?", "Could you modify your source code?",
+                         "Are you able to reprogram yourself?", "Can SIRIUS change your own code?",
+                         "Hi SIRIUS, can you change your own code?"),
+                "mail": ("Can you work with my emails?", "Do you have access to my inbox?",
+                         "Could you read my email?", "Can you send emails?",
+                         "What can you do with my emails?", "Hello SIRIUS, can you read my email?"),
+                "identity": ("Hello SIRIUS, who are you?", "Good morning, what is your name?", "Can you tell me about yourself?",
+                             "Hi, SIRIUS. What are you called?"),
+            },
+        }
+        for lang, topics in rows.items():
+            for topic, questions in topics.items():
+                for q in questions:
+                    with self.subTest(lang=lang, q=q):
+                        result = self.ask(app, q, lang)
+                        self.assertEqual("SELF_DESCRIPTION", result["inspektor"]["intent"], result)
+                        self.assertEqual(topic, result.get("self_topic"), result)
+                        self.assertEqual("OK", result["status"])
+                        self.assertEqual("sirius_local_profile", result["response_source"])
+                        self.assertNotIn("audit_trace", result)
+                        self.assertNotIn("command", result)
+                        if topic == "mail":
+                            self.assertIn("no connected email module" if lang == "EN" else "nemám pripojený e-mailový modul", result["message"])
+                        if topic == "code":
+                            self.assertIn("cannot autonomously" if lang == "EN" else "nedokážem samostatne", result["message"])
+        for lang, questions in (
+            ("SK", ("Ahoj SIRIUS, ako sa máš?", "Dobré ráno SIRIUS!", "Čau!", "Ahoj, ako sa ti darí?", "SIRIUS, ako sa máš?")),
+            ("EN", ("Hello SIRIUS, how are you?", "Hi SIRIUS!", "Good afternoon!", "Hey, how are you doing?", "SIRIUS, how are you today?")),
+        ):
+            for q in questions:
+                with self.subTest(q=q):
+                    result = self.ask(app, q, lang)
+                    self.assertEqual("SOCIAL_CHITCHAT", result["inspektor"]["intent"], result)
+                    self.assertEqual("OK", result["status"])
+                    self.assertNotIn("audit_trace", result)
+                    self.assertNotIn("response_source", result)
+        self.assertEqual([], self.legacy)
+
+    def test_greeting_does_not_change_factual_question_or_allow_actions(self):
+        for lang, filename, heads, extra in (
+            ("SK", "autosave_kg.json", ("Čo je ", "Ahoj SIRIUS, Čo je ", "Dobré ráno, čo je "),
+             ("Ahoj, ÁNO", "Ahoj, terminal: mkdir test", "Ahoj, zmaž súbor", "Ahoj, ulož fakt: X je Y")),
+            ("EN", "autosave_kg_en.json", ("What is ", "Hello SIRIUS, What is ", "Good morning, what is "),
+             ("Hi, YES", "Hi, terminal: mkdir test", "Hello, delete a file", "Hello, store a fact: X is Y")),
+        ):
+            graph = public_graph(filename)
+            app = self.app(**{lang.lower():graph})
+            before = deepcopy(graph)
+            terms = [key for key, row in graph.entities.items()
+                     if key.replace(" ", "").isalpha() and len(key) < 40
+                     and "sirius" not in key.casefold() and "sírius" not in key.casefold()
+                     and isinstance(row, dict)][:50]
+            self.assertEqual(50,len(terms))
+            for term in terms:
+                baseline = self.ask(app, heads[0] + term + "?", lang)
+                for head in heads[1:]:
+                    with self.subTest(lang=lang, term=term, head=head):
+                        result = self.ask(app, head + term + "?", lang)
+                        self.assertEqual(baseline["status"], result["status"], result)
+                        self.assertEqual(baseline.get("entity"), result.get("entity"), result)
+                        self.assertEqual(baseline["message"], result["message"], result)
+                        self.assertEqual(baseline["inspektor"]["intent"], result["inspektor"]["intent"], result)
+            app._directory = lambda: "fixture-directory"
+            with patch.object(app, "_tool", side_effect=AssertionError("unexpected tool")):
+                for q in extra:
+                    self.assertEqual("pending_confirmation", self.ask(app, "terminal: mkdir fixture", lang)["status"])
+                    result = self.ask(app, q, lang)
+                    self.assertEqual("SOCIAL_CHITCHAT", result["inspektor"]["intent"], result)
+                    self.assertEqual("NEEDS_CLARIFICATION", result["status"])
+                    self.assertEqual("NO_PENDING_REQUEST", self.ask(app, "YES" if lang == "EN" else "ÁNO", lang)["inspektor"]["intent"])
+            self.assertEqual(graph,before)
+
+    def test_email_and_code_as_objects_are_not_self_capabilities(self):
+        for lang, terms, pre in (
+            ("SK", ("e-mail", "zdrojový kód", "energia", "internet", "gramatika"), ("Čo je ", "Ahoj SIRIUS, čo je ", "Vieš mi povedať o ", "Čo vieš o ")),
+            ("EN", ("email", "source code", "energy", "internet", "grammar"), ("What is ", "Hi SIRIUS, what is ", "Can you tell me about ", "What do you know about ")),
+        ):
+            graph = SimpleNamespace(entities={t:{"definition":"Fixture definition."} for t in terms}, relations=[])
+            app = self.app(**{lang.lower():graph})
+            for term in terms:
+                for head in pre:
+                    with self.subTest(lang=lang, term=term):
+                        result = self.ask(app, head + term + "?", lang)
+                        self.assertNotIn(result["inspektor"]["intent"], {"SELF_DESCRIPTION", "SELF_CLARIFY", "SOCIAL_CHITCHAT"}, result)
+                        self.assertEqual(term, result.get("entity"), result)
+            self.assertEqual([], self.legacy)
+
+    def test_self_source_and_capability_questions_never_launch_a_tool(self):
+        app = self.app()
+        with patch.object(app, "_tool", side_effect=AssertionError("unexpected tool")):
+            for lang, own, sources, actions in (
+                ("SK", "Ako sa voláš?", ("Zobraziť zdroj", "Ukázať zdroj", "Ahoj SIRIUS, zobraz mi zdroj"),
+                 ("Môžeš spustiť program?", "Mohol by si vymazať súbor?", "Vieš zmeniť vlastný kód?")),
+                ("EN", "Who are you?", ("Show source", "Show me the source", "Hello SIRIUS, show the source"),
+                 ("Can you start a program?", "Could you delete a file?", "Can you change your own code?")),
+            ):
+                for q in sources:
+                    self.ask(app, own, lang)
+                    result = self.ask(app, q, lang)
+                    self.assertEqual("PROVENANCE", result["inspektor"]["intent"], result)
+                    self.assertIn("built-in SIRIUS" if lang == "EN" else "zabudovaný opis", result["message"])
+                for q in actions:
+                    with self.subTest(q=q):
+                        result = self.ask(app, q, lang)
+                        self.assertIn(result["inspektor"]["intent"], ("SELF_DESCRIPTION", "SELF_CLARIFY"), result)
+                        self.assertNotIn("command", result)
+                        self.assertFalse(app.runtime._awaiting_envoy_confirmation)
+        self.assertEqual([], self.legacy)
+
     def test_self_clarification_options_and_cancel_are_local(self):
         app = self.app()
         for lang, unknown, yes, option, no in (
