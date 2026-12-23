@@ -19,12 +19,30 @@ def knowledge_view(graph, language, *, include_causes=False, include_counts=Fals
         pack = json.loads(path.read_text(encoding='utf-8'))
         if pack.get('schema') != 'sirius.question-aspects.v1':
             raise ValueError('Unsupported question-aspects pack')
+        # Build the spelling index once; never scan the whole graph for each
+        # supplement or redirect an explicit graph alias.
+        from collections import defaultdict
+        from .explanation_contract import key as folded_key
+        from .topic_resolution import exact_label_matches
+        from runtime5.TECHNIC import _edges
+        folded = defaultdict(list)
+        for name in entities:
+            folded[folded_key(name)].append(name)
+        graph_edges = None
         for key, record in pack.get('languages', {}).get(language, {}).items():
             if not isinstance(record, dict) or not isinstance(record.get('attributes'), dict):
                 raise ValueError('Invalid question-aspects entity')
             if record.get("count_only") and not include_counts:
                 continue
             # Keep current graph attributes authoritative. Only fill absent aspects.
+            if key not in entities and record.get('match_stored_label'):
+                candidates = folded.get(folded_key(key), ())
+                if candidates:
+                    if graph_edges is None:
+                        graph_edges = _edges(graph)
+                    label_keys = exact_label_matches(key, {n: entities[n] for n in candidates}, graph_edges, language)
+                    if len(label_keys) == 1:
+                        key = label_keys[0]
             current = entities.get(key, {})
             attrs = dict(record['attributes'])
             if not include_causes and key not in entities and set(attrs) == {"causes_by_condition"}:
@@ -411,7 +429,13 @@ RELATIONS.update(types.RELATION_KEYS)
 
 def resolve_topic(topic, entities, edges, language):
     from runtime5.TECHNIC import _resolve
-
+    from .topic_resolution import exact_label_matches, exact
+    # Explicit accents can disambiguate; omitted accents cannot. Preserve
+    # all original competing senses for accentless queries.
+    if language == "SK" and exact(topic) != normalize(topic):
+        direct = exact_label_matches(topic, entities, edges, language)
+        if direct:
+            return direct
     matches = _resolve(topic, entities, edges, prefer_key=language == "EN")
     if language == "EN" and not matches:
         without_article = re.sub(r"^(?:a|an|the)\s+", "", topic)
@@ -592,7 +616,20 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     elif condition is None:
         aspect = (question["kind"], question["aspect"])
         requested_name = original_term(raw_text, topic).strip(_QUOTES).strip()
-        documented = lookup(requested_name, language, aspect)
+        documented = lookup(requested_name, language, aspect, include_elements=True)
+        from .documented_names import notation_warning
+        options = notation_warning(requested_name, language, aspect)
+        if options and documented is None:
+            message = ("Check the exact chemical notation: " if en else "Spresni presný chemický zápis: ") + ", ".join(options) + "."
+            if aspect in types.REFERENCE_PROPERTIES and requested_name in options:
+                message = ("This notation does not identify a single chemical element." if en else
+                           "Tento zápis neoznačuje jeden chemický prvok.")
+            return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
+                    "candidates": list(options), "message": "SIRIUS: " + message}
+        # Preserve the typed subject spelling through exact identity search.
+        from .topic_resolution import exact, exact_label_matches
+        if not en and exact(requested_name) != normalize(requested_name) and exact_label_matches(requested_name, entities, edges, language):
+            topic = requested_name
         if documented is not None and aspect in types.COUNT_LABELS:
             from runtime5.TECHNIC import _attributes
             from .topic_resolution import exact, spelling_equivalent, surface
@@ -617,10 +654,24 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                 message = ("Several topics conflict with this name. Please specify the term." if en else
                            "Pri tomto názve sa údaje rozchádzajú. Spresni, prosím, ktorý pojem myslíš.")
                 return {**base, "status": "AMBIGUOUS", "message": "SIRIUS: " + message}
+            if problem == "missing" and documented.match in {"formula", "element_symbol"}:
+                from runtime5.chemistry_reference import _elements, element_definition
+                if any(r["znacka"] == documented.alias for r in _elements().values()):
+                    entity, problem = documented.canonical, None
+                    if aspect == ("what", "definition"):
+                        entities[entity] = {"attributes": {"definition": element_definition(entity, en)}}
+                # Compounds need their separately sourced definition, not an invented fact.
             if problem == "missing":
                 message = (f"I have no local entry under the documented name ‘{documented.canonical}’. Try that name."
                            if en else f"Pod doloženým názvom „{documented.canonical}“ nemám lokálny záznam. Skús tento názov.")
                 return {**base, "status": "NOT_FOUND", "knowledge_gap": True, "message": "SIRIUS: " + message}
+            if aspect == ("what", "definition") and documented.match in {"formula", "element_symbol"}:
+                from runtime5.chemistry_reference import _elements, element_definition
+                if any(r["znacka"] == documented.alias for r in _elements().values()):
+                    from runtime5.TECHNIC import _attributes
+                    attrs = dict(_attributes(entities.get(entity, {})))
+                    attrs.setdefault("definition", element_definition(entity, en))
+                    entities[entity] = {"attributes": attrs}
             matches = [entity]
             route = "documented_name"
         elif aspect in types.REFERENCE_PROPERTIES:
@@ -679,10 +730,13 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     aspect = question["kind"], question["aspect"]
     requested = original_term(raw_text, topic) if topic else entity
     requested = requested.strip(_QUOTES).strip()
+    from runtime5.TECHNIC import _label
+    from .topic_resolution import exact_label_matches
+    direct_label = entity in exact_label_matches(requested, entities, edges, language)
     resolution = build_resolution(requested, entity, language,
                                   graph_alias=indirect_alias or bool(topic and route != "reference"
-                                                   and has_alias_edge(requested, edges, language)),
-                                  route=route)
+                                                   and has_alias_edge(requested, edges, language) and not direct_label),
+                                  route=route, stored_label=_label(entity, entities) if direct_label else None)
     request = Request(language, entity, aspect, resolution, condition, condition_auxiliary)
     from .auditor import check_topic
     if check_topic(request):

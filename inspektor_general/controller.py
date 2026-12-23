@@ -377,6 +377,26 @@ class InspectorGeneral:
             session.pending_self = False
             session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             return self.reply(self.SOCIAL[social][int(en)], language, "SOCIAL_CHITCHAT")
+        # Exact chemical notation from an explicit definition/reference
+        # question must survive the general pronoun/self-intent parser
+        # (Slovak Ho, Ti, Ta are also possible pronoun spellings).
+        from .documented_names import lookup as chemical_lookup, notation_warning as chemical_warning
+        from .topic_resolution import original_term as chemical_term
+        from . import question_types as chemical_types
+        typed_chemical, _, _ = route_question(text, language)
+        if typed_chemical and typed_chemical.get("topic"):
+            aspect = typed_chemical["kind"], typed_chemical["aspect"]
+            if aspect in {("what", "definition"), *chemical_types.REFERENCE_PROPERTIES}:
+                raw_term = chemical_term(text, typed_chemical["topic"]).strip('?"„“” ')
+                chemical = chemical_lookup(raw_term, language, aspect, include_elements=True)
+                if ((chemical and chemical.match in {"formula", "element_symbol"})
+                        or chemical_warning(raw_term, language, aspect)):
+                    self._clear_pending()
+                    session.pending_tool = session.pending_directory = None
+                    session.pending_self = False
+                    session.answer = {}
+                    session.pending_topic_clarification = None
+                    return self._grounded(typed_chemical, text, language, session)
         from . import fact_check
         from .conversation_context import bind_polar_pronoun, bounded_ellipsis
 
@@ -397,7 +417,10 @@ class InspectorGeneral:
         graph = self.runtime.kg_en if en else self.runtime.kg_sk
         from .material_presence import reply as presence_reply
         body = claim if claim is not None else text
-        local_check = presence_reply(graph, language, body, wrapped=claim is not None)
+        from .chemical_identity import reply as chemical_identity_reply
+        local_check = chemical_identity_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None:
+            local_check = presence_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
             from .element_classification import reply as element_reply
             local_check = element_reply(graph, language, body, wrapped=claim is not None)
@@ -509,7 +532,7 @@ class InspectorGeneral:
                 return result
             return self.reply("Please ask the full question." if en else "Napíš, prosím, celú otázku.",
                               language,"CONTEXT_REQUIRED",status="NEEDS_CLARIFICATION")
-        from .documented_names import lookup as documented_name
+        from .documented_names import lookup as documented_name, notation_warning
         from .topic_resolution import original_term
         bare_term = text.strip('?"„“” ').strip()
         input_repair = None
@@ -519,7 +542,10 @@ class InspectorGeneral:
         documented_definition = (question is not None and question["aspect"] == "definition"
                                  and question["topic"] is not None and documented_name(
                                      original_term(text, question["topic"]).strip('?"„“” '),
-                                     language, ("what", "definition")))
+                                     language, ("what", "definition"), include_elements=True))
+        if question is not None and question["aspect"] == "definition" and question["topic"]:
+            raw_term = original_term(text, question["topic"]).strip('?"„“” ')
+            documented_definition = (documented_definition or bool(notation_warning(raw_term, language, ("what", "definition"))))
         if thematic:
             # A thematic question is not a request about the addressee; it
             # replaces any earlier self-description clarification.
@@ -538,7 +564,7 @@ class InspectorGeneral:
             from .question_answering import _QUOTES
             from runtime5.TECHNIC import _edges
 
-            topic = question["topic"].strip(_QUOTES).strip()
+            topic = original_term(text, question["topic"]).strip(_QUOTES).strip()
             has_parentheses = "(" in topic or ")" in topic
             plain_definition = (question["aspect"] == "definition" and not repaired_question
                                 and not thematic and not documented_definition)
@@ -560,7 +586,7 @@ class InspectorGeneral:
                                 "Please enter the full name with matching parentheses." if en else
                                 "Nap\u00ed\u0161 cel\u00fd n\u00e1zov s oboma z\u00e1tvorkami.",
                                 language, "GROUNDED_QUESTION", status="NEEDS_CLARIFICATION")
-                        input_repair = {"input_topic": topic, "resolved_topic": closed}
+                        input_repair = {"input_topic": topic, "resolved_topic": exact_candidates[0]}
                         question = {**question, "topic": closed}
                         topic = closed
                     if plain_definition and not has_parentheses:

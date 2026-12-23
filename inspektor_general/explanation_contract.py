@@ -72,6 +72,7 @@ class TopicResolution:
     resolved_entity: str
     resolution_type: str
     route: str
+    matched_label: str | None = None
 
 
 @dataclass(frozen=True)

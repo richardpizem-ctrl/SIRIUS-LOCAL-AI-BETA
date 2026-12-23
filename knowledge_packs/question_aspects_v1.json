@@ -2,6 +2,44 @@
   "schema": "sirius.question-aspects.v1",
   "languages": {
     "SK": {
+      "oceľ": {
+        "match_stored_label": true,
+        "attributes": {
+          "definition": {
+            "text": "Oceľ je zliatina železa a uhlíka.",
+            "origin": "World Steel Association",
+            "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
+          },
+          "material": {
+            "text": "Oceľ je zliatina založená na železe s uhlíkom (menej než 2 % hmotnosti); podľa druhu obsahuje aj ďalšie prvky.",
+            "origin": "World Steel Association",
+            "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
+          },
+          "composition": {
+            "text": "Oceľ je zliatina založená na železe s uhlíkom (menej než 2 % hmotnosti); podľa druhu obsahuje aj ďalšie prvky.",
+            "origin": "World Steel Association",
+            "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
+          }
+        }
+      },
+      "kobalt": {
+        "attributes": {
+          "definition": {
+            "text": "Kobalt je chemický prvok (značka Co, protónové číslo 27).",
+            "origin": "IUPAC",
+            "source_url": "https://iupac.org/what-we-do/periodic-table-of-elements/"
+          }
+        }
+      },
+      "oxid uhoľnatý": {
+        "attributes": {
+          "definition": {
+            "text": "Oxid uhoľnatý je zlúčenina uhlíka a kyslíka s molekulovým vzorcom CO.",
+            "origin": "PubChem CID 281",
+            "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/281"
+          }
+        }
+      },
       "osobné auto": {
         "count_only": true,
         "attributes": {
@@ -361,6 +399,43 @@
       }
     },
     "EN": {
+      "steel": {
+        "attributes": {
+          "definition": {
+            "text": "Steel is formed by alloying iron with carbon.",
+            "origin": "World Steel Association",
+            "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
+          },
+          "material": {
+            "text": "Steel is based on iron with less than 2% carbon by mass; further elements may be present depending on grade.",
+            "origin": "World Steel Association",
+            "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
+          },
+          "composition": {
+            "text": "Steel is based on iron with less than 2% carbon by mass; further elements may be present depending on grade.",
+            "origin": "World Steel Association",
+            "source_url": "https://worldsteel.org/about-steel/what-is%20steel/"
+          }
+        }
+      },
+      "cobalt": {
+        "attributes": {
+          "definition": {
+            "text": "Cobalt is a chemical element (symbol Co, atomic number 27).",
+            "origin": "IUPAC",
+            "source_url": "https://iupac.org/what-we-do/periodic-table-of-elements/"
+          }
+        }
+      },
+      "carbon monoxide": {
+        "attributes": {
+          "definition": {
+            "text": "Carbon monoxide is a compound of carbon and oxygen with the molecular formula CO.",
+            "origin": "PubChem CID 281",
+            "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/281"
+          }
+        }
+      },
       "passenger car": {
         "count_only": true,
         "attributes": {

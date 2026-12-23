@@ -211,6 +211,81 @@ class SharedRouting(unittest.TestCase):
                         self.assertFalse(app.runtime._awaiting_envoy_confirmation)
         self.assertEqual([], self.legacy)
 
+    def test_all_118_exact_element_symbols_and_reference_properties(self):
+        from runtime5.chemistry_reference import _elements
+        table = list(_elements().values())
+        self.assertEqual(len(table), 118)
+        app = self.app()
+        for lang,header,number_header,field in (
+            ("SK","Čo je ","Aké protónové číslo má ","nazov"),
+            ("EN","What is ","What is the atomic number of ","name_en"),
+        ):
+            for row in table:
+                symbol, name = row["znacka"], row[field]
+                with self.subTest(lang=lang,symbol=symbol):
+                    result=self.ask(app,header+symbol+"?",lang)
+                    self.assertEqual("OK",result["status"],result)
+                    self.assertEqual(name,result.get("entity"),result)
+                    self.assertEqual("audited",result["audit_trace"]["verdict"],result)
+                    self.assertEqual(symbol,result["audit_trace"]["name_evidence"]["alternate_name"],result)
+                    result=self.ask(app,number_header+symbol+"?",lang)
+                    self.assertEqual("OK",result["status"],result)
+                    self.assertEqual(name,result.get("entity"),result)
+                    self.assertEqual(row["protonove_cislo"],result["audit_trace"]["claims"][0]["value"],result)
+        self.assertEqual([], self.legacy)
+
+    def test_chemical_identity_distinguishes_case_and_compounds(self):
+        app=self.app()
+        for lang, pairs, head, atom, monoxide, cobalt in (
+            ("SK", ("Je CO to isté ako Co?", "Je Co to isté ako CO?", "Je H₂O to isté ako H2O?"),
+             "Čo je ", "Aké protónové číslo má ", "oxid uhoľnatý", "kobalt"),
+            ("EN", ("Is CO the same as Co?", "Is Co the same as CO?", "Is H₂O the same as H2O?"),
+             "What is ", "What is the atomic number of ", "carbon monoxide", "cobalt"),
+        ):
+            # Water comparison remains grounded in existing water definition,
+            # while CO and Co work even in an empty graph.
+            for term,name in (("CO",monoxide),("Co",cobalt)):
+                result=self.ask(app,head+term+"?",lang)
+                self.assertEqual("OK",result["status"],result)
+                self.assertEqual(name,result["entity"],result)
+            for q in pairs[:2]:
+                result=self.ask(app,q,lang)
+                self.assertEqual("contradicted",result["claim_verdict"],result)
+                self.assertEqual("audited",result["audit_trace"]["verdict"],result)
+                self.assertEqual(2,len(result["audit_trace"]["claims"][0]["evidence_ids"]),result)
+                self.assertIn("≠",result["source_details"],result)
+                self.assertIn("pubchem",result["source_details"].lower(),result)
+            for term in ("co","cO","H2o"):
+                result=self.ask(app,head+term+"?",lang)
+                self.assertEqual("NEEDS_CLARIFICATION",result["status"],result)
+            self.assertEqual("NEEDS_CLARIFICATION", self.ask(app,atom+"CO?",lang)["status"])
+            self.assertEqual("OK", self.ask(app,atom+"Co?",lang)["status"])
+        self.assertEqual([],self.legacy)
+
+    def test_stored_label_identity_and_exact_homonyms(self):
+        graph=SimpleNamespace(entities={
+            "ocel":{"nazov":"Oceľ","definition":"Zliatina železa."},
+            "šálka":{"definition":"Nádoba."},"salka":{"definition":"Obec."},
+            "sánka":{"definition":"Čeľusť."},"sánky":{"definition":"Vozidlo na snehu."},
+            "kvetináč":{"definition":"Nádoba na rastliny."},
+            "kvetnica (poprad)":{"definition":"Mestská časť."}}, relations=[])
+        app=self.app(sk=graph)
+        before=deepcopy(graph)
+        for q,entity,needle in (("Čo je oceľ?","ocel","Zliatina železa"),("Čo je ocel?","ocel","Zliatina železa"),
+                                 ("Z čoho je oceľ?","ocel","uhlíkom"),("Čo je šálka?","šálka","Nádoba"),
+                                 ("Čo sú sánky?","sánky","Vozidlo"),
+                                 ("Čo je sánka?","sánka","Čeľusť"),("Čo je kvetináč?","kvetináč","rastliny"),
+                                 ("Čo je Kvetnica (Poprad)?","kvetnica (poprad)","Mestská časť")):
+            with self.subTest(q=q):
+                r=self.ask(app,q)
+                self.assertEqual("OK",r["status"],r)
+                self.assertEqual(entity,r["entity"],r)
+                self.assertIn(needle,r["message"],r)
+        ambiguous = self.ask(app,"Čo je Salka?")
+        self.assertEqual("AMBIGUOUS", ambiguous["status"], ambiguous)
+        self.assertEqual(before,graph)
+        self.assertEqual([],self.legacy)
+
     def test_self_clarification_options_and_cancel_are_local(self):
         app = self.app()
         for lang, unknown, yes, option, no in (

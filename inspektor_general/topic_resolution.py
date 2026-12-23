@@ -102,8 +102,33 @@ def nearby_graph_alias(topic, edges, language):
                and _one_edit(identity, key(edge["source"])) for edge in edges)
 
 
-def build_resolution(requested, entity, language, *, graph_alias=False, route="name"):
+def exact_label_matches(topic, entities, edges, language):
+    """Prefer a real key or its exact stored display label before accent folding.
+
+    Alias-only entries and explicit outgoing alias edges never qualify. A
+    label can establish the spelling of an accentless storage key, not a
+    different word; ambiguous labels remain ambiguous.
+    """
+    from runtime5.TECHNIC import ALIASES, _attributes, _label
+    asked = surface(topic, language)
+    blocked = {exact(edge["source"]) for edge in edges if key(edge["relation"]) in ALIASES}
+    eligible = [name for name, info in entities.items() if isinstance(name, str)
+                and _attributes(info).get("type") != "alias" and exact(name) not in blocked]
+    direct = [name for name in eligible if exact(name) == asked]
+    if direct:
+        return sorted(direct)
+    # Exact stored labels must agree with their own spelling.
+    labels = [name for name in eligible if exact(_label(name, entities)) == asked
+              and spelling_equivalent(name, _label(name, entities))]
+    return sorted(labels)
+
+
+def build_resolution(requested, entity, language, *, graph_alias=False, route="name", stored_label=None):
     asked = surface(requested, language)
+    if (stored_label and route == "name" and not graph_alias
+            and exact(stored_label) == asked and exact(entity) != asked
+            and spelling_equivalent(entity, stored_label)):
+        return TopicResolution(requested, entity, "normalized", "stored_label", stored_label)
     if route == "documented_name":
         mode = "alias"
     elif route == "context" or (route == "name" and not graph_alias and exact(requested) == exact(entity)):
@@ -145,13 +170,16 @@ def check_topic(request):
     if info.route == "documented_name":
         from .documented_names import lookup
 
-        row = lookup(info.requested_term, request.language, request.aspect)
+        row = lookup(info.requested_term, request.language, request.aspect, include_elements=True)
         allowed = (info.resolution_type == "alias" and row is not None
                    and exact(row.canonical) == target)
     elif info.resolution_type == "direct":
         allowed = exact(info.requested_term) == target
     elif info.resolution_type == "normalized":
         allowed = spelling_equivalent(asked, target)
+        if info.route == "stored_label":
+            allowed = (isinstance(info.matched_label, str) and exact(info.matched_label) == asked
+                       and spelling_equivalent(target, info.matched_label))
         if not allowed and info.route == "typo":
             from .question_answering import _one_edit
             allowed = _one_edit(key(asked), key(target))
