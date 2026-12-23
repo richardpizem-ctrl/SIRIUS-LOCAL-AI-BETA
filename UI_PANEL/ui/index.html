@@ -90,6 +90,7 @@
 
     <div id="output-window">
         <pre id="output" tabindex="0" aria-label="SIRIUS"></pre>
+        <p id="answer-status" hidden role="status" aria-live="polite"></p>
         <div id="answer-source" hidden>
             <button type="button" id="answer-source-button" aria-expanded="false"
                     aria-controls="answer-source-details" onclick="toggleAnswerSource()">Zobraziť zdroj</button>
@@ -216,6 +217,7 @@
                     document.getElementById("output").textContent=""; showAnswerSource(null);
                 }
                 responseVersion++;
+                renderAnswerState(null);
                 hideLocalButtons();
                 hideEnvoyButtons();
             }
@@ -328,7 +330,21 @@
             button.setAttribute("aria-expanded", String(!details.hidden));
         }
 
+        function renderAnswerState(state, lang = localStorage.getItem("sirius_language") || "SK") {
+            const el = document.getElementById("answer-status");
+            const labels = {
+                SK: {supported:"Podložená odpoveď (kontrola opory)", partial:"Čiastočne podložená odpoveď", missing:"Chýba podklad", conflict:"Rozpor v podkladoch", clarify:"Potrebné spresnenie", pending:"Čaká na potvrdenie", cancelled:"Zrušené alebo vypršané", error:"Požiadavka zlyhala", source_only:"Informácia o zdroji / zdrojový výstup", stored_recipe:"Uložené v offline kuchárke", informational:"Informácia / spracovanie požiadavky"},
+                EN: {supported:"Supported answer (evidence checked)", partial:"Partially supported answer", missing:"Missing evidence", conflict:"Conflicting evidence", clarify:"Clarification needed", pending:"Awaiting confirmation", cancelled:"Cancelled or expired", error:"Request failed", source_only:"Source information / sourced output", stored_recipe:"Stored in offline cookbook", informational:"Information / request processed"}
+            };
+            const table=labels[lang]||labels.SK;
+            const valid=typeof state==="string" && Object.hasOwn(table,state);
+            el.hidden=!valid;
+            el.textContent=valid?table[state]:"";
+            el.dataset.state=valid?state:"";
+        }
+
         function showAnswerSource(details) {
+            renderAnswerState(null);
             const panel = document.getElementById("answer-source");
             const content = document.getElementById("answer-source-details");
             const t = sourceTranslations();
@@ -782,6 +798,7 @@
                 document.getElementById("output").innerHTML = colorizeOutput(text, displayMessage);
                 showAnswerSource((dispRes && dispRes.data && dispRes.data.source_details)
                     || (dispRes && dispRes.source_details) || data.source_details);
+                renderAnswerState(resultData.answer_state || data.answer_state || null,lang);
             })
             .catch(err => {
                 if (version !== responseVersion) return;
@@ -789,6 +806,7 @@
                 hideEnvoyButtons();
                 hideLocalButtons();
                 showAnswerSource();
+                renderAnswerState("error",lang);
             });
             inputField.value = "";
         }

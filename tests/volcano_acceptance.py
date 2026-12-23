@@ -138,7 +138,7 @@ class AspectsAcceptance(unittest.TestCase):
         namespace = {}
         exec(compile(ast.fix_missing_locations(ast.Module(body=[method], type_ignores=[])), '<actual panel formatter>', 'exec'), namespace)
         from types import SimpleNamespace
-        panel = SimpleNamespace(_get_entity_metrics=lambda entity: '[METRIKA] ' + entity + ':1:0')
+        panel = SimpleNamespace(_get_entity_metrics=lambda entity, language='SK': '[METRIKA] ' + entity + ':1:0')
         for language, cases in CASES.items():
             for question, _ in cases:
                 result = self.ask(question, language)

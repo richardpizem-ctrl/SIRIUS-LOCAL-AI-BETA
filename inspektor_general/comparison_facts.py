@@ -168,15 +168,12 @@ def _material_endpoint(graph, term, language):
 
 def _materials(graph,pair,language,common_only):
     from .element_classification import _negative
-    from runtime5.TECHNIC import _label
-    from .question_answering import knowledge_view
     endpoints=[_material_endpoint(graph,t,language) for t in pair]
     if not all(endpoints) or endpoints[0][0]==endpoints[1][0]:
         return None
     en=language=="EN"
     a,b=endpoints
-    labels=knowledge_view(graph,language)
-    shown=[_label(x[0],labels) if x[0] in labels else x[0] for x in endpoints]
+    shown=[x[0] for x in endpoints]
     common,contrast,parts=[],[],[]
     # Compare only predicates available on both sides. A difference of values
     # does not mean a topic lacks every other property of its counterpart.
