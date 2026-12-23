@@ -900,7 +900,12 @@ def _collect_evidence(request, entities, edges):
         fields = sorted(fields, key=lambda pair: (OVERVIEW_DETAILS.index(normalize(pair[0]))
                        if normalize(pair[0]) in OVERVIEW_DETAILS else -1))
     detail_count = 0
+    if aspect == ("what", "definition"):
+        fields = [(name, attrs[name]) for name in priorities[aspect] if name in attrs]
+        preferred = None
     for label, value in fields:
+        if aspect == ("what", "definition") and rows:
+            break
         name = normalize(label)
         extra = aspect == OVERVIEW and name in OVERVIEW_DETAILS
         if (preferred is not None and label != preferred and not extra) or name not in ATTRIBUTES.get(aspect, ()):

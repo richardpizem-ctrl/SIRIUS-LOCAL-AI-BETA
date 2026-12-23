@@ -47,26 +47,23 @@ class WorkflowStepKGImport5(WorkflowStepBase):
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
-            # Reset KG
-            self.kg.entities.clear()
-            self.kg.relations.clear()
-
-            # Load entities (Unified Schema)
-            for name, attrs in data.get("entities", {}).items():
-                self.kg.add_entity(name)
-                for key, value in attrs.items():
-                    self.kg.set_attribute(name, key, value)
-
-            # Load relations (Unified Schema)
-            loaded_relations = 0
-            for rel in data.get("relations", []):
-                src = rel.get("source")
-                relname = rel.get("relation")
-                tgt = rel.get("target")
-
-                if src and relname and tgt:
-                    self.kg.add_relation(src, relname, tgt)
-                    loaded_relations += 1
+            # Load into an isolated candidate first. Existing local quarantine
+            # remains in force when an old graph is imported, and metadata is
+            # retained on independently sourced records.
+            from copy import deepcopy
+            from runtime5.kg_quality_review import quarantine_records
+            quarantine_records(data)  # malformed review cannot clear the graph
+            if not isinstance(data.get("entities"), dict) or not isinstance(data.get("relations"), list):
+                raise ValueError("Invalid knowledge graph")
+            with self.kg.write_lock:
+                candidate = deepcopy(self.kg)
+                candidate.import_json(data, silent=True)
+                loaded_relations = len(candidate.relations)
+                self.kg.entities = candidate.entities
+                self.kg.relations = candidate.relations
+                self.kg.relation_index = candidate.relation_index
+                self.kg.explanations = candidate.explanations
+                self.kg.quality_quarantine = candidate.quality_quarantine
 
             log5(
                 f"[KG_IMPORT] Import completed: "

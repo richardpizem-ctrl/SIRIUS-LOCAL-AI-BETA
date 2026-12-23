@@ -155,3 +155,41 @@ body {
 #local-confirmation[hidden], #btn-local-yes[hidden] { display: none; }
 #btn-local-yes { background-color: #004400; color: #0f0; border-color: #0f0; }
 #btn-local-no { background-color: #440000; color: #f66; border-color: #f66; }
+
+/* Readable local text zoom, independent of navigation and action controls. */
+#text-zoom-controls {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    vertical-align: middle;
+    gap: 5px;
+    margin-left: 12px;
+}
+#text-zoom-controls button {
+    min-width: 42px;
+    margin-right: 0;
+}
+#text-zoom-controls button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+#text-zoom-controls button:disabled {
+    opacity: 0.55;
+    cursor: default;
+    background-color: #111;
+    color: #00eaff;
+}
+#output, #answer-source-details {
+    font-size: calc(13px * var(--sirius-text-scale, 1));
+    overflow-wrap: anywhere;
+}
+#user-input {
+    font-size: calc(13.3333px * var(--sirius-text-scale, 1));
+}
+#autocomplete-box {
+    font-size: calc(14px * var(--sirius-text-scale, 1));
+    top: calc(13.3333px * var(--sirius-text-scale, 1) + 26px);
+}
+#proposals-container, #trash-container {
+    font-size: calc(16px * var(--sirius-text-scale, 1));
+}

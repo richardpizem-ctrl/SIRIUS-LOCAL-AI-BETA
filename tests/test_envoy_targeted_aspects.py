@@ -34,6 +34,9 @@ class TargetedEnvoyTests(TestCase):
         for lang, name, query, paraphrase, how, use in self.CASES:
             with self.subTest(lang=lang):
                 graph, source = self.seed(lang, name, "Unrelated article lead.\n" + use)
+                from runtime5.kg_quality_review import digest
+                discarded = {"source":"old","relation":"is","target":"wrong"}
+                graph.quality_quarantine = [{"kind":"relation","record":discarded,"fingerprint":digest(discarded),"reason":"fixture"}]
                 count = len(self.calls)
                 offer = self.ask(query, lang)
                 self.assertEqual("ENVOY_PROPOSAL", offer["status"], offer)
@@ -54,6 +57,8 @@ class TargetedEnvoyTests(TestCase):
                 del after["attributes"]["envoy_aspect_use"]
                 self.assertEqual(before, after)
                 self.app = self.runtime()
+                saved_graph = self.app.kg_sk if lang == "sk" else self.app.kg_en
+                self.assertEqual(saved_graph.quality_quarantine, graph.quality_quarantine)
                 offline = self.ask(paraphrase, lang)
                 self.assertEqual("OK", offline["status"], offline)
                 self.assertIn(source["canonicalurl"], offline["source_details"])

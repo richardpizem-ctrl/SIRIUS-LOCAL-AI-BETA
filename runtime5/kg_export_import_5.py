@@ -51,7 +51,7 @@ class KGExportImport5:
         source, label, target = (relation.get(key) for key in ("source", "relation", "target"))
         if not source or not label or not target:
             return False
-        if not self.kg.add_relation(source, label, target):
+        if not self.kg.add_relation(source, label, target, record=relation):
             return False
         for stored in reversed(self.kg.relations):
             if (stored["source"].lower() == source.strip().lower()
@@ -141,6 +141,8 @@ class KGExportImport5:
             for rel in getattr(self.kg, "relations", []):
                 data["relations"].append(deepcopy(rel))
 
+            if getattr(self.kg, "quality_quarantine", []):
+                data["quality_quarantine"] = deepcopy(self.kg.quality_quarantine)
             with open(target_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
 
@@ -185,8 +187,20 @@ class KGExportImport5:
             with open(target_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
+            from runtime5.kg_quality_review import quarantine_records, is_quarantined
+            incoming_review = quarantine_records(data)
+            from runtime5.kg_quality_review import blocked_attribute
+            if (any(is_quarantined(incoming_review, r) for r in self.kg.relations)
+                    or any(blocked_attribute(incoming_review, name, key, value)
+                           for name, entity in self.kg.entities.items()
+                           for key, value in entity.get("attributes", {}).items())):
+                raise ValueError("quarantine_requires_reviewed_replacement")
+            for entry in incoming_review:
+                if entry not in self.kg.quality_quarantine:
+                    self.kg.quality_quarantine.append(entry)
             entities = data.get("entities", {})
-            relations = data.get("relations", [])
+            relations = [r for r in data.get("relations", [])
+                         if not is_quarantined(self.kg.quality_quarantine, r)]
 
             # LOAD ENTITIES
             for name, attrs in entities.items():

@@ -154,7 +154,7 @@ def approved_lookup(runtime, pending, language):
         return failure("Existujúci záznam som neprepísal.", "The existing record was left unchanged.", "ERROR")
     attrs = {**record["attributes"], key: {"text": excerpt, **source}}
     overlay = SimpleNamespace(entities={**graph.entities, entity: {**record, "attributes": attrs}},
-                              relations=graph.relations)
+                              relations=graph.relations, quality_quarantine=getattr(graph, "quality_quarantine", []))
     grounded = answer(overlay)
     trace = grounded.get("audit_trace") or {}
     if (trace.get("verdict") != "audited" or not trace["claims"]

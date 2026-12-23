@@ -38,7 +38,8 @@ def disambiguation_intro(text):
 
 
 def article_lead(text):
-    return re.split(r"\s*=+[^=\n]{1,120}=+\s*", text, maxsplit=1)[0].strip()
+    # A mathematical equality is not a MediaWiki heading. Require paired heading markers.
+    return re.split(r"(?:^|\s)(={2,6})[^=\n]{1,120}\1(?=\s|$)", text, maxsplit=1)[0].strip()
 
 
 def complete_article_excerpt(text, max_chars=450):
