@@ -258,6 +258,40 @@
         "gray wolf",
         "canis lupus"
       ]
+    },
+    "domestic_cat": {
+      "SK": [
+        "mačka domáca",
+        "mačka",
+        "mačku",
+        "mačkou",
+        "mačku domácu",
+        "mačkou domácou",
+        "felis catus"
+      ],
+      "EN": [
+        "domestic cat",
+        "cat",
+        "cats",
+        "felis catus"
+      ]
+    },
+    "domestic_dog": {
+      "SK": [
+        "pes domáci",
+        "pes",
+        "psa",
+        "psom",
+        "psa domáceho",
+        "psom domácim",
+        "canis familiaris"
+      ],
+      "EN": [
+        "domestic dog",
+        "dog",
+        "dogs",
+        "canis familiaris"
+      ]
     }
   },
   "sources": {
@@ -310,6 +344,16 @@
       "Integrated Taxonomic Information System (ITIS)",
       "Panthera leo",
       "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=183803"
+    ],
+    "domestic_cat": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Felis catus",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=183798"
+    ],
+    "domestic_dog": [
+      "Integrated Taxonomic Information System (ITIS)",
+      "Canis familiaris",
+      "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=183815"
     ]
   },
   "links": [
@@ -417,6 +461,16 @@
       "wolf",
       "canids",
       "wolf"
+    ],
+    [
+      "domestic_cat",
+      "felids",
+      "domestic_cat"
+    ],
+    [
+      "domestic_dog",
+      "canids",
+      "domestic_dog"
     ]
   ],
   "overview": {

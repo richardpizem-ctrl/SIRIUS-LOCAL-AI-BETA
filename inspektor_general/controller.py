@@ -30,6 +30,7 @@ class ConversationSession:
     pending_envoy_meaning_count: tuple | None = None
     context_frame: object = None
     pending_envoy_recipe: object = None
+    comparison_terms: tuple | None = None
 
 
 class InspectorGeneral:
@@ -247,6 +248,8 @@ class InspectorGeneral:
 
         en = language == "EN"
         previous = session.context_frame
+        previous_comparison = session.comparison_terms
+        session.comparison_terms = None
         session.context_frame = None
         pending_recipe = session.pending_envoy_recipe
         session.pending_envoy_recipe = None
@@ -489,9 +492,12 @@ class InspectorGeneral:
                                       **{**result, "status": "ENVOY_PROPOSAL", "message": message})
             return self.reply(language=language, intent=intent, **result)
 
-        from .comparison_questions import natural_pair, compare
+        from .comparison_questions import natural_pair, compare, common_followup
 
         pair = natural_pair(text, language)
+        common_only = common_followup(text, language)
+        if common_only and pair is None:
+            pair = previous_comparison or ()
         if pair is not None:
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
@@ -499,7 +505,10 @@ class InspectorGeneral:
             session.pending_self = False
             session.answer = {}
             graph = self.runtime.kg_en if en else self.runtime.kg_sk
-            return compare(graph, pair, language)
+            result = compare(graph, pair, language, common_only=common_only)
+            if len(pair) == 2 and result.get("comparison_terms"):
+                session.comparison_terms = tuple(result["comparison_terms"])
+            return result
         question, repaired_question, thematic = route_question(text, language)
         from .conversation_context import missing_subject_question, replacement_topic, recheck, carried_aspects
         question = missing_subject_question(text,language,question)
