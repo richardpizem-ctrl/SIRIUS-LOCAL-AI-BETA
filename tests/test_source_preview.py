@@ -50,6 +50,7 @@ class SourcePreviewTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / rel, destination)
             env = dict(os.environ, SIRIUS_DATA_DIR=str(app / 'private-data'),
+                       SIRIUS_COOKBOOK_DIR=str(app / 'cookbook-test-data'),
                        SIRIUS_BETA_PAIRING_FILE=str(app / 'private-data' / 'not-configured.json'),
                        PYTHONDONTWRITEBYTECODE='1')
             for language, question, needle in [('SK', 'Čo je gravitačné pole?', 'lopt'),

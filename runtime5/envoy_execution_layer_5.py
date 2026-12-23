@@ -351,6 +351,11 @@ class EnvoyExecutionLayer5:
             )
         ))
 
+    def approved_public_recipe(self, dish, language, *, approved=False):
+        """Dedicated exact cookbook provider, never a generic URL or KG learning."""
+        from .cookbook_provider import fetch_recipe
+        return fetch_recipe(dish, language, self.permission, approved=approved)
+
     def execute(self, request: dict):
         url = request.get("entity", "")
         language = str(request.get("language", "SK")).upper()

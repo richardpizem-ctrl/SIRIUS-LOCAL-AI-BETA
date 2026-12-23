@@ -152,7 +152,11 @@ class PermissionLayer5:
             # --------------------------------------------------------
             # 4) Whitelist
             # --------------------------------------------------------
-            if netloc in {"sk.wikipedia.org", "en.wikipedia.org"}:
+            if netloc in {"sk.wikibooks.org", "en.wikibooks.org"}:
+                from runtime5.cookbook_provider import allowed_provider_url
+                if user_approved is not True or not allowed_provider_url(url):
+                    return PermissionDecision(False, "Cookbook provider requires scoped explicit approval.", level="INFO")
+            elif netloc in {"sk.wikipedia.org", "en.wikipedia.org"}:
                 if user_approved is not True:
                     reason = f"Domain '{netloc}' requires explicit user approval."
                     log5(f"[PermissionLayer5] DENY: {reason}")
