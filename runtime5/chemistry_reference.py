@@ -22,7 +22,7 @@ def _elements():
 def _english_element(query):
     name = {"aluminium": "aluminum", "caesium": "cesium"}.get(_key(query), _key(query))
     return next((row for row in _elements().values()
-                 if name in (row["name_en"], row["znacka"].casefold())), None)
+                 if name == row["name_en"] or query.strip() == row["znacka"]), None)
 
 
 def element_name(query, english=False):
@@ -39,11 +39,27 @@ def element_name(query, english=False):
     return None
 
 
+def element_definition(name, english=False):
+    """Build a bounded read-only reference record from the bundled table."""
+    field = "name_en" if english else "nazov"
+    row = next((r for r in _elements().values() if r[field] == name), None)
+    if row is None:
+        return None
+    text = (f'{name.capitalize()} is a chemical element (symbol {row["znacka"]}, atomic number {row["protonove_cislo"]}).'
+            if english else f'{name.capitalize()} je chemický prvok (značka {row["znacka"]}, protónové číslo {row["protonove_cislo"]}).')
+    return {"text": text, "origin": "IUPAC", "source_url": "https://iupac.org/what-we-do/periodic-table-of-elements/"}
+
+
 def reference_lookup(topic, english=False):
     """Use names from the local table, with a conservative Slovak inflection fallback."""
     from inspektor_general.question_types import inflected_topic
 
     field = "name_en" if english else "nazov"
+    # Explicit element properties can use a correctly cased symbol.
+    # A molecule such as CO is never the element Co.
+    symbol = next((row for row in _elements().values() if row["znacka"] == topic.strip()), None)
+    if symbol:
+        return [symbol[field]]
     names = [row[field] for row in _elements().values()]
     exact = [name for name in names if _key(name) == _key(topic)]
     if not exact and english:
@@ -70,7 +86,9 @@ def element_facts(entity, english=False, *, reference_name=None):
     name = reference_name or element_name(entity, english)
     if name is None:
         return []
-    row = _english_element(name) if english else _elements()[_key(name)]
+    row = _english_element(name) if english else _elements().get(_key(name))
+    if row is None:
+        return []
     labels = ("has symbol", "has atomic number") if english else ("má značku", "má protónové číslo")
     origin = "Local periodic table (IUPAC)" if english else "Lokálna periodická tabuľka (IUPAC)"
     facts = [

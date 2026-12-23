@@ -65,13 +65,41 @@ def _load():
         return ()
 
 
-def lookup(requested, language, aspect):
+def lookup(requested, language, aspect, *, include_elements=False):
     from .topic_resolution import spelling_equivalent, surface
     asked = surface(requested, language)
     matches = tuple(row for row in _load() if row.language == language and aspect in row.aspects
                     and (_notation(requested, language) == row.alias if row.match == "formula"
                          else spelling_equivalent(asked, row.alias)))
-    return matches[0] if len(matches) == 1 else None
+    if len(matches) == 1:
+        return matches[0]
+    if not matches and include_elements:
+        from runtime5.chemistry_reference import _elements
+        from .question_types import REFERENCE_PROPERTIES
+        if aspect in {("what", "definition"), *REFERENCE_PROPERTIES}:
+            notation = _notation(requested, language)
+            rows = [r for r in _elements().values() if r["znacka"] == notation]
+            if len(rows) == 1:
+                return DocumentedName(language, notation, rows[0]["name_en" if language == "EN" else "nazov"],
+                    (aspect,), "IUPAC Periodic Table of Elements",
+                    "https://iupac.org/what-we-do/periodic-table-of-elements/", "element_symbol")
+    return None
+
+
+def notation_warning(requested, language, aspect):
+    """Return possible exact notations only when a specific ambiguity is real."""
+    from runtime5.chemistry_reference import _elements
+    from .question_types import REFERENCE_PROPERTIES
+    text = _notation(requested, language)
+    known = {row.alias for row in _load() if row.language == language and row.match == "formula"}
+    if aspect in REFERENCE_PROPERTIES:
+        known |= {row["znacka"] for row in _elements().values()}
+    folded = sorted(x for x in known if x.casefold() == text.casefold())
+    if text in known and lookup(requested, language, aspect, include_elements=True) is None:
+        return folded
+    if text not in known and folded:
+        return folded
+    return ()
 
 
 def resolve(row, requested, entities, edges):
@@ -79,7 +107,7 @@ def resolve(row, requested, entities, edges):
     from runtime5.TECHNIC import ALIASES, _attributes, _label
     from .topic_resolution import exact, key, surface
     canonical = exact(row.canonical)
-    if row.match == "formula":
+    if row.match in {"formula", "element_symbol"}:
         name = _notation(requested, row.language)
         identity = lambda value: _notation(value, row.language)
     else:

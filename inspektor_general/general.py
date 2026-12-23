@@ -7,6 +7,7 @@ from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS
 MAX_RETRIES = 1
 
 RULE_NAMES = {
+    "documented_chemical_identity_comparison": ("porovnanie doloženej chemickej identity", "comparison of documented chemical identities"),
     "sourced_cuisine_membership": ("zaradenie podľa uloženého článku", "membership from a stored article"),
     "stored_attribute": ("uložený podklad", "stored attribute"),
     "stored_relation": ("uložený vzťah", "stored relation"),
@@ -122,9 +123,11 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
         trace.update(requested_term=request.resolution.requested_term,
                      resolved_entity=request.resolution.resolved_entity,
                      resolution_type=request.resolution.resolution_type)
+        if request.resolution.route == "stored_label" and verdict == "audited":
+            trace["stored_label"] = request.resolution.matched_label
         if request.resolution.route == "documented_name" and verdict == "audited":
             from .documented_names import lookup
-            row = lookup(request.resolution.requested_term, request.language, request.aspect)
+            row = lookup(request.resolution.requested_term, request.language, request.aspect, include_elements=True)
             if row is not None:
                 trace["name_evidence"] = row.evidence()
     return lines, trace
@@ -192,6 +195,9 @@ def explain_trace(trace, language):
         return "\n".join(lines)
     items = {e["evidence_id"]: e for e in trace["evidence"]}
     lines = [("Audited claims for: " if en else "Skontrolované tvrdenia k pojmu: ") + trace["entity"]]
+    if trace.get("stored_label"):
+        label = "Stored display name" if en else "Uložený názov"
+        lines.append(f"{label}: {trace['stored_label']} → {trace['entity']}")
     if naming := trace.get("name_evidence"):
         label = "Documented alternate name" if en else "Doložený alternatívny názov"
         lines.append(f"{label}: {naming['alternate_name']} → {naming['canonical_name']}"
@@ -207,6 +213,9 @@ def explain_trace(trace, language):
             rule_id = RELATION
         rule = RULE_NAMES[rule_id][int(en)]
         value = claim["value"]
+        if rule_id == "documented_chemical_identity_comparison":
+            operator = "=" if claim["predicate"] == "same_chemical_identity" else "≠"
+            value = f"{claim['subject']} {operator} {value}"
         if rule_id == PRESENCE_CHAIN:
             verb = "is present in" if en else "nachádza sa v"
             value = f"{claim['subject']} — {verb} → {value}"
