@@ -75,11 +75,11 @@
     </section>
 
     <div id="output-window">
-        <pre id="output"></pre>
+        <pre id="output" tabindex="0" aria-label="SIRIUS"></pre>
         <div id="answer-source" hidden>
             <button type="button" id="answer-source-button" aria-expanded="false"
                     aria-controls="answer-source-details" onclick="toggleAnswerSource()">Zobraziť zdroj</button>
-            <pre id="answer-source-details" hidden></pre>
+            <pre id="answer-source-details" tabindex="0" hidden></pre>
         </div>
         <div id="proposals-container" style="display: none; padding: 10px; color: #0f0;"></div>
         <div id="trash-container" style="display: none; padding: 10px; color: #0f0;"></div>
@@ -91,6 +91,11 @@
         <button id="lbl-delete" onclick="clearOutput()">ODSTRÁNIŤ</button>
         <button id="btn-envoy-yes" onclick="sendEnvoyChoice('ÁNO')" style="background-color: #004400; color: #0f0; border: 1px solid #0f0; display: none; padding: 5px 15px; font-weight: bold; cursor: pointer;">ÁNO</button>
         <button id="btn-envoy-no" onclick="sendEnvoyChoice('NIE')" style="background-color: #440000; color: #f00; border: 1px solid #f00; display: none; padding: 5px 15px; font-weight: bold; cursor: pointer;">NIE</button>
+        <div id="local-confirmation" hidden role="group" aria-label="Lokálne potvrdenie">
+            <span id="local-confirmation-label">Potvrdiť pojem:</span>
+            <button type="button" id="btn-local-yes" onclick="sendLocalChoice('yes')">ÁNO</button>
+            <button type="button" id="btn-local-no" onclick="sendLocalChoice('no')">NIE</button>
+        </div>
         <div id="autocomplete-box"></div>
     </div>
 
@@ -126,6 +131,7 @@
                 trashLoadErr: "Chyba pri načítaní obsahu koša.",
                 btnKeep: "Ponechať", btnDeleteForever: "Zmazať",
                 showSource: "Zobraziť zdroj", hideSource: "Skryť zdroj",
+                localChoice: "Potvrdiť pojem (lokálne):", localChooseName: "Napíš názov vybraného pojmu alebo odmietni:",
                 sourceUnavailable: "Pri tejto odpovedi nemám uvedený zdroj.",
                 trashType: "Typ", trashOriginal: "Pôvodná cesta", trashReason: "Dôvod"
             },
@@ -151,12 +157,18 @@
                 trashLoadErr: "Error loading trash contents.",
                 btnKeep: "Keep", btnDeleteForever: "Delete",
                 showSource: "Show source", hideSource: "Hide source",
+                localChoice: "Confirm topic (local):", localChooseName: "Enter the selected topic name or decline:",
                 sourceUnavailable: "Source details are not available for this response.",
                 trashType: "Type", trashOriginal: "Original Path", trashReason: "Reason"
             }
         };
 
         function setLanguage(lang) {
+            if (lang !== (localStorage.getItem("sirius_language") || "SK")) {
+                responseVersion++;
+                hideLocalButtons();
+                hideEnvoyButtons();
+            }
             localStorage.setItem("sirius_language", lang);
             applyLanguage(lang);
             if (currentModule === 'duplicates' || currentModule === 'triage') {
@@ -178,6 +190,9 @@
             document.getElementById("lbl-delete").innerText = t.delete;
             document.getElementById("btn-envoy-yes").innerText = t.yes;
             document.getElementById("btn-envoy-no").innerText = t.no;
+            document.getElementById("btn-local-yes").innerText = t.yes;
+            document.getElementById("btn-local-no").innerText = t.no;
+            document.getElementById("local-confirmation-label").textContent = t.localChoice;
             updateSourceButton(t);
         }
 
@@ -186,6 +201,7 @@
         };
 
         let responseVersion = 0;
+        let localOffer = null;
 
         function sourceTranslations() {
             return TRANSLATIONS[localStorage.getItem("sirius_language")] || TRANSLATIONS.SK;
@@ -224,6 +240,7 @@
             document.getElementById("user-input").value = "";
             document.getElementById("user-input").focus();
             currentModule = "none";
+            hideLocalButtons();
             hideEnvoyButtons();
         }
 
@@ -240,6 +257,8 @@
         
         function selectModule(moduleName) {
             responseVersion++;
+            hideLocalButtons();
+            hideEnvoyButtons();
             showAnswerSource(null);
             currentModule = moduleName;
             const lang = localStorage.getItem("sirius_language") || "SK";
@@ -402,6 +421,40 @@
             .catch(err => alert("Trash action failed: " + err.message));
         }
 
+        // A local choice is not an Envoy approval. Accept only the explicit
+        // response contract, scoped to this result, language and module.
+        function showLocalButtons(offer, language, version) {
+            hideLocalButtons();
+            if (!offer || offer.kind !== "local_candidate" ||
+                typeof offer.id !== "string" || !/^[a-f0-9]{32}$/.test(offer.id) ||
+                typeof offer.allow_yes !== "boolean" || currentModule !== "none" ||
+                language !== (localStorage.getItem("sirius_language") || "SK") ||
+                version !== responseVersion) return false;
+            localOffer = {id: offer.id, language, version, allowYes: offer.allow_yes};
+            const t = TRANSLATIONS[language];
+            document.getElementById("local-confirmation-label").textContent = offer.allow_yes ? t.localChoice : t.localChooseName;
+            document.getElementById("btn-local-yes").hidden = !offer.allow_yes;
+            document.getElementById("local-confirmation").hidden = false;
+            hideEnvoyButtons();
+            return true;
+        }
+
+        function hideLocalButtons() {
+            localOffer = null;
+            document.getElementById("local-confirmation").hidden = true;
+        }
+
+        function sendLocalChoice(choice) {
+            const offer = localOffer;
+            if (!offer || (choice !== "yes" && choice !== "no") ||
+                (choice === "yes" && !offer.allowYes) || offer.version !== responseVersion ||
+                offer.language !== (localStorage.getItem("sirius_language") || "SK") || currentModule !== "none") return;
+            hideLocalButtons();
+            const t = TRANSLATIONS[offer.language];
+            inputField.value = choice === "yes" ? t.yes : t.no;
+            sendInput({id: offer.id, choice: choice});
+        }
+
         function showEnvoyButtons() {
             document.getElementById("btn-envoy-yes").style.display = "inline-block";
             document.getElementById("btn-envoy-no").style.display = "inline-block";
@@ -423,6 +476,18 @@
         }
 
         const inputField = document.getElementById("user-input");
+        // Preserve the native clipboard keys and make the two read-only text
+        // blocks keyboard-selectable without selecting the entire application.
+        for (const id of ["output", "answer-source-details"]) {
+            const block = document.getElementById(id);
+            block.addEventListener("keydown", e => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+                    const range = document.createRange(); range.selectNodeContents(block);
+                    const selection = window.getSelection();
+                    if (selection) { e.preventDefault(); selection.removeAllRanges(); selection.addRange(range); }
+                }
+            });
+        }
         let uiHistory = [];
         let historyIndex = -1;
 
@@ -454,20 +519,15 @@
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;");
 
-            const yesChoice = lang === "EN" ? "YES" : "ÁNO";
-            const noChoice = lang === "EN" ? "NO" : "NIE";
-
-            const btnHtml = `<button type="button" class="inline-btn-yes" onclick="sendEnvoyChoice('${yesChoice}')">${yesChoice}</button> / <button type="button" class="inline-btn-no" onclick="sendEnvoyChoice('${noChoice}')">${noChoice}</button>`;
-            safeText = safeText.replace(/\[\s*(ÁNO\vert{}ANO\vert{}YES)\s*\/\s*(NIE\vert{}NO)\s*\]/gi, btnHtml);
-
             return `<span class="term-green">${safeText}</span>`;
         }
 
-        function sendInput() {
+        function sendInput(confirmation = null) {
             const text = inputField.value.trim();
             if (!text) return;
 
             hideEnvoyButtons();
+            hideLocalButtons();
 
             uiHistory.push(text);
             historyIndex = -1;
@@ -488,19 +548,22 @@
 
             fetch("http://127.0.0.1:18787", {
                 method: "POST", headers: { "Content-Type": "application/json", "X-Sirius-Token": window.pywebview?.token || "" },
-                body: JSON.stringify({ module: currentModule, text: text, language: lang })
+                body: JSON.stringify({ module: currentModule, text: text, language: lang, ...(confirmation ? {logical_confirmation: confirmation} : {}) })
             })
             .then(response => response.json())
             .then(data => {
-                if (version !== responseVersion) return;
+                if (version !== responseVersion || lang !== (localStorage.getItem("sirius_language") || "SK")) return;
                 let displayMessage = "";
                 const dispRes = data.dispatcher_result;
+                const resultData = dispRes?.data || {};
+                const localConfirmation = resultData.logical_confirmation;
                 
                 const rawMsg = data.response || data.message || (dispRes ? (dispRes.response || dispRes.message) : "") || "";
                 const lowerMsg = rawMsg.toLowerCase();
 
                 // Robustný záchyt otázky na potvrdenie Envoyu
                 const isProposal = (
+                    resultData.status === "ENVOY_PROPOSAL" ||
                     data.status === "ENVOY_PROPOSAL" ||
                     data.status === "pending_confirmation" ||
                     (dispRes && (dispRes.action === "ENVOY_PROPOSAL" || dispRes.action === "ENVOY_CONFIRM")) ||
@@ -514,7 +577,11 @@
 
                 const isFinalSourceAnswer = lowerMsg.includes("[zdroj:") || lowerMsg.includes("[source:");
 
-                if (isProposal && !isFinalSourceAnswer) {
+                if (localConfirmation && resultData.status === "NEEDS_CLARIFICATION" && resultData.inspektor?.intent === "LOGICAL_DESCRIPTION") {
+                    displayMessage = rawMsg || t.noOutput;
+                    showLocalButtons(localConfirmation, lang, version);
+                }
+                else if (isProposal && !isFinalSourceAnswer) {
                     displayMessage = rawMsg || t.kgNotFound(lastQuery);
                     showEnvoyButtons();
                 } 
@@ -563,6 +630,7 @@
                 if (version !== responseVersion) return;
                 document.getElementById("output").textContent = t.connError.replace("<br>", " ") + String(err);
                 hideEnvoyButtons();
+                hideLocalButtons();
                 showAnswerSource();
             });
             inputField.value = "";

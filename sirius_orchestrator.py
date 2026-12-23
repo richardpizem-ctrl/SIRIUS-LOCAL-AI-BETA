@@ -341,6 +341,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
         language = str(data.get("language", "SK")).upper()
         module = data.get("module", "none")
 
+        # Dedicated local confirmation cannot fall through to an application,
+        # terminal, or ENVOY action. The WebView token authenticates only the UI.
+        if "logical_confirmation" in data:
+            token = getattr(webview, "token", None)
+            supplied = self.headers.get("X-Sirius-Token", "")
+            choice = data["logical_confirmation"]
+            if (not token or not hmac.compare_digest(supplied.encode(), token.encode())
+                    or module != "none" or not isinstance(choice, dict)
+                    or set(choice) != {"id", "choice"} or choice.get("choice") not in ("yes", "no")
+                    or not isinstance(choice.get("id"), str) or not re.fullmatch(r"[a-f0-9]{32}",choice["id"])):
+                self.send_error(403)
+                return
+            text = ("YES" if choice["choice"] == "yes" else "NO") if language.startswith("EN") else ("ÁNO" if choice["choice"] == "yes" else "NIE")
+
         if text == "trash_action" or module == "trash":
             token = getattr(webview, "token", None)
             supplied = self.headers.get("X-Sirius-Token", "")
@@ -420,7 +434,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
         try:
             with open(REQ_FILE, "w", encoding="utf-8") as f:
-                json.dump({"input": text, "language": language}, f, ensure_ascii=False, indent=2)
+                packet={"input": text, "language": language}
+                if "logical_confirmation" in data:
+                    packet["logical_confirmation"] = data["logical_confirmation"]
+                json.dump(packet, f, ensure_ascii=False, indent=2)
         except Exception as e:
             print(f"[BACKEND_BRIDGE] Chyba pri zápise: {e}")
 
@@ -783,6 +800,8 @@ class SiriusOrchestrator:
             try:
                 user_input = ""
                 input_language = "SK"
+                logical_confirmation = None
+                logical_confirmation_present = False
 
                 if os.path.exists(REQ_FILE):
                     try:
@@ -792,6 +811,9 @@ class SiriusOrchestrator:
                         if isinstance(req_payload, dict):
                             user_input = req_payload.get("input", "")
                             input_language = str(req_payload.get("language", "SK")).upper()
+                            if "logical_confirmation" in req_payload:
+                                logical_confirmation_present = True
+                                logical_confirmation = req_payload["logical_confirmation"]
                         else:
                             user_input = str(req_payload)
                     except Exception:
@@ -830,7 +852,10 @@ class SiriusOrchestrator:
 
                 if runtime_out is None:
                     try:
-                        runtime_out = self.runtime.process({"input": user_input, "language": input_language})
+                        packet={"input": user_input, "language": input_language}
+                        if logical_confirmation_present:
+                            packet["logical_confirmation"] = logical_confirmation
+                        runtime_out = self.runtime.process(packet)
                     except Exception as ex:
                         runtime_out = {
                             "status": "ERROR",
@@ -890,6 +915,7 @@ def start_integrated_ui():
         width=1280,
         height=850,
         min_size=(900, 600),
+        text_select=True,
     )
 
     def on_window_closed():
