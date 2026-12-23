@@ -387,7 +387,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 sirius.cookbook.clear()
                 clear_generic_consent()
                 from cookbook import response
-                msg = "Use the dedicated cookbook buttons after a new request." if language=="EN" else "Zadaj novú požiadavku v kuchárke a použi jej vlastné tlačidlá."
+                msg = "Use the dedicated cookbook buttons after a new request." if language=="EN" else "Zadaj znova recept do chatu a použi aktuálne potvrdenie kuchárky."
                 private_reply(response(language,"CANCELLED",msg))
                 return
             graph = sirius.runtime.kg_en if language=="EN" else sirius.runtime.kg_sk

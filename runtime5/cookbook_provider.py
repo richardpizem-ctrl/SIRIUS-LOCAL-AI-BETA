@@ -5,6 +5,7 @@ Incomplete/multi-recipe pages are not treated as full recipes. Preserve attribut
 """
 import json
 import re
+import unicodedata
 from urllib.parse import quote, urlencode, urlsplit, parse_qs
 
 PROVIDERS={"SK":("sk.wikibooks.org","Wikikuchárka/"),
@@ -28,13 +29,22 @@ def provider_url(dish,lang):
     return "https://"+PROVIDERS[lang][0]+"/w/api.php?"+urlencode({"action":"parse","page":title,"prop":"text|revid","format":"json","formatversion":"2"})
 
 
+def search_url(dish,lang):
+    if not provider_title(dish,lang):return None
+    dish=" ".join(dish.split())
+    return "https://"+PROVIDERS[lang][0]+"/w/api.php?"+urlencode({"action":"query","list":"search","srsearch":dish,"srnamespace":"0" if lang=="SK" else "102","srlimit":"8","format":"json","formatversion":"2"})
+
+
 def allowed_provider_url(url):
     try:
         p=urlsplit(url)
         lang=next((k for k,(host,_) in PROVIDERS.items() if p.netloc==host),None)
         if p.scheme!="https" or not lang or p.path!="/w/api.php" or p.fragment:return False
         q=parse_qs(p.query,strict_parsing=True)
-        if set(q)!={"action","page","prop","format","formatversion"} or any(len(v)!=1 for v in q.values()):return False
+        if any(len(v)!=1 for v in q.values()):return False
+        if q.get("action")==["query"]:
+            return set(q)=={"action","list","srsearch","srnamespace","srlimit","format","formatversion"} and search_url(q["srsearch"][0],lang)==url
+        if set(q)!={"action","page","prop","format","formatversion"}:return False
         prefix=PROVIDERS[lang][1]; title=q["page"][0]
         if not title.startswith(prefix):return False
         return provider_url(title[len(prefix):],lang)==url
@@ -88,12 +98,14 @@ def extract_recipe(html,language):
     directions=[]
     for node in pro:
         if node.name=="ol":directions.extend(flat_list(node))
-        elif node.name=="p":directions.append(node.get_text(" ",strip=True))
+        elif node.name=="p":
+            value=node.get_text(" ",strip=True)
+            if not re.search(r"[.!?]$",value):return None
+            directions.append(value)
         else:return None
     if not 1<=len(ingredients)<=50 or not 1<=len(directions)<=50:return None
     if any(not x or len(x)>1200 or re.search(r"\.{2,}|…|\[(?:citation needed|doplniť)\]",x,re.I)
            for x in ingredients+directions):return None
-    if any(not re.search(r"[.!?]$",x) for x in directions if x):return None
     return {"ingredients":ingredients,"steps":directions}
 
 
@@ -125,3 +137,41 @@ def fetch_recipe(dish,lang,permission,*,approved=False,get=None):
                           "ingredients":recipe["ingredients"],"steps":recipe["steps"],"notes":""},"source":source}
     except Exception:
         return None
+
+
+def candidate_titles(dish,lang,permission,*,approved=False,get=None):
+    """Search the same approved language/provider for titles only, never fetch a variant silently."""
+    if approved is not True:return []
+    url=search_url(dish,lang)
+    if not url or not allowed_provider_url(url):return []
+    if get is None:
+        import requests
+        get=requests.get
+    def terms(value):
+        return set(re.findall(r"\w+","".join(c for c in unicodedata.normalize("NFKD",value.casefold()) if not unicodedata.combining(c))))
+    try:
+        verdict=permission.check_url(url,user_approved=True)
+        if (verdict.get("allowed") if isinstance(verdict,dict) else getattr(verdict,"allowed",False)) is not True:return []
+        with get(url,headers={"User-Agent":"SiriusLocalAI/6.x (offline cookbook, consented lookup)"},timeout=(4,8),allow_redirects=False,stream=True) as resp:
+            if resp.status_code!=200:return []
+            raw=bytearray()
+            for chunk in resp.iter_content(chunk_size=8192):
+                raw.extend(chunk)
+                if len(raw)>MAX_RESPONSE:return []
+            rows=json.loads(raw).get("query",{}).get("search",[])
+        result=[]; prefix=PROVIDERS[lang][1]; requested=terms(dish)
+        for row in rows[:8]:
+            title=row.get("title","")
+            if not isinstance(title,str) or not title.startswith(prefix):continue
+            name=title[len(prefix):]
+            if not provider_title(name,lang) or not requested.issubset(terms(name)) or name.casefold()==dish.casefold():continue
+            if name not in result:result.append(name)
+        return result[:4]
+    except Exception:return []
+
+
+def lookup_recipe(dish,lang,permission,*,approved=False,get=None):
+    found=fetch_recipe(dish,lang,permission,approved=approved,get=get)
+    if found:return found
+    candidates=candidate_titles(dish,lang,permission,approved=approved,get=get)
+    return {"candidates":candidates} if candidates else None

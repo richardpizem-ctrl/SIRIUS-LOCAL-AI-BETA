@@ -7,6 +7,8 @@ saving. Cancelling, expiration, or duplicate names do not overwrite existing rec
 A local lookup uses the selected language first and SK two-word order variants;
 a match in the other language asks before showing the original. No automatic translation.
 
+Ordinary chat is the primary recipe interface. Ask “Daj mi recept na zemiakový šalát” or “Give me a recipe for potato salad”. The private store is tried first; on a public-recipe miss, the same chat offers a scoped Envoy lookup and then a separate offline save. Both UI buttons and typed YES/NO use the current typed confirmation ID. The dedicated local search and “my/local/private recipe” never offer web lookup. The cookbook form is optional.
+
 The native panel also handles explicit recipe queries, e.g. "Recept na zemiakový
 šalát" or "Recipe for potato salad". Known local recipe titles and aliases are
 checked ahead of generic request persistence. A dedicated private lookup miss
@@ -26,11 +28,11 @@ to your Windows account.
 ## Public source (separate action)
 Enter **only a public dish name** into the public-search form. A dedicated
 confirmation names the language-specific provider and exact dish. Envoy may fetch
-a single exact page via the MediaWiki API from these fixed hosts only:
+an exact page and, on a miss, up to 8 search titles using the same approved dish name and provider via the MediaWiki API from these fixed hosts only:
 [SK Wikikuchárka](https://sk.wikibooks.org/wiki/Wikikuch%C3%A1rka) or
 [EN Wikibooks Cookbook](https://en.wikibooks.org/wiki/Cookbook:Table_of_Contents).
 The existing PermissionLayer and a strict URL contract both apply; no redirects.
-No private recipe name already in the cookbook, notes, ingredients, or saved
+Possible matching titles are suggestions only; selecting a different variant requires a new chat request and approval. No private recipe name already in the cookbook, notes, ingredients, or saved
 content is sent. A complete unambiguous ingredients list and explicitly labelled
 instructions are required; incomplete or ambiguous pages return a gap. A retrieved
 recipe is a preview and needs a separate save decision. The revision-specific
