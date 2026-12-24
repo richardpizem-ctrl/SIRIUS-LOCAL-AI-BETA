@@ -272,6 +272,7 @@ _RELATION_SENTENCES = {
         ("vyrába sa z", r"sa vyráb(?:a|ajú) z"),
         ("používa sa na", r"sa použív(?:a|ajú) na"),
         ("používa sa na", r"sa využív(?:a|ajú) na"),
+        ("používa sa na", r"slúži(?:a)? na"),
         ("vzniká procesom", r"vznik(?:á|ajú) procesom"),
         ("vzniká procesom", r"vznik(?:á|ajú)"),
     ),
@@ -323,25 +324,9 @@ def _formation_name(text, language):
 
 
 def _material_target(literal, language):
-    """Bounded genitive proposals, never a spelling-based write authority."""
-    if language != "SK":
-        return literal
-    words = literal.split()
-    out = []
-    for idx, word in enumerate(words):
-        if idx < len(words)-1 and word.endswith("ého"):
-            out.append(word[:-3]+"ý")
-        elif idx < len(words)-1 and word.endswith("ých"):
-            out.append(word[:-3]+"é")
-        elif idx == len(words)-1 and word.endswith("iniek"):
-            out.append(word[:-5]+"inky")
-        elif idx == len(words)-1 and word.endswith("y") and len(word)>3:
-            out.append(word[:-1]+"a")
-        elif idx == len(words)-1 and word.endswith("u") and len(word)>3:
-            out.append(word[:-1])
-        else:
-            out.append(word)
-    return " ".join(out)
+    """Bounded display hint; the Auditor validates the original literal."""
+    from inspektor_general.grammar_forms import material_hint
+    return material_hint(literal,language)
 
 
 def _material_members(body, name, language):
@@ -349,7 +334,7 @@ def _material_members(body, name, language):
     manufacture clause; preserve the full original sentence for audit.
     """
     if language == "SK":
-        match = re.fullmatch(name+r" (?:je [^.!?;]{1,100}? )?"
+        match = re.fullmatch(name+r" (?:je (?:[^.!?;]{1,100}? )?)?"
             r"(?:sa vyráb(?:a|ajú)|vyrában[ýáéí]|vyroben[ýáéí]) z (.+)",body)
         aid_sep=r"\s+(?:pomocou|s použitím)\s+"
         conjunction=r",\s*|\s+a\s+"
@@ -392,6 +377,8 @@ def relationship_proposals(subject, attrs, language):
         if isinstance(label, str) and spelling_equivalent(subject, label):
             names.add(label)
     name = "(?:" + "|".join(re.escape(exact(x)) for x in sorted(names)) + ")"
+    if language=="EN":
+        name = r"(?:(?:a|an|the) )?" + name
     seen = set()
     result = []
     for field in _RELATION_FIELDS:
@@ -641,11 +628,31 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
     pending_ready = set()
     try:
         queue = _read_relationship_queue(DATA_ROOT / "professor_relationship_proposals.json")
+        from inspektor_general.grammar_forms import known_matches, literal_matches
         current_names = set(kg.entities)
+        waiting_subjects = {subject for subject,_ in fresh+revisit}
+        graph_edges = _edges(kg)
         for item in queue["items"]:
-            if (item["language"] == language and item["reason"] == "unbound_target"
-                    and item["target"] in current_names):
-                pending_ready.add(item["source"])
+            subject=item["source"]
+            if (item["language"] != language or item["reason"] != "unbound_target"
+                    or subject not in waiting_subjects):
+                continue
+            if item["target"] in current_names:
+                pending_ready.add(subject)
+                continue
+            # Reconstruct the proposal from current stored evidence, not the
+            # queue's possibly truncated display hint. Match a new inflected
+            # candidate directly so it needn't wait for an entire KG scan.
+            for p in relationship_proposals(subject,_attributes(kg.entities[subject]),language):
+                if (p["relation"] != item["relation"] or p["evidence"] != item["evidence"] or
+                        item["target"] not in (p["target"],p["literal_target"])):
+                    continue
+                literal=p["literal_target"]
+                possible=known_matches(literal,kg.entities,graph_edges,language,p["relation"])
+                aliases=[e for e in alias_edges if literal_matches(literal,e["source"],language,p["relation"])]
+                if possible or aliases:
+                    pending_ready.add(subject)
+                    break
     except (OSError, ValueError, TypeError):
         pass
     ordered = fresh + revisit
@@ -682,6 +689,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                         if reason != "already_stored":
                             pending.append({**{k: proposal[k] for k in
                                 ("language","source","relation","target","evidence","provenance")},
+                                **({"target":proposal["literal_target"]} if reason=="unbound_target" else {}),
                                 "reason":reason})
                             professor_decision(language,subject,"relationship_withheld",
                                                reason_code=reason,relation=proposal["relation"],

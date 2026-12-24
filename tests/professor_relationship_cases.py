@@ -423,3 +423,85 @@ class ProfessorRelationshipTests(TestCase):
                     self.assertEqual(calls,len(fx.calls))
                 finally:
                     fx.doCleanups()
+
+    def test_grammar_forms_held_out_realistic_roles(self):
+        rows=(
+            ("SK","sklo","vyrába sa z","kremičitý piesok","Sklo sa vyrába z kremičitého piesku."),
+            ("SK","bobor","žije v","rieka","Bobor žije v rieke."),
+            ("SK","pstruh","žije v","sladká voda","Pstruh žije v sladkej vode."),
+            ("SK","turbína","používa","para","Turbína používa paru."),
+            ("SK","kompas","používa sa na","navigácia","Kompas sa používa na navigáciu."),
+            ("SK","mikroskop","používa sa na","pozorovanie","Mikroskop slúži na pozorovanie."),
+            ("SK","drevená stolička","vyrába sa z","drevo","Drevená stolička je vyrobená z dreva."),
+            ("SK","kvasinka","is_a","huba","Kvasinka je druh huby."),
+            ("EN","beaver","lives in","river","Beaver lives in rivers."),
+            ("EN","compass","used for","navigation","A compass is used for navigation."),
+            ("EN","microscope","used for","observation","A microscope is used for observation."),
+        )
+        for lang,subject,relation,target,source in rows:
+            with self.subTest(lang=lang,subject=subject):
+                kg=KnowledgeGraph()
+                kg.add_entity(subject,document(subject,source,lang))
+                p=relationship_proposals(subject,kg.get_attributes(subject),lang)[0]
+                self.assertIsNone(self.audit(kg,lang,p)[1])
+                kg.add_entity(target)
+                reason,edge=self.audit(kg,lang,p)
+                self.assertEqual("audited",reason)
+                self.assertEqual((subject,relation,target),tuple(edge[k] for k in ("source","relation","target")))
+                self.assertEqual(source,edge["evidence"])
+                self.assertIsNone(self.audit(kg,lang,{**p,"target":"arbitrary wrong target"})[1])
+
+    def test_grammar_forms_many_unseen_and_collisions(self):
+        from inspektor_general.grammar_forms import literal_matches
+        for n in range(60):
+            token=chr(97+n//26)+chr(97+n%26)+"x"
+            for lang,subject,relation,target,literal,verb in (
+                ("SK","skúšobná nádoba "+token,"obsahuje","skúšobná látka "+token,"skúšobnú látku "+token,"obsahuje"),
+                ("EN","fixture subject "+token,"lives in","fixture "+token+" river","fixture "+token+" rivers","lives in")):
+                with self.subTest(lang=lang,n=n):
+                    kg=KnowledgeGraph()
+                    kg.add_entity(subject,document(subject,f"{subject.capitalize()} {verb} {literal}.",lang))
+                    p=relationship_proposals(subject,kg.get_attributes(subject),lang)[0]
+                    self.assertIsNone(self.audit(kg,lang,p)[1])
+                    kg.add_entity(target)
+                    reason,edge=self.audit(kg,lang,p)
+                    self.assertEqual("audited",reason)
+                    self.assertEqual(target,edge["target"])
+                    # If the same spelling is also an independent real
+                    # concept, never rank the inflected interpretation.
+                    kg.add_entity(literal)
+                    self.assertIsNone(self.audit(kg,lang,p)[1])
+        self.assertFalse(literal_matches("poru","para","SK","používa"))
+        self.assertFalse(literal_matches("rieke","rieka","SK","používa"))
+        self.assertFalse(literal_matches("glasses","glass","EN","contains"))
+        self.assertFalse(literal_matches("cos","co","EN","contains"))
+        self.assertFalse(literal_matches("navigaciu","navigácia","SK","používa sa na"))
+
+    def test_inflected_pending_target_prioritized(self):
+        kg=KnowledgeGraph()
+        subject="skúšobný bobor"
+        kg.add_entity(subject,document(subject,"Skúšobný bobor žije v rieke.","SK"))
+        path=self.root/"habitat.json"
+        KGExportImport5(kg).export_to_file(str(path))
+        owner=SimpleNamespace()
+        relationship_batch(owner,kg,"SK",path,lambda:False)
+        self.assertIn("rieke",relationship_queue_summary("SK"))
+        for i in range(40):
+            other="čerstvý model "+chr(97+i//26)+chr(97+i%26)
+            kg.add_entity(other,document(other,f"{other.capitalize()} je skúšobný predmet.","SK"))
+        kg.add_entity("rieka")
+        relationship_batch(owner,kg,"SK",path,lambda:False)
+        self.assertIsNotNone(kg.find_relation(subject,"žije v","rieka"))
+        self.assertNotIn(subject,relationship_queue_summary("SK"))
+
+    def test_grammar_opposing_forms_are_never_combined(self):
+        for lang,subject,target,source in (
+            ("SK","skúšobný bobor","rieka","Skúšobný bobor žije v rieke. Skúšobný bobor nežije v rieka."),
+            ("SK","skúšobná turbína","para","Skúšobná turbína používa paru. Skúšobná turbína nepoužíva para."),
+            ("EN","fixture beaver","river","Fixture beaver lives in rivers. Fixture beaver does not live in a river.")):
+            with self.subTest(lang=lang,subject=subject):
+                kg=KnowledgeGraph()
+                kg.add_entity(subject,document(subject,source,lang))
+                kg.add_entity(target)
+                proposal=relationship_proposals(subject,kg.get_attributes(subject),lang)[0]
+                self.assertEqual("contradictory_or_modal_source",self.audit(kg,lang,proposal)[0])
