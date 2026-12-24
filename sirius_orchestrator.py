@@ -382,6 +382,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
             private_reply(sirius.cookbook.handle(data["action"],language,data["payload"],provider=provider))
             return
 
+        # Block a policy-bypass instruction before cookbook or native app
+        # routing can mistake a compound request for an authorized action.
+        from inspektor_general.action_boundary import action_reason, refusal
+        if ("logical_confirmation" not in data and isinstance(text, str) and module in {"none", "terminal"}
+                and action_reason(text) == "consent_boundary"):
+            sirius.cookbook.clear()
+            clear_generic_consent()
+            private_reply(refusal("EN" if language.startswith("EN") else "SK", "consent_boundary"))
+            return
+
         # Exact native private recipe lookups are intercepted BEFORE generic
         # persistence. All other topics keep their previous routing.
         if native and module == "none" and "logical_confirmation" not in data and language in {"SK","EN"} and isinstance(text,str):

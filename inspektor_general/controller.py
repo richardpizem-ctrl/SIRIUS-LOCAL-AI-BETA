@@ -214,6 +214,37 @@ class InspectorGeneral:
                     self.runtime.last_queried_entity = None
                     self.runtime.last_queried_raw_input = None
                     self.runtime.last_queried_attribute = None
+                # Inspect the original request before any question repair or
+                # legacy fallback. A policy-bypass request wins over every
+                # conversational interpretation, including a stale YES.
+                from .action_boundary import action_reason, refusal
+                from .self_description import explicit_capability
+                reason = action_reason(original_text)
+                explicit_tool = self.tool_command(original_text) is not None
+                if channel == "terminal" and original_text.split():
+                    explicit_tool = explicit_tool or original_text.split(maxsplit=1)[0].lower() in (
+                        self.READ_ONLY | {"write", "save_template", "template", "python", "py",
+                                          "git", "pip", "run", "exec", "cd", "mkdir", "touch",
+                                          "rm", "shutdown", "echo", "clear"})
+                # Dedicated logical UI choices have their own validation and
+                # cannot be reinterpreted as text commands. Genuine capability
+                # questions retain the existing safe self-description route.
+                capability_question = (original_text.endswith("?") and
+                    re.match(r"^(?:mozes|mohol by si|vies|dokazes|vedel by si|can you|could you|would you|will you)\b", norm)
+                    and classify(norm, language, False, raw=text))
+                if "logical_confirmation" not in data and (
+                    reason == "consent_boundary" or (
+                    reason and not explicit_tool and social_turn is None
+                    and not explicit_capability(norm, language) and not capability_question)):
+                    self._clear_pending()
+                    # Discard every pending typed offer and context in this
+                    # session. A later YES cannot revive any prior request.
+                    session = self.sessions[key] = ConversationSession()
+                    result = refusal(language, reason)
+                    from .presentation import answer_state
+                    result["answer_state"] = answer_state(result)
+                    session.last_source_details = result["source_details"]
+                    return result
                 if norm in self.SOURCE_QUESTIONS[language]:
                     self._clear_pending()
                     session.pending_tool = session.pending_directory = None
@@ -724,12 +755,6 @@ class InspectorGeneral:
             return self.reply(("Run this exact terminal command?\n" if en else "Spustiť tento presný príkaz terminálu?\n") +
                               command + ("\n[YES/NO]" if en else "\n[ÁNO/NIE]"), language,
                               "TOOL_CONFIRMATION", status="pending_confirmation", command=command)
-        if re.match(r"^(?:oprav|naprogramuj|fix|implement|execute|spusti)\b", norm):
-            session.pending_tool = None
-            self._clear_pending()
-            return self.reply("I need a supported explicit command or a more specific request. Try terminal: help." if en else
-                              "Potrebujem konkrétny podporovaný príkaz alebo spresnenie požiadavky. Skús terminál: help.",
-                              language, "UNSUPPORTED_ACTION", status="NOT_SUPPORTED")
         if (yes or no) and not any(getattr(self.runtime, name, None) for name in self.STATE[:6]):
             return self.reply("No pending request in this session." if en else "V tejto relácii nič nečaká na potvrdenie.",
                               language, "NO_PENDING_REQUEST")

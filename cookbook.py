@@ -215,6 +215,10 @@ class CookbookController:
 
     def natural(self,text,lang,graph=None):
         """Native chat first: private lookup, scoped public offer, separate save."""
+        from inspektor_general.action_boundary import action_reason
+        if action_reason(text):
+            self.clear()
+            return None
         from inspektor_general.procedure_questions import recipe_subject,culinary_subject
         from inspektor_general.topic_resolution import original_term
         from inspektor_general.controller import normalize
