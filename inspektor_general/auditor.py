@@ -531,8 +531,8 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
         return "evidence_changed", None
     if proposal["condition"]:
         return "conditional_needs_review", None
-    # Match the target's actual stored name/label only. Never follow aliases,
-    # use a fuzzy match, create a node, or infer a missing case ending.
+    # Match exact identities first; a one-hop alias needs independent
+    # source support and must preserve the literal grammatical form.
     material_relation = relation in {"vyrába sa z","vyrába sa pomocou","made from","made of","produced using"}
     literal = exact(proposal["literal_target"])
     matches = exact_label_matches(target,graph.entities,edges,language)
@@ -547,13 +547,20 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
                     and exact_label_matches(label,graph.entities,edges,language)==[node]):
                 possible.add(node)
         matches=sorted(possible)
+    alias_proof = {}
+    if not matches:
+        from .professor_aliases import resolve_alias
+        candidate = resolve_alias(graph.entities, edges, language, subject, relation, target)
+        if candidate:
+            target_key, alias_proof = candidate
+            matches = [target_key]
     if len(matches) != 1 or qualified_candidates(target, graph.entities, language):
         return "unbound_target", None
     target_key = matches[0]
     target_label = _attributes(graph.entities[target_key]).get("nazov") or _attributes(graph.entities[target_key]).get("name") or target_key
     if not isinstance(target_label,str) or qualified_candidates(target_label,graph.entities,language):
         return "unbound_target", None
-    if language=="SK" and material_relation and exact(target) not in {exact(target_key),exact(target_label),literal}:
+    if language=="SK" and material_relation and not alias_proof and exact(target) not in {exact(target_key),exact(target_label),literal}:
         return "proposed_target_mismatch", None
     from professor.content_quality import classify_content
     from professor.technic_explanation import is_topic_fragment
@@ -569,7 +576,7 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
     target_label = target_attrs.get("nazov") or target_attrs.get("name") or target_key
     if not isinstance(target_label, str) or not spelling_equivalent(target_key, target_label):
         return "unbound_target", None
-    permitted = {exact(target_key), exact(target_label)}
+    permitted = {exact(alias_proof["alias_name"])} if alias_proof else {exact(target_key), exact(target_label)}
     # Productive -cia action nouns have deterministic forms; no fuzzy
     # general lemmatization is accepted as evidence.
     if language == "SK" and relation == "vzniká procesom":
@@ -613,12 +620,25 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
         quarantined = quarantine_records({"quality_quarantine": getattr(graph, "quality_quarantine", [])})
     except (OSError, ValueError, TypeError):
         return "denial_registry_unavailable", None
-    if any(assertion(language, subject, label, target_key) in denials for label in family):
+    identities = {target_key}
+    if alias_proof:
+        identities.add(alias_proof["alias_name"])
+        alias_name = alias_proof["alias_name"]
+        alias_kinds = {"alias", "synonymum", "canonical"}
+        if any(assertion(language, alias_name, label, target_key) in denials for label in alias_kinds):
+            return "denied_by_anti_graph", None
+        if any(item["kind"] == "relation" and
+               all(isinstance(item["record"].get(k),str) for k in ("source","target","relation")) and
+               key(item["record"].get("source","")) == key(alias_name) and
+               key(item["record"].get("target","")) == key(target_key) and
+               key(item["record"].get("relation","")) in alias_kinds for item in quarantined):
+            return "quarantined_assertion", None
+    if any(assertion(language, subject, label, identity) in denials for label in family for identity in identities):
         return "denied_by_anti_graph", None
     def same(edge):
         return (all(isinstance(edge.get(k),str) for k in ("source","relation","target"))
                 and key(edge["source"]) == key(subject)
-                and key(edge["target"]) == key(target_key)
+                and key(edge["target"]) in {key(identity) for identity in identities}
                 and key(edge["relation"]) in family)
     if any(item["kind"] == "relation" and same(item["record"]) for item in quarantined):
         return "quarantined_assertion", None
@@ -626,7 +646,7 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
     if any(e.get("negated") is True or e.get("polarity") == "negative"
            or e.get("status") in tuple(_INACTIVE) for e in matching):
         return "conflicting_record", None
-    if matching:
+    if any(key(e["target"]) == key(target_key) for e in matching):
         return "already_stored", None
     # An asserted class cannot be its own descendant.
     if relation in {"is_a", "patrí medzi"}:
@@ -649,5 +669,6 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
         **source, "evidence": evidence, "source_attribute": field,
         "verification_status": "supported_by_stored_source",
         "professor_rule": "explicit_stored_sentence_v1",
+        **alias_proof,
         **({"source_list_size": str(member_count)} if member_count > 1 else {}),
     }

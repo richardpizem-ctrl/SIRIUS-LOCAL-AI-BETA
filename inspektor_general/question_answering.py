@@ -863,6 +863,10 @@ def _collect_evidence(request, entities, edges):
         return record.get("negated") is True or record.get("polarity") == "negative"
 
     def final_record(record):
+        if record.get("alias_binding"):
+            from .professor_aliases import binding_current
+            if not binding_current(record, entities, edges, request.language):
+                return False
         return record.get("status") not in ("pending", "proposed", "quarantined", "draft", "rejected")
 
     rows = []

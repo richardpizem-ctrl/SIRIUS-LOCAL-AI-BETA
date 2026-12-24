@@ -102,7 +102,7 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
             text = items[0].text()
         compact = request.aspect in {("what", "overview"), CONDITIONAL_CAUSE}
         sources = list(dict.fromkeys(value for item in items for name, value in item.sources
-                                     if name not in {"evidence", "verification_status", "source_list_size"}
+                                     if name not in {"evidence", "verification_status", "source_list_size", "alias_name", "alias_evidence", "alias_binding"}
                                      and (not compact or "url" not in name)))
         sources = ["unknown source" if en and s == "neznámy" else s for s in sources]
         if request.aspect == ("what", "overview") and c.predicate not in {"overview_intro", "zhrnutie", "overview", "definition", "definition_brief", "text"}:
@@ -252,11 +252,14 @@ def explain_trace(trace, language):
             provenance = evidence["provenance"]
             sources = ["unknown source" if en and s == "neznámy" else s
                        for s in dict.fromkeys(v for k,v in provenance.items()
-                                             if k not in {"evidence","verification_status","source_list_size"})]
+                                             if k not in {"evidence","verification_status","source_list_size","alias_name","alias_evidence","alias_binding"})]
             lines.append(f"  {eid}: {evidence['text']} [{', '.join(sources)}]")
             if provenance.get("verification_status") == "supported_by_stored_source" and provenance.get("evidence"):
                 label = "Excerpt from stored source" if en else "Veta z uloženého zdroja"
                 lines.append(f"    {label}: {provenance['evidence']}")
+            if provenance.get("alias_binding") and provenance.get("alias_evidence"):
+                label = "Name binding evidence" if en else "Podklad priradenia názvu"
+                lines.append(f"    {label} ({provenance['alias_name']}): {provenance['alias_evidence']}")
     if trace.get("conflicting_local_records"):
         lines.append("Older conflicting records not used:" if en else "Staršie rozporné údaje nepoužité:")
         for item in trace["conflicting_local_records"][:LIMIT]:
