@@ -12,7 +12,23 @@ DIET = ("what", "diet")
 REQUIREMENTS = ("what", "requirements")
 PLANET_ORDER = ("what", "planet_order_from_sun")
 USERS_OF = ("what", "users_of")
-REVERSE_ASPECTS = {PRODUCTS_FROM, USERS_OF}
+INPUTS_USED = ("what", "inputs_used")
+CONTENTS = ("what", "contents")
+MEMBERSHIP = ("what", "membership")
+# Slovak "čo používa X" can denote either endpoint. Choose only a
+# supported direction, or explicitly ask rather than reverse a fact.
+USE_DIRECTION = ("what", "use_direction")
+CONTENT_DIRECTION = ("what", "content_direction")
+CONTAINERS_OF = ("what", "containers_of")
+REVERSE_ASPECTS = {PRODUCTS_FROM, USERS_OF, CONTAINERS_OF}
+PROVED_RELATIONS = {INPUTS_USED, CONTENTS, MEMBERSHIP, CONTAINERS_OF}
+NEGATIVE_RELATIONS = {
+    INPUTS_USED: {"nepouziva", "nepouzivaju", "nevyuziva", "nevyuzivaju", "does not use", "do not use"},
+    USERS_OF: {"nepouziva", "nepouzivaju", "nevyuziva", "nevyuzivaju", "does not use", "do not use"},
+    CONTENTS: {"neobsahuje", "neobsahuju", "does not contain", "do not contain"},
+    CONTAINERS_OF: {"neobsahuje", "neobsahuju", "does not contain", "do not contain"},
+    MEMBERSHIP: {"nepatri medzi", "nepatria medzi", "does not belong to", "do not belong to"},
+}
 ATOMIC_NUMBER = ("what", "atomic_number")
 SYMBOL = ("what", "symbol")
 LATIN_NAME = ("what", "latin_name")
@@ -75,8 +91,8 @@ def count_followup_topic(text, language):
     return None
 
 
-NEW_ASPECTS = {HABITAT, DIET, REQUIREMENTS, PLANET_ORDER, INGREDIENTS, OXIDE_COMPOSITION, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF,
-               *REFERENCE_PROPERTIES, *COUNT_LABELS}
+NEW_ASPECTS = {HABITAT, DIET, REQUIREMENTS, PLANET_ORDER, INGREDIENTS, OXIDE_COMPOSITION, MATERIAL, PRODUCTS_FROM, MILK_TYPE, USE, USERS_OF, INPUTS_USED, CONTENTS, MEMBERSHIP, USE_DIRECTION, CONTENT_DIRECTION, CONTAINERS_OF,
+               *REFERENCE_PROPERTIES, *COUNT_LABELS, ("what", "classification")}
 
 MATERIAL_REL = {"vyraba sa z", "vyrobene z", "stavia sa z", "material", "made from", "made of", "material of"}
 MILK_REL = {"druh mlieka", "milk type", *MATERIAL_REL}
@@ -86,6 +102,7 @@ ATTRIBUTE_KEYS = {
     REQUIREMENTS: {"requirements","needs","potrebuje","potreby","poziadavky"},
     PLANET_ORDER: {"planet_order_from_sun"},
     INGREDIENTS: {"composition", "ingredients", "zlozenie", "zlozky"},
+    CONTENTS: {"composition", "ingredients", "zlozenie", "zlozky", "envoy_aspect_composition"},
     OXIDE_COMPOSITION: {"oxide_composition"},
     MATERIAL: {"materials", "material", "made_from", "vyrobene_z"},
     MILK_TYPE: {"milk_type", "druh_mlieka"},
@@ -107,7 +124,12 @@ RELATION_KEYS = {
     MILK_TYPE: MILK_REL,
     USE: {"pouziva sa", "pouziva sa na", "vyuziva sa na", "sluzi", "sluzi na", "used for",
           "is used for", "has use", "serves as", "has purpose"},
-    USERS_OF: {"pouziva", "pouzivaju", "uses", "use"},
+    USERS_OF: {"pouziva", "pouzivaju", "vyuziva", "vyuzivaju", "uses", "use"},
+    INPUTS_USED: {"pouziva", "pouzivaju", "vyuziva", "vyuzivaju", "uses", "use"},
+    CONTENTS: {"obsahuje", "obsahuju", "contains", "contain"},
+    CONTAINERS_OF: {"obsahuje", "obsahuju", "contains", "contain"},
+    # Direct group membership is not necessarily a transitive subclass link.
+    MEMBERSHIP: {"patri medzi", "patria medzi", "belongs to", "je druh", "is a type of", "is a kind of", "is a"},
     ATOMIC_NUMBER: {"ma protonove cislo", "has atomic number"},
     SYMBOL: {"ma znacku", "has symbol"},
     LATIN_NAME: {"ma latinsky nazov", "has the latin name"},
@@ -137,7 +159,14 @@ SK = (
     (MATERIAL, r"(?:z akych surovin|z akych materialov) sa vyrab(?:a|aju) (.+)"),
     (OXIDE_COMPOSITION, r"ake oxidy obsahuje (.+)"),
     (MATERIAL, r"z coho sa vyrab(?:a|aju) (.+)"),
-    (USERS_OF, r"(?:co|kto|aky stroj|ktory stroj|ake stroje|ktore stroje|ake zariadenia) (?:pouziva|pouzivaju|vyuziva|vyuzivaju) (.+)"),
+    (CONTENTS, r"co (.+?) (?:obsahuje|obsahuju)"),
+    (CONTENT_DIRECTION, r"co (?:obsahuje|obsahuju) (.+)"),
+    (CONTAINERS_OF, r"(?:kto alebo co|co alebo kto) (?:obsahuje|obsahuju) (.+)"),
+    (MEMBERSHIP, r"(?:kam (?:patri|patria)|do akej skupiny (?:patri|patria)|medzi co (?:patri|patria)) (.+)"),
+    (MEMBERSHIP, r"do akej skupiny (.+?) (?:patri|patria)"),
+    (INPUTS_USED, r"co (.+?) (?:pouziva|pouzivaju|vyuziva|vyuzivaju)"),
+    (USE_DIRECTION, r"co (?:pouziva|pouzivaju|vyuziva|vyuzivaju) (.+)"),
+    (USERS_OF, r"(?:kto|aky stroj|ktory stroj|ake stroje|ktore stroje|ake zariadenia) (?:pouziva|pouzivaju|vyuziva|vyuzivaju) (.+)"),
     (USE, r"(?:na ?co|na aky ucel) (?:sa )?(?:pouziva(?:ju)?|pouzivame|vyuziva(?:ju)?|sluzi(?:a)?) (.+)"),
     (USE, r"(?:na ?co|k comu) (.+?) (?:sluzi(?:a)?|sa pouziva(?:ju)?)"),
     (USE, r"k comu (?:sluzi(?:a)?|sa pouziva(?:ju)?) (.+)"),
@@ -156,6 +185,11 @@ EN = (
     (MATERIAL, r"(?:what|which) (?:raw materials|materials) (?:are used to make|go into making) (.+)"),
     (OXIDE_COMPOSITION, r"(?:what|which) oxides (?:does|do) (.+?) contain"),
     (MATERIAL, r"what (?:is|are) (.+?) made (?:of|from)"),
+    (CONTENTS, r"what (?:do|does) (.+?) contain"),
+    (INPUTS_USED, r"what (?:do|does) (.+?) use"),
+    (CONTAINERS_OF, r"what (?:contains|contain) (.+)"),
+    (MEMBERSHIP, r"(?:what|which) group (?:does|do) (.+?) belong to"),
+    (("what", "classification"), r"what (?:is|are) (.+?) classified as"),
     (USERS_OF, r"(?:what|who|(?:what|which) (?:machines?|devices?|tools?)) (?:use|uses) (.+)"),
     (USE, r"what (?:is|are) (.+?) used for"),
     (USE, r"what (?:do|does) (?:people|you|we|they) use (.+?) for"),

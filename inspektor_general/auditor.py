@@ -7,7 +7,8 @@ from .explanation_contract import (
     condition_matches, definition_relation, key, overview_relation, taxonomy_relation,
 )
 
-from .question_types import REVERSE_ASPECTS, MILK_TYPE, COUNT_LABELS, count_value, milk_value
+from .question_types import (REVERSE_ASPECTS, MILK_TYPE, COUNT_LABELS, count_value, milk_value,
+                             PROVED_RELATIONS, USERS_OF, CONTENTS, NEGATIVE_RELATIONS)
 from .topic_resolution import check_topic
 
 ANTI_GRAPH_LIMIT = 128 * 1024
@@ -73,11 +74,17 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         if (request.aspect == CONDITIONAL_CAUSE and language == request.language
                 and subject == key(request.entity) and condition_matches(request, predicate)):
             return language, subject, request.condition, value
+        # Treat spelling/number variants within the same queried predicate
+        # as one denial. Generic membership is *not* a transitive type rule.
+        if request.aspect in PROVED_RELATIONS | {USERS_OF}:
+            label = key(predicate).replace("_", " ")
+            if label in set(relation_keys) | NEGATIVE_RELATIONS.get(request.aspect, set()):
+                return language, subject, request.aspect[1], value
         return identity
 
     negatives = {audit_identity(assertion(item.language, item.subject, item.predicate, item.value))
                  for item in evidence if item.negative}
-    effective_denials = ({audit_identity(item) for item in denials} if request.aspect == CONDITIONAL_CAUSE else denials)
+    effective_denials = {audit_identity(item) for item in denials}
     blocked = negatives | effective_denials
 
     def check(claim):
@@ -151,6 +158,12 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                     or (claim.rule == ATTRIBUTE and p.kind != "attribute")
                     or (claim.rule == RELATION and p.kind != "relation")):
                 return "claim_differs_from_evidence"
+            if request.aspect in PROVED_RELATIONS:
+                from .direct_fact import traceable
+                endpoint = p.value if request.aspect in REVERSE_ASPECTS else p.subject
+                if ((p.kind != "relation" and request.aspect != CONTENTS)
+                        or endpoint != request.entity or not traceable(dict(p.sources))):
+                    return "unverified_relation_origin"
             if request.aspect == CLASSIFICATION:
                 if p.kind != "relation" or not taxonomy_relation(p.predicate):
                     return "wrong_question_aspect"

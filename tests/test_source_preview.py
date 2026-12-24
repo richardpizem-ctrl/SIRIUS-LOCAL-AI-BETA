@@ -135,6 +135,26 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                     status,res=ask_app(q,lang,"fixture-panel-token")
                     assert status==200 and res["inspektor"]["intent"]=="PROFESSOR_PROPOSALS",res
                     assert not res.get("entity") and not res.get("cookbook_confirmation"),res
+                # New learned relation questions in the real HTTP dispatcher.
+                # Fixture-only records are not persisted to a live graph.
+                for lang,subject,relation,target,q in (
+                    ("SK","sk fixture obsah","obsahuje","sk fixture zlozka","Čo obsahuje sk fixture obsah?"),
+                    ("SK","sk fixture vstup","používa","sk fixture nastroj","Čo používa sk fixture vstup?"),
+                    ("SK","sk fixture trieda","patrí medzi","sk fixture skupina","Kam patrí sk fixture trieda?"),
+                    ("EN","en fixture content","contains","en fixture component","What does en fixture content contain?"),
+                    ("EN","en fixture input","uses","en fixture tool","What does en fixture input use?"),
+                    ("EN","en fixture classification","is_a","en fixture group","What is en fixture classification classified as?"),
+                ):
+                    graph=app.runtime.kg_en if lang=="EN" else app.runtime.kg_sk
+                    graph.add_relation(subject,relation,target)
+                    edge=graph.find_relation(subject,relation,target)
+                    edge.update(origin="fixture",source_url="https://example.test/record")
+                    status,res=ask_app(q,lang,"fixture-panel-token")
+                    assert status==200 and res["answer_state"]=="supported",res
+                    assert res["audit_trace"]["verdict"]=="audited",res
+                    assert [(x["subject"],x["predicate"],x["value"]) for x in res["audit_trace"]["claims"]]==[(subject,relation,target)],res
+                    assert "https://example.test/record" in res["source_details"],res
+                    graph.remove_relation(subject,relation,target)
                 point13_dialog_baseline=window.create_confirmation_dialog.call_count
                 # Point 13: commands supersede old consent, never become
                 # search proposals or trigger a native application dialog.
