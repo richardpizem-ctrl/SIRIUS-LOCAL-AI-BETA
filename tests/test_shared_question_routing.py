@@ -881,6 +881,7 @@ def load_tests(loader, suite, pattern):
         for name in (
             "test_animal_taxonomy", "test_chemical_notation", "test_comparison_profiles",
             "test_earth_reference", "test_element_classification",
+            "test_learned_relation_queries",
         ):
             suite.addTests(loader.loadTestsFromName(name))
     return suite

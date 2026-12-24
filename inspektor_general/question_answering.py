@@ -255,7 +255,7 @@ def conversational_surface(text, language):
             else:
                 # The same typed predicates also have embedded word order.
                 # Preserve subject and every qualifier; do not infer new facts.
-                indirect = re.fullmatch(r"what\s+(.+?)\s+(is|are)\s+(used for|made of|made from)[?!. ]*", body, re.I)
+                indirect = re.fullmatch(r"what\s+(.+?)\s+(is|are)\s+(used for|made of|made from|classified as)[?!. ]*", body, re.I)
                 if indirect and not re.match(r"(?:is|are)\b", indirect[1], re.I):
                     body = f"What {indirect[2]} {indirect[1]} {indirect[3]}?"
                 else:
@@ -265,7 +265,7 @@ def conversational_surface(text, language):
                         singular = verb.endswith("s")
                         body = f"{indirect[1]} {'does' if singular else 'do'} {indirect[2]} {verb[:-1] if singular else verb}?"
                     else:
-                        indirect = re.fullmatch(r"(where|what)\s+(.+?)\s+(lives?|eats?|needs?|requires?|consists? of)[?!. ]*", body, re.I)
+                        indirect = re.fullmatch(r"(where|what)\s+(.+?)\s+(lives?|eats?|needs?|requires?|consists? of|contains?|uses?)[?!. ]*", body, re.I)
                         if indirect and not re.match(r"(?:do|does|did|is|are)\b", indirect[2], re.I):
                             verb = indirect[3].lower().split()
                             singular = verb[0].endswith("s")
@@ -756,6 +756,36 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             base["candidates"] = [requested, entity]
         return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
                 "message": message, "response": message, "audit_trace": trace}
+    if aspect in {types.USE_DIRECTION, types.CONTENT_DIRECTION}:
+        # Slovak "čo [verb] X" can denote either endpoint. An inflected
+        # object cannot be a nominative subject here. For an ambiguous
+        # spelling use only the single evidenced direction, or clarify.
+        from dataclasses import replace
+        usage = aspect == types.USE_DIRECTION
+        outgoing, incoming = ((types.INPUTS_USED, types.USERS_OF) if usage
+                              else (types.CONTENTS, types.CONTAINERS_OF))
+        verb = "používa" if usage else "obsahuje"
+        candidates = (incoming,) if route == "inflection" else (outgoing, incoming)
+        supported = [candidate for candidate in candidates
+                     if _collect_evidence(replace(request, aspect=candidate), entities, edges)]
+        # Do not silently substitute an incoming edge for a possible
+        # nominative subject with no outgoing fact (e.g. "čo používa páka").
+        # The reverse is available explicitly, or with a resolved object case.
+        if len(candidates) != 1 and supported != [outgoing]:
+            reverse = "Kto používa" if usage else "Kto alebo čo obsahuje"
+            message = (f'SIRIUS: Spresni smer otázky. Napíš „Čo {entity} {verb}?“ '
+                       f'alebo „{reverse} {entity}?“.')
+            return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
+                    "message": message, "response": message}
+        aspect = supported[0] if supported else candidates[0]
+        question = {**question, "aspect": aspect[1]}
+        base["question"] = dict(question)
+        request = replace(request, aspect=aspect)
+    elif not en and route == "inflection" and aspect in {types.CONTENTS, types.INPUTS_USED, types.MEMBERSHIP}:
+        # A non-nominative form is not an explicit subject of these questions.
+        message = f'SIRIUS: Spresni podmet otázky celým názvom „{entity}“.'
+        return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
+                "message": message, "response": message}
     snapshot = _collect_evidence(request, entities, edges)
     if consumer is not None:
         snapshot = tuple(item for item in snapshot if item.subject == consumer)
@@ -790,6 +820,10 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             types.PRODUCTS_FROM: ('výrobky z tohto materiálu', 'products made from this material'),
             types.MILK_TYPE: ('druh použitého mlieka', 'type of milk'),
             types.USE: ('použitie', 'use'),
+            types.CONTENTS: ('obsah', 'contents'),
+            types.INPUTS_USED: ('čo pojem používa', 'what the topic uses'),
+            types.CONTAINERS_OF: ('čo obsahuje tento pojem', 'what contains this topic'),
+            types.MEMBERSHIP: ('zaradenie do skupiny', 'group membership'),
             types.HABITAT: ('výskyt', 'habitat'),
             types.DIET: ('potravu', 'diet'),
             types.REQUIREMENTS: ('potrebné podmienky', 'requirements'),
@@ -833,7 +867,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         message = note + "\n" + message
         base["topic_typo_recovered"] = True
     partial_source_list = False
-    if lines and aspect in {types.MATERIAL, types.INGREDIENTS}:
+    if lines and aspect in {types.MATERIAL, types.INGREDIENTS, types.CONTENTS}:
         groups = {}
         for record in trace["evidence"]:
             provenance=record.get("provenance",{})
@@ -860,7 +894,9 @@ def _collect_evidence(request, entities, edges):
     from .explanation_contract import CLASSIFICATION, CONDITIONAL_CAUSE, Evidence, Request, condition_matches, key, taxonomy_relation
 
     def voted_negative(record):
-        return record.get("negated") is True or record.get("polarity") == "negative"
+        return (record.get("negated") is True or record.get("polarity") == "negative"
+                or normalize(str(record.get("relation") or "")).replace("_", " ")
+                in types.NEGATIVE_RELATIONS.get(request.aspect, ()))
 
     def final_record(record):
         if record.get("alias_binding"):
@@ -1008,11 +1044,17 @@ def _collect_evidence(request, entities, edges):
                     and definition_relation(e["relation"], e["target"], request.language)]
     elif aspect in types.REVERSE_ASPECTS:
         selected = [e for e in edges if final_record(e) and normalize(e["target"]) == normalize(entity)
-                    and normalize(e["relation"]).replace("_", " ") in RELATIONS[aspect]
-                    and (aspect != types.USERS_OF or (e["target"] == entity and e["source"] in entities))]
+                    and normalize(e["relation"]).replace("_", " ") in set(RELATIONS[aspect]) | types.NEGATIVE_RELATIONS.get(aspect, set())
+                    and (aspect not in {types.USERS_OF, types.CONTAINERS_OF} or (e["target"] == entity and e["source"] in entities))]
     else:
         selected = [e for e in edges if final_record(e) and normalize(e["source"]) == normalize(entity)
-                    and normalize(e["relation"]).replace("_", " ") in RELATIONS.get(aspect, ())]
+                    and normalize(e["relation"]).replace("_", " ") in set(RELATIONS.get(aspect, ())) | types.NEGATIVE_RELATIONS.get(aspect, set())
+                    and (aspect not in {types.CONTENTS, types.INPUTS_USED, types.MEMBERSHIP}
+                         or (e["source"] == entity and e["target"] in entities))]
+    if aspect == types.CONTENTS and selected:
+        # Prefer exact directed rows. A composition paragraph is a fallback,
+        # not a way to bypass a negative or contradicted typed relationship.
+        rows.clear()
     if aspect == types.MILK_TYPE:
         selected = [e for e in selected if types.milk_value(e["relation"], e["target"], normalize)]
     if aspect == types.USE and not rows and not selected:
