@@ -245,6 +245,18 @@ class InspectorGeneral:
                     result["answer_state"] = answer_state(result)
                     session.last_source_details = result["source_details"]
                     return result
+                if "logical_confirmation" not in data and norm in (
+                    {"navrhy profesora", "ukaz navrhy profesora", "zobraz navrhy profesora", "navrhy professora", "ukaz navrhy professora", "zobraz navrhy professora", "co navrhol professor", "co navrhol profesor", "ake navrhy ma professor", "ake navrhy ma profesor"}
+                    if not en else {"professor proposals", "show professor proposals", "show professor's proposals", "what has professor proposed", "what did professor propose"}):
+                    from professor.technic_explanation import relationship_queue_summary
+                    self._clear_pending()
+                    session = self.sessions[key] = ConversationSession()
+                    result = self.reply(relationship_queue_summary(language), language, "PROFESSOR_PROPOSALS")
+                    result["source_details"] = ("Local proposal queue; these are not confirmed graph facts."
+                        if en else "Lokálna fronta návrhov; nejde o potvrdené fakty grafu.")
+                    result["answer_state"] = "informational"
+                    session.last_source_details = result["source_details"]
+                    return result
                 if norm in self.SOURCE_QUESTIONS[language]:
                     self._clear_pending()
                     session.pending_tool = session.pending_directory = None

@@ -88,6 +88,11 @@ def _provenance(edge, entities):
         value = edge.get(key)
         if isinstance(value, str) and value.strip():
             result[key] = value
+    if edge.get("professor_rule") == "explicit_stored_sentence_v1":
+        for key in ("article_title", "evidence", "verification_status", "source_list_size"):
+            value = edge.get(key)
+            if isinstance(value, str) and value.strip():
+                result[key] = value
     attrs = _attributes(entities.get(edge.get("source")))
     for key, output in (("envoy_source_url", "entity_source_url"),
                         ("source_url", "entity_reference"),
