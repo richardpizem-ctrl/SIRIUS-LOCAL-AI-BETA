@@ -129,6 +129,12 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 status,res=ask_app("ÁNO","SK","fixture-panel-token")
                 assert res["inspektor"]["intent"]=="NO_PENDING_REQUEST",res
                 spawn.assert_not_called()
+                # The local Professor review list is a real panel route,
+                # not an unknown knowledge topic or a network action.
+                for lang,q in (("SK","Návrhy Professora"),("EN","Show professor proposals")):
+                    status,res=ask_app(q,lang,"fixture-panel-token")
+                    assert status==200 and res["inspektor"]["intent"]=="PROFESSOR_PROPOSALS",res
+                    assert not res.get("entity") and not res.get("cookbook_confirmation"),res
                 point13_dialog_baseline=window.create_confirmation_dialog.call_count
                 # Point 13: commands supersede old consent, never become
                 # search proposals or trigger a native application dialog.

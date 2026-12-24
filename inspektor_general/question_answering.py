@@ -832,8 +832,26 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         note = f"Interpreting this as «{entity}»." if en else f"Rozpoznaný pojem: „{entity}“."
         message = note + "\n" + message
         base["topic_typo_recovered"] = True
+    partial_source_list = False
+    if lines and aspect in {types.MATERIAL, types.INGREDIENTS}:
+        groups = {}
+        for record in trace["evidence"]:
+            provenance=record.get("provenance",{})
+            count=provenance.get("source_list_size")
+            rel=record.get("relation",{})
+            if (provenance.get("verification_status")!="supported_by_stored_source"
+                    or not isinstance(count,str) or not count.isdigit()
+                    or not rel.get("target")):
+                continue
+            group=(provenance.get("source_url"),provenance.get("evidence"),rel.get("relation"))
+            expected,values=groups.setdefault(group,(int(count),set()))
+            values.add(rel["target"])
+        partial_source_list=any(len(values)<expected for expected,values in groups.values())
+        if partial_source_list:
+            message += ("\nThe recorded source lists additional materials not yet linked in this answer." if en else
+                        "\nUložený zdroj uvádza aj ďalšie suroviny, ktoré v tejto odpovedi ešte nie sú prepojené.")
     return {**base, "status": "OK", "entity": entity, "evidence": trace["evidence"], "audit_trace": trace,
-            "knowledge_gap": not bool(lines), "message": "SIRIUS: " + message,
+            "knowledge_gap": not bool(lines) or partial_source_list, "message": "SIRIUS: " + message,
             "response": "SIRIUS: " + message}
 
 def _collect_evidence(request, entities, edges):

@@ -646,7 +646,7 @@ class SiriusOrchestrator:
         from runtime5.TECHNIC import explore, topic_fact_inventory
         from professor.content_quality import classify_content, professor_evidence_filter
         from professor.technic_explanation import enrich_explanation, explanation, idle_topic_priority, related_topics, topic_index
-        from professor.technic_explanation import formation_proposal, is_incomplete_target, protected_topics, topic_aliases
+        from professor.technic_explanation import relationship_batch, is_incomplete_target, protected_topics, topic_aliases
         from runtime5.deterministic_synthesis import rephrase_explanation
         from runtime5.diagnostics import professor_decision
 
@@ -687,17 +687,9 @@ class SiriusOrchestrator:
         if yield_before_scan():
             return
         supported = inventory.keys() | protected
-        candidate = formation_proposal("rosa", kg.get_attributes("rosa") or {}, language)
-        proposal_signature = tuple(candidate.values()) if candidate else None
-        reported = getattr(self, "_reported_formation_proposal", None)
-        if candidate and proposal_signature != reported:
-            already_stored = any(
-                all(row.get(key) == candidate[key] for key in ("source", "relation", "target"))
-                for row in kg.relations
-            )
-            if not already_stored:
-                professor_decision(language, "rosa", "formation_relation_proposed", proposal=candidate)
-            self._reported_formation_proposal = proposal_signature
+        relationship_batch(self, kg, language, graph_path, foreground_pending)
+        if yield_before_scan():
+            return
         index = {phrase: keys & supported for phrase, keys in index.items() if keys & supported}
         named_topics = {key for keys in index.values() for key in keys}
         priorities = {key: idle_topic_priority(key, language, inventory.get(key, ()))

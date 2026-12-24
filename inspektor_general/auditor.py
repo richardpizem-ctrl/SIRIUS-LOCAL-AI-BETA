@@ -339,3 +339,315 @@ def inspect_quantified(request, evidence, draft, denials):
         if taxonomy_path(w,b,evidence) or any(e.subject==w and e.value==b and not e.negative and e.predicate=="diet_class" for e in evidence):
             return reject("contradictory_evidence")
     return Verdict("audited", claims=(claim,))
+
+
+# Professor's write gate. Unlike an explanation audit this checks an actual
+# proposed new edge against the currently stored original article. It does
+# not call Professor's extraction routine or accept its interpretation.
+_PROFESSOR_VERBS = {
+    "SK": {
+        "is_a": r"je (?:druh|typ)",
+        "patrí medzi": r"patr(?:í|ia) medzi",
+        "obsahuje": r"obsahuj(?:e|ú)",
+        "používa": r"použív(?:a|ajú)",
+        "vytvára": r"vytvár(?:a|ajú)",
+        "potrebuje": r"potrebuj(?:e|ú)",
+        "žije v": r"ži(?:je|jú) v",
+        "vyrába sa z": r"sa vyráb(?:a|ajú) z",
+        "vyrába sa pomocou": r"sa vyráb(?:a|ajú) pomocou",
+        "používa sa na": r"sa (?:použív|využív)(?:a|ajú) na",
+        "vzniká procesom": r"vznik(?:á|ajú)(?: procesom)?",
+    },
+    "EN": {
+        "is_a": r"(?:is|are) (?:a|an)(?: (?:type|kind|species) of)?",
+        "contains": r"contains?",
+        "uses": r"uses?",
+        "produces": r"produces?",
+        "requires": r"requires?",
+        "lives in": r"lives? in",
+        "made from": r"(?:is|are) made from",
+        "made of": r"(?:is|are) made of",
+        "produced using": r"(?:is|are) produced using",
+        "used for": r"(?:is|are) used for",
+        "forms through": r"(?:forms?|(?:is|are) formed) (?:by|through)",
+    },
+}
+_INACTIVE = {"pending", "proposed", "quarantined", "draft", "rejected"}
+_PROFESSOR_FIELDS = {"formation", "zhrnutie", "definition", "definition_brief", "summary"}
+_PROFESSOR_REL_FAMILIES = (
+    {"is_a", "je druh", "is a type of", "is a kind of"},
+    {"patri medzi", "belongs to"},
+    {"obsahuje", "contains", "sklada sa z", "consists of"},
+    {"vyraba sa z", "made from", "vyrobene z"},
+    {"made of", "material of", "material"},
+    {"vyraba sa pomocou", "produced using"},
+    {"pouziva sa na", "pouziva sa", "vyuziva sa na", "used for", "is used for", "has use"},
+    {"vznika procesom", "forms through", "formation process"},
+    {"pouziva", "pouzivaju", "uses", "use"},
+    {"vytvara", "produces"},
+    {"potrebuje", "vyzaduje", "requires", "needs"},
+    {"zije v", "lives in", "vyskytuje sa v", "found in"},
+)
+
+
+def _professor_family(relation):
+    norm = key(relation)
+    return next((family for family in _PROFESSOR_REL_FAMILIES if norm in family), {norm})
+
+
+def _professor_material_form(literal,label):
+    """Independently check bounded Slovak genitive forms of a known label.
+    No suffix-stripped string is accepted unless an exact, real node is
+    uniquely identified. Each pair of words must align.
+    """
+    from .topic_resolution import exact
+    left,right=exact(literal).split(),exact(label).split()
+    if len(left)!=len(right) or not 1<=len(left)<=7:
+        return False
+    for i,(surface,word) in enumerate(zip(left,right)):
+        variants={word}
+        if i<len(right)-1:
+            if word.endswith("ý"):variants.add(word[:-1]+"ého")
+            if word.endswith("é"):variants.add(word[:-1]+"ých")
+        else:
+            if word.endswith("a"):variants.update({word[:-1]+"y",word[:-1]+"e"})
+            elif word.endswith("o"):variants.add(word[:-1]+"a")
+            elif word.endswith("inky"):variants.add(word[:-4]+"iniek")
+            elif len(word)>2 and word[-1] in "bcčdďfghjklľĺmnňpqrŕsštťvzž":
+                variants.add(word+"u")
+        if surface not in variants:
+            return False
+    return True
+
+
+def _professor_material_member(body, subject_pattern, literal, relation, language):
+    """Reconstruct the asserted list independently, including its scope.
+    A process aid is never evidence that it is an ingredient or material.
+    """
+    import re
+    if re.search(r"\b(?:not|never|may|might|usually|sometimes|only|or|nie|nikdy|môže|môžu|niekedy|najčastejšie|obvykle|bežne|iba|alebo)\b",body):
+        return False
+    if language=="SK":
+        m=re.fullmatch(subject_pattern+r" (?:je [^.!?;]{1,100}? )?"
+                       r"(?:sa vyráb(?:a|ajú)|vyrában[ýáéí]|vyroben[ýáéí]) z (.+)",body)
+        if not m:return False
+        split=re.split(r"\s+(?:pomocou|s použitím)\s+",m[1],maxsplit=1)
+        role,aid="vyrába sa z","vyrába sa pomocou"
+        divider=r",\s*|\s+a\s+"
+    else:
+        m=re.fullmatch(subject_pattern+r" (?:is|are) (?:[^.!?;]{1,100}? )?"
+                       r"(?:made|produced|brewed) (from|of) (.+)",body)
+        if not m:return False
+        split=re.split(r"\s+(?:using|with the aid of)\s+",m[2],maxsplit=1)
+        role,aid="made "+m[1],"produced using"
+        divider=r",\s*(?:and\s+)?|\s+and\s+"
+    rows=[(role,s.strip()) for s in re.split(divider,split[0])]
+    if len(split)==2:rows.extend((aid,s.strip()) for s in re.split(divider,split[1]))
+    if language=="EN":
+        rows=[(r,re.sub(r"^(?:a|an|the)\s+","",s)) for r,s in rows]
+    if len(rows)>8 or any(not re.fullmatch(r"[^\W\d_]+(?:[ -][^\W\d_]+){0,6}",s,re.UNICODE)
+                          for _,s in rows):
+        return False
+    return len({name for role_name,name in rows if role_name == relation}) if (relation,literal) in rows else 0
+
+
+def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=None):
+    """Return (reason, edge_or_none). Only explicit sourced assertions with
+    safe identity and no known conflict become graph edges.
+
+    This proves support in a saved article, not independent factual truth.
+    Never create new topic identities, waive denial or accept an ambiguous
+    label merely because a proposal repeated.
+    """
+    import re
+    from urllib.parse import unquote
+    from .topic_resolution import exact, exact_label_matches, qualified_candidates, spelling_equivalent
+    from runtime5.TECHNIC import _attributes, _edges
+    from runtime5.kg_quality_review import quarantine_records
+    from runtime5.envoy_normalizer_5 import article_lead, complete_article_excerpt, disambiguation_intro
+    required = {"language", "source", "relation", "target", "literal_target",
+                "attribute", "evidence", "condition", "provenance"}
+    if (language not in _PROFESSOR_VERBS or not isinstance(proposal, dict)
+            or set(proposal) != required or proposal.get("language") != language
+            or not all(isinstance(proposal[k], str) for k in required - {"provenance"})
+            or not isinstance(proposal["provenance"], dict)):
+        return "invalid_contract", None
+    subject, relation, target = (proposal[k] for k in ("source", "relation", "target"))
+    verb = _PROFESSOR_VERBS[language].get(relation)
+    field = proposal["attribute"]
+    if relation in {"je","is"}:
+        return "copula_needs_review", None
+    if not verb or field not in _PROFESSOR_FIELDS or subject not in graph.entities:
+        return "invalid_contract", None
+    # Short chemical notation is case-sensitive and cannot safely use this casefolded grammar.
+    if any(re.fullmatch(r"[a-z]{1,2}", exact(name)) for name in (subject, target)):
+        return "notation_needs_typed_reference", None
+    edges = _edges(graph)
+    source_attrs = _attributes(graph.entities[subject])
+    source_name = source_attrs.get("nazov") or source_attrs.get("name") or subject
+    if not isinstance(source_name, str) or not spelling_equivalent(subject, source_name):
+        return "ambiguous_source", None
+    if exact_label_matches(source_name, graph.entities, edges, language) != [subject]:
+        return "ambiguous_source", None
+    if qualified_candidates(source_name, graph.entities, language):
+        return "ambiguous_source", None
+    stored = source_attrs.get(field)
+    if isinstance(stored, dict):
+        text = stored.get("text")
+        metadata = stored
+    else:
+        text = stored
+        metadata = source_attrs.get(field + "_provenance")
+    if (not isinstance(text, str) or not 0 < len(text) <= 4000
+            or not isinstance(metadata, dict)
+            or metadata.get("status") in tuple(_INACTIVE) or metadata.get("negated") is True
+            or metadata.get("polarity") == "negative"):
+        return "missing_source", None
+    source = {k: metadata.get(k) for k in ("origin", "article_title", "source_url")}
+    if (source != proposal["provenance"] or not all(isinstance(v, str) and v.strip() for v in source.values())
+            or key(source["origin"]) not in {"wikipedia", "wikipedia / envoy", "wikipedia/envoy"}
+            or exact(source["article_title"]) not in {exact(subject), exact(source_name)}):
+        return "missing_or_changed_source", None
+    try:
+        parts = urlsplit(source["source_url"])
+    except (TypeError, ValueError):
+        return "invalid_source_url", None
+    if (parts.scheme != "https" or parts.netloc != language.lower() + ".wikipedia.org"
+            or parts.fragment or parts.username or parts.password):
+        return "invalid_source_url", None
+    if parts.path.startswith("/wiki/"):
+        if parts.query or exact(unquote(parts.path[6:]).replace("_", " ")) != exact(source["article_title"]):
+            return "source_topic_mismatch", None
+    elif parts.path != "/w/index.php" or not re.fullmatch(r"curid=[1-9][0-9]*", parts.query):
+        return "invalid_source_url", None
+    if field == "zhrnutie" and not isinstance(stored, dict) and source_attrs.get("stav") != "obohatené_cez_envoy":
+        return "unscoped_source", None
+    lead = article_lead(text)
+    if disambiguation_intro(lead) or complete_article_excerpt(lead, len(lead)) != lead:
+        return "incomplete_or_ambiguous_source", None
+    sentences = tuple(s.strip() for s in re.split(r"(?<=[.!?])\s+", lead.strip()))
+    evidence = proposal["evidence"]
+    if evidence not in sentences or not evidence.endswith(".") or len(evidence) > 300:
+        return "evidence_changed", None
+    if proposal["condition"]:
+        return "conditional_needs_review", None
+    # Match the target's actual stored name/label only. Never follow aliases,
+    # use a fuzzy match, create a node, or infer a missing case ending.
+    material_relation = relation in {"vyrába sa z","vyrába sa pomocou","made from","made of","produced using"}
+    literal = exact(proposal["literal_target"])
+    matches = exact_label_matches(target,graph.entities,edges,language)
+    if language=="SK" and material_relation:
+        # Test the original literal against known labels, not the proposed
+        # stem. Stop if multiple real identities fit the same case form.
+        possible = set(exact_label_matches(literal,graph.entities,edges,language))
+        for node,entity in graph.entities.items():
+            label = _attributes(entity).get("nazov") or _attributes(entity).get("name") or node
+            if (isinstance(label,str) and spelling_equivalent(node,label)
+                    and _professor_material_form(literal,label)
+                    and exact_label_matches(label,graph.entities,edges,language)==[node]):
+                possible.add(node)
+        matches=sorted(possible)
+    if len(matches) != 1 or qualified_candidates(target, graph.entities, language):
+        return "unbound_target", None
+    target_key = matches[0]
+    target_label = _attributes(graph.entities[target_key]).get("nazov") or _attributes(graph.entities[target_key]).get("name") or target_key
+    if not isinstance(target_label,str) or qualified_candidates(target_label,graph.entities,language):
+        return "unbound_target", None
+    if language=="SK" and material_relation and exact(target) not in {exact(target_key),exact(target_label),literal}:
+        return "proposed_target_mismatch", None
+    from professor.content_quality import classify_content
+    from professor.technic_explanation import is_topic_fragment
+    kinds = classify_content(graph,language)
+    if (subject in kinds or target_key in kinds or is_topic_fragment(target_key,language)):
+        return "non_topic_endpoint", None
+    if subject == target_key:
+        return "self_relation", None
+    literal = exact(proposal["literal_target"])
+    if not re.fullmatch(r"[^\W\d_]+(?:[ -][^\W\d_]+){0,7}", literal, re.UNICODE):
+        return "invalid_target", None
+    target_attrs = _attributes(graph.entities[target_key])
+    target_label = target_attrs.get("nazov") or target_attrs.get("name") or target_key
+    if not isinstance(target_label, str) or not spelling_equivalent(target_key, target_label):
+        return "unbound_target", None
+    permitted = {exact(target_key), exact(target_label)}
+    # Productive -cia action nouns have deterministic forms; no fuzzy
+    # general lemmatization is accepted as evidence.
+    if language == "SK" and relation == "vzniká procesom":
+        for label in tuple(permitted):
+            first, sep, rest = label.partition(" ")
+            if first.endswith("cia"):
+                permitted.update({first[:-3]+"ciou"+sep+rest, first[:-3]+"cie"+sep+rest})
+    if literal not in permitted and not (language=="SK" and material_relation and any(_professor_material_form(literal,label) for label in permitted)):
+        return "unbound_literal_target", None
+    subject_pattern = "(?:" + "|".join(re.escape(x) for x in {exact(subject), exact(source_name)}) + ")"
+    target_pattern = re.escape(literal)
+    if language == "EN":
+        target_pattern = r"(?:(?:a|an|the) )?" + target_pattern
+    body = exact(evidence[:-1])
+    relative = (r"(?:, (?:ktorý|ktorá|ktoré|ktorí|ktorej|ktorého|ktorých) [^.!?]+)?" if language == "SK"
+                else r"(?:, (?:which|who|that) [^.!?]+)?")
+    member_count = _professor_material_member(body,subject_pattern,literal,relation,language) if material_relation else 0
+    if not (member_count
+            or re.fullmatch(subject_pattern + r" (?:" + verb + r") " + target_pattern + relative, body)):
+        return "claim_differs_from_evidence", None
+    if any(w in literal.split() for w in {"a","alebo","and","or","not","never","nie","nikdy","môže","may","might","usually","sometimes","iba","only"}):
+        return "ambiguous_target", None
+    if language == "SK" and relation == "vzniká procesom" and " procesom " not in body and not literal.split()[0].endswith("ciou"):
+        return "claim_differs_from_evidence", None
+    # The complete sentence must be unconditional. Opposing statements in
+    # the same passage or explicit conditions are not silently discarded.
+    for sentence in sentences:
+        s = exact(sentence)
+        if not re.match(subject_pattern + r" ", s):
+            continue
+        if relation in {"vzniká procesom", "forms through"} and re.search(
+                r"\b(?:vtedy, keď|len keď|iba ak|when|only if|only when)\b", s):
+            return "conditional_needs_review", None
+        if (re.search(r"(?<!\w)" + re.escape(literal) + r"(?!\w)", s)
+                and re.search(r"\b(?:not|never|cannot|may|might|nie|nikdy|neobsahuje|nepatrí|nevzniká|nepoužíva|môže|nemôže)\b", s)):
+            return "contradictory_or_modal_source", None
+    family = _professor_family(relation)
+    from sirius_paths import DATA_ROOT
+    try:
+        denials = read_anti_graph(anti_graph_path or DATA_ROOT / "anti_graph.json")
+        quarantined = quarantine_records({"quality_quarantine": getattr(graph, "quality_quarantine", [])})
+    except (OSError, ValueError, TypeError):
+        return "denial_registry_unavailable", None
+    if any(assertion(language, subject, label, target_key) in denials for label in family):
+        return "denied_by_anti_graph", None
+    def same(edge):
+        return (all(isinstance(edge.get(k),str) for k in ("source","relation","target"))
+                and key(edge["source"]) == key(subject)
+                and key(edge["target"]) == key(target_key)
+                and key(edge["relation"]) in family)
+    if any(item["kind"] == "relation" and same(item["record"]) for item in quarantined):
+        return "quarantined_assertion", None
+    matching = [e for e in edges if same(e)]
+    if any(e.get("negated") is True or e.get("polarity") == "negative"
+           or e.get("status") in tuple(_INACTIVE) for e in matching):
+        return "conflicting_record", None
+    if matching:
+        return "already_stored", None
+    # An asserted class cannot be its own descendant.
+    if relation in {"is_a", "patrí medzi"}:
+        todo, visited = [target_key], set()
+        while todo:
+            node = todo.pop()
+            if key(node) == key(subject):
+                return "membership_cycle", None
+            if node in visited:
+                continue
+            visited.add(node)
+            if len(visited)>256:
+                return "membership_path_limit", None
+            todo.extend(e["target"] for e in edges
+                        if e["source"] == node and key(e["relation"]) in ({"is_a","je druh","is a type of","is a kind of","patri medzi","belongs to"})
+                        and e.get("status") not in tuple(_INACTIVE) and not e.get("negated")
+                        and e.get("polarity") != "negative")
+    return "audited", {
+        "source": subject, "relation": relation, "target": target_key,
+        **source, "evidence": evidence, "source_attribute": field,
+        "verification_status": "supported_by_stored_source",
+        "professor_rule": "explicit_stored_sentence_v1",
+        **({"source_list_size": str(member_count)} if member_count > 1 else {}),
+    }
