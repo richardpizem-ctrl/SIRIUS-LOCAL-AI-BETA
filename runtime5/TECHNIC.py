@@ -89,7 +89,8 @@ def _provenance(edge, entities):
         if isinstance(value, str) and value.strip():
             result[key] = value
     if edge.get("professor_rule") == "explicit_stored_sentence_v1":
-        for key in ("article_title", "evidence", "verification_status", "source_list_size"):
+        for key in ("article_title", "evidence", "verification_status", "source_list_size",
+                    "alias_name", "alias_source_title", "alias_source_url", "alias_evidence", "alias_binding"):
             value = edge.get(key)
             if isinstance(value, str) and value.strip():
                 result[key] = value

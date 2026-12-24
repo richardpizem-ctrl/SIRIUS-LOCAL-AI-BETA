@@ -300,3 +300,126 @@ class ProfessorRelationshipTests(TestCase):
         self.assertEqual(r["inspektor"]["intent"],"PROFESSOR_PROPOSALS")
         self.assertEqual(fx.ask("YES","en")["inspektor"]["intent"],"NO_PENDING_REQUEST")
         self.assertFalse(fx.calls)
+
+    def test_alias_proof_many_unseen_sk_en_and_reject_unsupported(self):
+        for lang in ("SK","EN"):
+            for n in range(60):
+                token=chr(97+n//26)+chr(97+n%26)+"x"
+                subj=("skúšobný predmet " if lang=="SK" else "fixture object ")+token
+                alias=("skúšobný materiál " if lang=="SK" else "fixture material ")+token
+                canonical=("skúšobná látka " if lang=="SK" else "fixture substance ")+token
+                verb="obsahuje" if lang=="SK" else "contains"
+                with self.subTest(lang=lang,n=n):
+                    kg,proposal=self.make(subj,alias,verb,lang,target_known=False)
+                    lead=(f"{canonical.capitalize()}, nazývaná aj {alias}, je skúšobná látka."
+                          if lang=="SK" else f"{canonical.capitalize()}, also known as {alias}, is a fixture.")
+                    kg.add_entity(canonical,document(canonical,lead,lang))
+                    kg.add_entity(alias,{"type":"alias"})
+                    kg.add_relation(alias,"alias",canonical)
+                    reason,edge=self.audit(kg,lang,proposal)
+                    self.assertEqual("audited",reason)
+                    self.assertEqual(canonical,edge["target"])
+                    self.assertEqual("explicit_stored_alternate_name",edge["alias_binding"])
+                    self.assertEqual(lead,edge["alias_evidence"])
+                    self.assertEqual(alias,edge["alias_name"])
+                    kg.set_attribute(canonical,"zhrnutie",f"{canonical.capitalize()} is a fixture.")
+                    self.assertIsNone(self.audit(kg,lang,proposal)[1])
+                    kg.set_attribute(canonical,"zhrnutie",lead)
+                    kg.add_entity("other fixture")
+                    kg.add_relation(alias,"alias","other fixture")
+                    self.assertIsNone(self.audit(kg,lang,proposal)[1])
+
+    def test_context_alias_live_case_and_scope(self):
+        from inspektor_general.professor_aliases import binding_current
+        from runtime5.TECHNIC import _edges
+        kg=KnowledgeGraph()
+        doc="Pivo je kvasený nápoj vyrábaný z vody a chmeľu pomocou pivných kvasiniek."
+        kg.add_entity("pivo",document("pivo",doc,"SK"))
+        kg.add_entity("voda")
+        kg.add_entity("chmeľ obyčajný",document("chmeľ obyčajný","Chmeľ obyčajný je rastlina.","SK"))
+        kg.add_entity("chmeľ",{"type":"alias"})
+        kg.add_relation("chmeľ","alias","chmeľ obyčajný")
+        p=next(x for x in relationship_proposals("pivo",kg.get_attributes("pivo"),"SK") if x["target"]=="chmeľ")
+        reason,edge=self.audit(kg,"SK",p)
+        self.assertEqual("audited",reason)
+        self.assertEqual("chmeľ obyčajný",edge["target"])
+        self.assertEqual("reviewed_relation_context",edge["alias_binding"])
+        self.assertIn("prazdroj.sk",edge["alias_source_url"])
+        self.assertTrue(binding_current(edge,kg.entities,_edges(kg),"SK"))
+        # No global equivalence or different predicate from the context row.
+        kg.add_entity("iný nápoj",document("iný nápoj","Iný nápoj obsahuje chmeľ.","SK"))
+        other=relationship_proposals("iný nápoj",kg.get_attributes("iný nápoj"),"SK")[0]
+        self.assertIsNone(self.audit(kg,"SK",other)[1])
+        self.anti.write_text(json.dumps({"schema":"sirius.answer-denials.v1",
+            "denied":[{"language":"SK","subject":"chmeľ","predicate":"alias","value":"chmeľ obyčajný"}]}),encoding="utf-8")
+        self.assertEqual("denied_by_anti_graph",self.audit(kg,"SK",p)[0])
+        self.anti.unlink()
+        rec={"source":"chmeľ","relation":"alias","target":"chmeľ obyčajný"}
+        kg.quality_quarantine=[{"kind":"relation","record":rec,"fingerprint":digest(rec),"reason":"fixture"}]
+        self.assertEqual("quarantined_assertion",self.audit(kg,"SK",p)[0])
+        kg.quality_quarantine=[]
+        kg.add_entity("iný chmeľ")
+        kg.add_relation("chmeľ","alias","iný chmeľ")
+        self.assertFalse(binding_current(edge,kg.entities,_edges(kg),"SK"))
+        self.assertIsNone(self.audit(kg,"SK",p)[1])
+
+    def test_alias_source_answer_and_queue_revisit(self):
+        fx=fixture.EnvoyDefinitions()
+        fx.setUp()
+        self.addCleanup(fx.doCleanups)
+        kg=fx.app.kg_en
+        subject,alias,canonical="fixture vessel","fixture metal","fixture alloy"
+        kg.add_entity(subject,document(subject,"Fixture vessel is made of fixture metal.","EN"))
+        path=Path(fx.app.en_file)
+        KGExportImport5(kg).export_to_file(str(path))
+        owner=SimpleNamespace()
+        relationship_batch(owner,kg,"EN",path,lambda:False)
+        self.assertIn(alias,relationship_queue_summary("EN"))
+        lead="Fixture alloy, also known as fixture metal, is a fixture."
+        kg.add_entity(canonical,document(canonical,lead,"EN"))
+        kg.add_entity(alias,{"type":"alias"})
+        kg.add_relation(alias,"alias",canonical)
+        for i in range(25):
+            name="fresh fixture "+chr(97+i)
+            kg.add_entity(name,document(name,f"{name.capitalize()} is a fixture.","EN"))
+        relationship_batch(owner,kg,"EN",path,lambda:False)
+        self.assertIsNotNone(kg.find_relation(subject,"made of",canonical))
+        r=fx.ask("What is fixture vessel made of?","en")
+        self.assertIn(canonical,r["message"])
+        self.assertIn(lead,r["source_details"])
+        self.assertIn("Name binding evidence",r["source_details"])
+        self.assertFalse(fx.calls)
+        kg.set_attribute(canonical,"zhrnutie","Fixture alloy is a fixture.")
+        r=fx.ask("What is fixture vessel made of?","en")
+        self.assertNotIn(canonical,r["message"])
+
+    def test_acquired_envoy_alias_sk_en_without_manual_relationship(self):
+        for lang,subject,alias,canonical,statement,lead in (
+            ("SK","skúšobná nádoba","kov vzor","kov vzor typ","Skúšobná nádoba obsahuje kov vzor.",
+             "Kov vzor typ, nazývaný aj kov vzor, je skúšobná látka."),
+            ("EN","fixture vessel","fixture ore","fixture ore sample","Fixture vessel contains fixture ore.",
+             "Fixture ore sample, also known as fixture ore, is a fixture.")):
+            with self.subTest(lang=lang):
+                fx=fixture.EnvoyDefinitions()
+                fx.setUp()
+                try:
+                    kg=fx.app.kg_sk if lang=="SK" else fx.app.kg_en
+                    kg.add_entity(subject,document(subject,statement,lang))
+                    path=Path(fx.app.sk_file if lang=="SK" else fx.app.en_file)
+                    KGExportImport5(kg).export_to_file(str(path))
+                    owner=SimpleNamespace()
+                    relationship_batch(owner,kg,lang,path,lambda:False)
+                    self.assertFalse(kg.relations)
+                    fx.results[(lang.lower(),alias)]=[canonical.title()]
+                    fx.records[(lang.lower(),canonical)]=fixture.page(canonical.title(),lead,lang.lower())
+                    result=fx.accepted(("Čo je " if lang=="SK" else "What is ")+alias+"?",lang.lower())
+                    self.assertIn(canonical,kg.entities,result)
+                    self.assertIsNotNone(kg.find_relation(alias,"alias",canonical))
+                    calls=len(fx.calls)
+                    relationship_batch(owner,kg,lang,path,lambda:False)
+                    edge=kg.find_relation(subject,"obsahuje" if lang=="SK" else "contains",canonical)
+                    self.assertIsNotNone(edge)
+                    self.assertEqual("explicit_stored_alternate_name",edge["alias_binding"])
+                    self.assertEqual(calls,len(fx.calls))
+                finally:
+                    fx.doCleanups()

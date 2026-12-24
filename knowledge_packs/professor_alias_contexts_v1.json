@@ -1,0 +1,15 @@
+{
+  "schema": "sirius.professor-alias-contexts.v1",
+  "bindings": [
+    {
+      "language": "SK",
+      "subject": "pivo",
+      "relation": "vyrába sa z",
+      "alias": "chmeľ",
+      "canonical": "chmeľ obyčajný",
+      "source_title": "Plzeňský Prazdroj Slovensko – Túžba po horkosti na Slovensku rastie, 20. 4. 2022",
+      "source_url": "https://www.prazdroj.sk/media/tuzba-po-horkosti-na-slovensku-rastie",
+      "evidence": "Na varenie piva sa používa chmeľ obyčajný (humulus lupulus), konkrétne jeho chmeľové šištice (hlávky)."
+    }
+  ]
+}

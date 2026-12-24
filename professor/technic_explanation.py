@@ -614,8 +614,10 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
     # source material. New confirmed names may unlock older proposals.
     identity = [(k, _attributes(v).get("nazov"), _attributes(v).get("name"),
                  _attributes(v).get("type")) for k,v in sorted(kg.entities.items())]
-    identity += [(e["source"], e["relation"], e["target"]) for e in _edges(kg)
-                 if _node(e["relation"]) in ALIASES]
+    alias_edges = [e for e in _edges(kg) if _node(e["relation"]) in ALIASES]
+    identity += [(e, _attributes(kg.entities.get(e["target"])).get("zhrnutie"),
+                  _attributes(kg.entities.get(e["target"])).get("zhrnutie_provenance"))
+                 for e in alias_edges]
     digest = lambda value: sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
                                                default=str).encode("utf-8")).hexdigest()
     epoch = digest(identity)
@@ -635,7 +637,20 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
             continue
         row = (subject, state)
         (fresh if previous is None or previous[0] != fingerprint else revisit).append(row)
-    work = (fresh + revisit)[:16]
+    from sirius_paths import DATA_ROOT
+    pending_ready = set()
+    try:
+        queue = _read_relationship_queue(DATA_ROOT / "professor_relationship_proposals.json")
+        current_names = set(kg.entities)
+        for item in queue["items"]:
+            if (item["language"] == language and item["reason"] == "unbound_target"
+                    and item["target"] in current_names):
+                pending_ready.add(item["source"])
+    except (OSError, ValueError, TypeError):
+        pass
+    ordered = fresh + revisit
+    work = ([(subject,state) for subject,state in ordered if subject in pending_ready] +
+            [(subject,state) for subject,state in ordered if subject not in pending_ready])[:16]
     if not work:
         return
 
