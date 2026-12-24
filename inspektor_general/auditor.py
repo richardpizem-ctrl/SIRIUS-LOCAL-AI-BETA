@@ -355,7 +355,7 @@ _PROFESSOR_VERBS = {
         "žije v": r"ži(?:je|jú) v",
         "vyrába sa z": r"sa vyráb(?:a|ajú) z",
         "vyrába sa pomocou": r"sa vyráb(?:a|ajú) pomocou",
-        "používa sa na": r"sa (?:použív|využív)(?:a|ajú) na",
+        "používa sa na": r"(?:sa (?:použív|využív)(?:a|ajú)|slúži(?:a)?) na",
         "vzniká procesom": r"vznik(?:á|ajú)(?: procesom)?",
     },
     "EN": {
@@ -395,31 +395,6 @@ def _professor_family(relation):
     return next((family for family in _PROFESSOR_REL_FAMILIES if norm in family), {norm})
 
 
-def _professor_material_form(literal,label):
-    """Independently check bounded Slovak genitive forms of a known label.
-    No suffix-stripped string is accepted unless an exact, real node is
-    uniquely identified. Each pair of words must align.
-    """
-    from .topic_resolution import exact
-    left,right=exact(literal).split(),exact(label).split()
-    if len(left)!=len(right) or not 1<=len(left)<=7:
-        return False
-    for i,(surface,word) in enumerate(zip(left,right)):
-        variants={word}
-        if i<len(right)-1:
-            if word.endswith("ý"):variants.add(word[:-1]+"ého")
-            if word.endswith("é"):variants.add(word[:-1]+"ých")
-        else:
-            if word.endswith("a"):variants.update({word[:-1]+"y",word[:-1]+"e"})
-            elif word.endswith("o"):variants.add(word[:-1]+"a")
-            elif word.endswith("inky"):variants.add(word[:-4]+"iniek")
-            elif len(word)>2 and word[-1] in "bcčdďfghjklľĺmnňpqrŕsštťvzž":
-                variants.add(word+"u")
-        if surface not in variants:
-            return False
-    return True
-
-
 def _professor_material_member(body, subject_pattern, literal, relation, language):
     """Reconstruct the asserted list independently, including its scope.
     A process aid is never evidence that it is an ingredient or material.
@@ -428,7 +403,7 @@ def _professor_material_member(body, subject_pattern, literal, relation, languag
     if re.search(r"\b(?:not|never|may|might|usually|sometimes|only|or|nie|nikdy|môže|môžu|niekedy|najčastejšie|obvykle|bežne|iba|alebo)\b",body):
         return False
     if language=="SK":
-        m=re.fullmatch(subject_pattern+r" (?:je [^.!?;]{1,100}? )?"
+        m=re.fullmatch(subject_pattern+r" (?:je (?:[^.!?;]{1,100}? )?)?"
                        r"(?:sa vyráb(?:a|ajú)|vyrában[ýáéí]|vyroben[ýáéí]) z (.+)",body)
         if not m:return False
         split=re.split(r"\s+(?:pomocou|s použitím)\s+",m[1],maxsplit=1)
@@ -535,24 +510,18 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
     # source support and must preserve the literal grammatical form.
     material_relation = relation in {"vyrába sa z","vyrába sa pomocou","made from","made of","produced using"}
     literal = exact(proposal["literal_target"])
-    matches = exact_label_matches(target,graph.entities,edges,language)
-    if language=="SK" and material_relation:
-        # Test the original literal against known labels, not the proposed
-        # stem. Stop if multiple real identities fit the same case form.
-        possible = set(exact_label_matches(literal,graph.entities,edges,language))
-        for node,entity in graph.entities.items():
-            label = _attributes(entity).get("nazov") or _attributes(entity).get("name") or node
-            if (isinstance(label,str) and spelling_equivalent(node,label)
-                    and _professor_material_form(literal,label)
-                    and exact_label_matches(label,graph.entities,edges,language)==[node]):
-                possible.add(node)
-        matches=sorted(possible)
+    from .grammar_forms import known_matches, literal_matches, material_hint
+    matches = known_matches(literal,graph.entities,edges,language,relation)
     alias_proof = {}
     if not matches:
         from .professor_aliases import resolve_alias
-        candidate = resolve_alias(graph.entities, edges, language, subject, relation, target)
-        if candidate:
-            target_key, alias_proof = candidate
+        from runtime5.TECHNIC import ALIASES, _node
+        names = {e["source"] for e in edges if _node(e["relation"]) in ALIASES
+                 and literal_matches(literal,e["source"],language,relation)}
+        candidates = [result for name in sorted(names)
+                      if (result := resolve_alias(graph.entities, edges, language, subject, relation, name))]
+        if len(candidates)==1:
+            target_key, alias_proof = candidates[0]
             matches = [target_key]
     if len(matches) != 1 or qualified_candidates(target, graph.entities, language):
         return "unbound_target", None
@@ -560,7 +529,18 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
     target_label = _attributes(graph.entities[target_key]).get("nazov") or _attributes(graph.entities[target_key]).get("name") or target_key
     if not isinstance(target_label,str) or qualified_candidates(target_label,graph.entities,language):
         return "unbound_target", None
-    if language=="SK" and material_relation and not alias_proof and exact(target) not in {exact(target_key),exact(target_label),literal}:
+    # The proposal name may retain the literal or legacy display hint.
+    # An arbitrary different target cannot vouch for a real entity.
+    hints={literal,exact(target_key),exact(target_label)}
+    if alias_proof:
+        hints.add(exact(alias_proof["alias_name"]))
+    if material_relation:
+        hints.add(exact(material_hint(literal,language)))
+    if relation=="vzniká procesom" and language=="SK":
+        first,sep,rest=literal.partition(" ")
+        if first.endswith("ciou"):hints.add(first[:-4]+"cia"+sep+rest)
+        elif first.endswith("cie"):hints.add(first[:-3]+"cia"+sep+rest)
+    if exact(target) not in hints:
         return "proposed_target_mismatch", None
     from professor.content_quality import classify_content
     from professor.technic_explanation import is_topic_fragment
@@ -577,16 +557,11 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
     if not isinstance(target_label, str) or not spelling_equivalent(target_key, target_label):
         return "unbound_target", None
     permitted = {exact(alias_proof["alias_name"])} if alias_proof else {exact(target_key), exact(target_label)}
-    # Productive -cia action nouns have deterministic forms; no fuzzy
-    # general lemmatization is accepted as evidence.
-    if language == "SK" and relation == "vzniká procesom":
-        for label in tuple(permitted):
-            first, sep, rest = label.partition(" ")
-            if first.endswith("cia"):
-                permitted.update({first[:-3]+"ciou"+sep+rest, first[:-3]+"cie"+sep+rest})
-    if literal not in permitted and not (language=="SK" and material_relation and any(_professor_material_form(literal,label) for label in permitted)):
+    if not any(literal_matches(literal,label,language,relation) for label in permitted):
         return "unbound_literal_target", None
     subject_pattern = "(?:" + "|".join(re.escape(x) for x in {exact(subject), exact(source_name)}) + ")"
+    if language=="EN":
+        subject_pattern = r"(?:(?:a|an|the) )?" + subject_pattern
     target_pattern = re.escape(literal)
     if language == "EN":
         target_pattern = r"(?:(?:a|an|the) )?" + target_pattern
@@ -601,8 +576,13 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
         return "ambiguous_target", None
     if language == "SK" and relation == "vzniká procesom" and " procesom " not in body and not literal.split()[0].endswith("ciou"):
         return "claim_differs_from_evidence", None
-    # The complete sentence must be unconditional. Opposing statements in
-    # the same passage or explicit conditions are not silently discarded.
+    # Opposing statements may use a different grammatical form of the same
+    # name. Check all bounded forms, not just the first literal spelling.
+    from .grammar_forms import grammatical_forms
+    conflicting_forms={literal}
+    for label in permitted | {exact(target_key),exact(target_label)}:
+        conflicting_forms.update(grammatical_forms(label,language,relation))
+    conflict_pattern=r"(?<!\w)(?:" + "|".join(re.escape(word) for word in sorted(conflicting_forms)) + r")(?!\w)"
     for sentence in sentences:
         s = exact(sentence)
         if not re.match(subject_pattern + r" ", s):
@@ -610,8 +590,8 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
         if relation in {"vzniká procesom", "forms through"} and re.search(
                 r"\b(?:vtedy, keď|len keď|iba ak|when|only if|only when)\b", s):
             return "conditional_needs_review", None
-        if (re.search(r"(?<!\w)" + re.escape(literal) + r"(?!\w)", s)
-                and re.search(r"\b(?:not|never|cannot|may|might|nie|nikdy|neobsahuje|nepatrí|nevzniká|nepoužíva|môže|nemôže)\b", s)):
+        if (re.search(conflict_pattern, s)
+                and re.search(r"\b(?:not|never|cannot|may|might|nie|nikdy|neobsahuje|nepatrí|nevzniká|nepoužíva|nežije|nevyrába|nepotrebuje|nevytvára|neslúži|môže|nemôže)\b", s)):
             return "contradictory_or_modal_source", None
     family = _professor_family(relation)
     from sirius_paths import DATA_ROOT
