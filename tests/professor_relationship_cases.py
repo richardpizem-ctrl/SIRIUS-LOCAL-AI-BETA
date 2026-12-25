@@ -50,6 +50,294 @@ class ProfessorRelationshipTests(TestCase):
     def audit(self, graph, lang, proposal):
         return audit_professor_relationship(graph,lang,proposal,anti_graph_path=self.anti)
 
+    def test_alternate_sourced_passage_survives_older_duplicates(self):
+        # Independent subjects, fields and source failures. A complete-looking
+        # provenance is NOT approval: the Auditor can reject that source and
+        # must still get the independently valid alternative.
+        for lang, verb, stem, target_stem, denial in (
+            ("SK","obsahuje","skúšobný zásobník","skúšobná zložka","neobsahuje"),
+            ("EN","contains","fixture reservoir","fixture ingredient","does not contain"),
+        ):
+            for index in range(24):
+                token=chr(97+index//26)+chr(97+index%26)+"ex"
+                subject=stem+" "+token; target=target_stem+" "+token
+                sentence=f"{subject.capitalize()} {verb} {target}."
+                metadata=document(subject,sentence,lang)["zhrnutie_provenance"]
+                for variant in ("old_unsourced","bad_url","inactive","quarantined_negative","only_old","conflict","negative_metadata","denied"):
+                    with self.subTest(lang=lang,index=index,variant=variant):
+                        attrs={"nazov":subject,"stav":"obohatené_cez_envoy","zhrnutie":sentence}
+                        if variant!="only_old":
+                            attrs["definition"]={"text":sentence,**metadata}
+                        if variant=="bad_url":
+                            attrs["zhrnutie_provenance"]={**metadata,"source_url":"https://example.invalid/fixture"}
+                        elif variant=="inactive":
+                            attrs["zhrnutie"]={"text":sentence,**metadata,"status":"quarantined"}
+                        elif variant=="quarantined_negative":
+                            attrs["zhrnutie"]={"text":f"{subject.capitalize()} {denial} {target}.",**metadata,"status":"quarantined"}
+                        elif variant=="negative_metadata":
+                            attrs["zhrnutie"]={"text":sentence,**metadata,"polarity":"negative"}
+                        elif variant=="conflict":
+                            # The other field's active explicit negative remains
+                            # a review conflict even with a fully valid later source.
+                            attrs["zhrnutie"]=f"{subject.capitalize()} {denial} {target}."
+                        kg=KnowledgeGraph()
+                        kg.add_entity(subject,attrs);kg.add_entity(target)
+                        path=self.root/(lang+"-"+token+"-"+variant+".json")
+                        self.assertEqual("ok",KGExportImport5(kg).export_to_file(str(path))["status"])
+                        self.anti.unlink(missing_ok=True)
+                        if variant=="denied":
+                            self.anti.write_text(json.dumps({"schema":"sirius.answer-denials.v1",
+                                "denied":[{"language":lang,"subject":subject,"predicate":verb,"value":target}]}),encoding="utf-8")
+                        owner=SimpleNamespace()
+                        relationship_batch(owner,kg,lang,path,lambda:False)
+                        edge=kg.find_relation(subject,verb,target)
+                        if variant in {"old_unsourced","bad_url","inactive","quarantined_negative"}:
+                            self.assertIsNotNone(edge)
+                            self.assertEqual(metadata["source_url"],edge["source_url"])
+                            self.assertEqual(sentence,edge["evidence"])
+                            self.assertEqual(1,len(kg.relations))
+                            queue=json.loads((self.root/"professor_relationship_proposals.json").read_bytes()) if (self.root/"professor_relationship_proposals.json").exists() else {"items":[]}
+                            self.assertFalse(any(x["source"]==subject and x["language"]==lang for x in queue["items"]))
+                        else:
+                            self.assertIsNone(edge)
+                            self.assertFalse(kg.relations)
+                            queue=json.loads((self.root/"professor_relationship_proposals.json").read_bytes())
+                            own=[x for x in queue["items"] if x["language"]==lang and x["source"]==subject]
+                            self.assertEqual(1,len(own),own)
+                            self.assertEqual({"only_old":"missing_source","conflict":"contradictory_or_modal_source",
+                                              "negative_metadata":"contradictory_or_modal_source","denied":"denied_by_anti_graph"}[variant],own[0]["reason"])
+                        restored=KnowledgeGraph()
+                        self.assertEqual("ok",KGExportImport5(restored).import_from_file(str(path))["status"])
+                        self.assertEqual(kg.relations,restored.relations)
+                        relationship_batch(SimpleNamespace(),restored,lang,path,lambda:False)
+                        self.assertEqual(kg.relations,restored.relations)
+                self.anti.unlink(missing_ok=True)
+
+    def test_alternate_after_batch_boundary_clears_earlier_review(self):
+        for lang,s,verb,prefix in (
+            ("SK","skúšobný zásobník","obsahuje","skúšobná zložka"),
+            ("EN","fixture reservoir","contains","fixture ingredient"),
+        ):
+            targets=[prefix+" "+chr(97+i)+"ex" for i in range(12)]
+            sentences=[f"{s.capitalize()} {verb} {t}." for t in targets]
+            attrs=document(s," ".join(sentences),lang)
+            meta=deepcopy(attrs["zhrnutie_provenance"])
+            # Put the bad complete source first for the last assertion only.
+            # The first 11 use the correct summary. Independent alternate
+            # definitions then occupy the next candidate slots.
+            attrs["zhrnutie"]=" ".join(sentences[:11])
+            attrs["definition"]={"text":sentences[-1],**meta,"source_url":"https://example.invalid/fixture"}
+            attrs["definition_brief"]={"text":sentences[-1],**meta}
+            kg=KnowledgeGraph();kg.add_entity(s,attrs)
+            for t in targets:kg.add_entity(t)
+            path=self.root/(lang+"-boundary.json")
+            KGExportImport5(kg).export_to_file(str(path))
+            owner=SimpleNamespace()
+            relationship_batch(owner,kg,lang,path,lambda:False)
+            self.assertEqual(11,len(kg.relations))
+            self.assertIn(targets[-1],relationship_queue_summary(lang))
+            relationship_batch(owner,kg,lang,path,lambda:False)
+            self.assertEqual(12,len(kg.relations))
+            self.assertNotIn(s,relationship_queue_summary(lang))
+            edge=kg.find_relation(s,verb,targets[-1])
+            self.assertEqual(meta["source_url"],edge["source_url"])
+
+    def test_candidate_budget_continuation_and_late_target_survive_restart(self):
+        from inspektor_general import auditor
+        for lang, subject, verb, prefix in (
+            ("SK","skúšobný zásobník","obsahuje","skúšobná zložka"),
+            ("EN","fixture reservoir","contains","fixture ingredient"),
+        ):
+            for count in (12,13,25,37):
+                with self.subTest(lang=lang,count=count):
+                    targets=[prefix+" "+chr(97+i//26)+chr(97+i%26)+"ex" for i in range(count)]
+                    sentences=[f"{subject.capitalize()} {verb} {t}." for t in targets]
+                    kg=KnowledgeGraph();kg.add_entity(subject,document(subject," ".join(sentences),lang))
+                    # An early and a late target remain unconfirmed across
+                    # chunks; all other existing identities are learned.
+                    missing={targets[0],targets[-1]}
+                    for t in targets:
+                        if t not in missing:kg.add_entity(t)
+                    path=self.root/(lang+"-long-"+str(count)+".json")
+                    self.assertEqual("ok",KGExportImport5(kg).export_to_file(str(path))["status"])
+                    self.assertEqual(count,len(relationship_proposals(subject,kg.get_attributes(subject),lang)))
+                    owner=SimpleNamespace()
+                    for i in range((count+11)//12+1):
+                        with patch.object(auditor,"audit_professor_relationship",wraps=auditor.audit_professor_relationship) as audited:
+                            relationship_batch(owner,kg,lang,path,lambda:False)
+                            self.assertLessEqual(audited.call_count,12)
+                    self.assertEqual(count-2,len(kg.relations))
+                    self.assertTrue(all(kg.find_relation(subject,verb,t) is None for t in missing))
+                    queue=json.loads((self.root/"professor_relationship_proposals.json").read_bytes())
+                    pending={x["target"] for x in queue["items"] if x["language"]==lang and x["source"]==subject}
+                    self.assertEqual(missing,pending)
+                    for t in missing:kg.add_entity(t)  # independently confirmed endpoint
+                    KGExportImport5(kg).export_to_file(str(path))
+                    for i in range((count+11)//12+1):
+                        relationship_batch(owner,kg,lang,path,lambda:False)
+                    self.assertEqual(count,len(kg.relations))
+                    self.assertNotIn(subject,relationship_queue_summary(lang))
+                    for i,t in enumerate(targets):
+                        edge=kg.find_relation(subject,verb,t)
+                        self.assertEqual(sentences[i],edge["evidence"])
+                        self.assertEqual("supported_by_stored_source",edge["verification_status"])
+                    restored=KnowledgeGraph()
+                    KGExportImport5(restored).import_from_file(str(path))
+                    restarted=SimpleNamespace()
+                    before=path.read_bytes()
+                    for _ in range((count+11)//12+1):
+                        relationship_batch(restarted,restored,lang,path,lambda:False)
+                    self.assertEqual(kg.relations,restored.relations)
+                    self.assertEqual(before,path.read_bytes())
+
+    def test_many_long_topics_all_get_a_slice_without_exceeding_budget(self):
+        from collections import Counter
+        from inspektor_general import auditor
+        for lang,stem,verb,prefix in (
+            ("SK","skúšobný zásobník","obsahuje","skúšobná zložka"),
+            ("EN","fixture reservoir","contains","fixture ingredient"),
+        ):
+            kg=KnowledgeGraph()
+            subjects=[stem+" "+chr(97+i)+"ex" for i in range(18)]
+            targets=[prefix+" "+chr(97+i)+"ex" for i in range(13)]
+            for t in targets:kg.add_entity(t)
+            for s in subjects:
+                kg.add_entity(s,document(s," ".join(f"{s.capitalize()} {verb} {t}." for t in targets),lang))
+            path=self.root/(lang+"-many-topics.json");KGExportImport5(kg).export_to_file(str(path))
+            owner=SimpleNamespace()
+            for _ in range(6):
+                with patch.object(auditor,"audit_professor_relationship",wraps=auditor.audit_professor_relationship) as audited:
+                    relationship_batch(owner,kg,lang,path,lambda:False)
+                    counts=Counter(c.args[2]["source"] for c in audited.call_args_list)
+                    self.assertLessEqual(len(counts),16)
+                    self.assertTrue(all(n<=12 for n in counts.values()),counts)
+            self.assertEqual(len(subjects)*len(targets),len(kg.relations))
+            for s in subjects:
+                for t in targets:self.assertIsNotNone(kg.find_relation(s,verb,t))
+            self.assertEqual(len(subjects),len(owner._professor_relation_scan[lang]))
+            self.assertFalse(owner._professor_relation_progress[lang])
+
+    def test_continuation_is_retryable_on_export_failure_and_changed_source(self):
+        kg=KnowledgeGraph();s="fixture reservoir";verb="contains"
+        targets=["fixture ingredient "+chr(97+i//26)+chr(97+i%26)+"ex" for i in range(25)]
+        sentences=[f"{s.capitalize()} {verb} {t}." for t in targets]
+        kg.add_entity(s,document(s," ".join(sentences),"EN"))
+        for t in targets:kg.add_entity(t)
+        path=self.root/"retry.json";KGExportImport5(kg).export_to_file(str(path))
+        owner=SimpleNamespace();relationship_batch(owner,kg,"EN",path,lambda:False)
+        self.assertEqual(12,len(kg.relations))
+        cursor=deepcopy(owner._professor_relation_progress)
+        before=path.read_bytes();edges=deepcopy(kg.relations)
+        with patch.object(KGExportImport5,"export_to_file",return_value={"status":"error","error":"fixture"}):
+            with self.assertRaises(RuntimeError):relationship_batch(owner,kg,"EN",path,lambda:False)
+        self.assertEqual(edges,kg.relations)
+        self.assertEqual(before,path.read_bytes())
+        self.assertEqual(cursor,owner._professor_relation_progress)
+        # Source changes while the cursor is pending. Re-start against
+        # current evidence, do not release a removed assertion.
+        kg.set_attribute(s,"zhrnutie"," ".join(sentences[:-1]))
+        for _ in range(4):relationship_batch(owner,kg,"EN",path,lambda:False)
+        self.assertEqual(24,len(kg.relations))
+        self.assertIsNone(kg.find_relation(s,verb,targets[-1]))
+        self.assertNotIn(s,owner._professor_relation_progress.get("EN",{}))
+
+    def test_zero_saves_do_not_end_pending_candidate_scan(self):
+        for lang,s,verb,prefix in (
+            ("SK","skúšobný zásobník","obsahuje","skúšobná zložka"),
+            ("EN","fixture reservoir","contains","fixture ingredient"),
+        ):
+            targets=[prefix+" "+chr(97+i)+"ex" for i in range(13)]
+            kg=KnowledgeGraph()
+            kg.add_entity(s,document(s," ".join(f"{s.capitalize()} {verb} {t}." for t in targets),lang))
+            kg.add_entity(targets[-1])
+            path=self.root/(lang+"-zero.json")
+            KGExportImport5(kg).export_to_file(str(path));owner=SimpleNamespace()
+            relationship_batch(owner,kg,lang,path,lambda:False)
+            self.assertFalse(kg.relations)
+            self.assertIn(s,owner._professor_relation_progress[lang])
+            relationship_batch(owner,kg,lang,path,lambda:False)
+            self.assertEqual(1,len(kg.relations))
+            self.assertIsNotNone(kg.find_relation(s,verb,targets[-1]))
+            queue=json.loads((self.root/"professor_relationship_proposals.json").read_bytes())["items"]
+            self.assertEqual(set(targets[:-1]),{x["target"] for x in queue if x["language"]==lang and x["source"]==s})
+
+    def test_late_mock_envoy_target_is_learned_via_actual_idle_entrypoint(self):
+        import sirius_orchestrator as orch
+        fx=fixture.EnvoyDefinitions();fx.setUp()
+        self.addCleanup(fx.doCleanups)
+        for lang,s,verb,prefix in (
+            ("sk","model alfa","obsahuje","zložka"),
+            ("en","fixture alpha","contains","ingredient"),
+        ):
+            g=fx.app.kg_sk if lang=="sk" else fx.app.kg_en
+            targets=[prefix+" "+chr(97+i)+"ex" for i in range(13)]
+            target=targets[-1]
+            sentences=[f"{s.capitalize()} {verb} {t}." for t in targets]
+            g.add_entity(s,document(s," ".join(sentences),lang.upper()))
+            for t in targets[:-1]:g.add_entity(t)
+            path=Path(fx.app.sk_file if lang=="sk" else fx.app.en_file)
+            KGExportImport5(g).export_to_file(str(path))
+            app=orch.SiriusOrchestrator.__new__(orch.SiriusOrchestrator)
+            app.runtime=fx.app;app._professor_scan={}
+            def idle():
+                app._professor_language=lang.upper()
+                with patch.object(orch,"REQ_FILE",str(fx.root/"missing-request.json")),patch.object(orch,"shutdown_requested",Event()):
+                    app._professor_idle_batch()
+            for _ in range(2):idle()
+            self.assertEqual(12,len(g.relations))
+            self.assertIn(target,relationship_queue_summary(lang.upper()))
+            text=f"{target.capitalize()} je skúšobný pojem." if lang=="sk" else f"{target.capitalize()} is a fixture."
+            fx.records[(lang,target)]=fixture.page(target.capitalize(),text,lang)
+            fx.results[(lang,target)]=[target.capitalize()]
+            fx.accepted(("Čo je " if lang=="sk" else "What is ")+target+"?",lang)
+            self.assertIn(target,g.entities)
+            n=len(fx.calls)
+            for _ in range(3):idle()
+            self.assertIsNotNone(g.find_relation(s,verb,target))
+            queue=json.loads((fx.root/"professor_relationship_proposals.json").read_bytes())["items"]
+            self.assertFalse(any(x["language"]==lang.upper() and x["source"]==s and x["target"]==target for x in queue))
+            fx.app=fx.runtime()
+            query=f"Čo obsahuje {s}?" if lang=="sk" else f"What does {s} contain?"
+            answer=fx.ask(query,lang)
+            self.assertEqual("audited",answer["audit_trace"]["verdict"],answer)
+            self.assertEqual(set(targets),{c["value"] for c in answer["audit_trace"]["claims"]},answer)
+            self.assertIn(sentences[-1],answer["source_details"])
+            self.assertEqual(n,len(fx.calls))
+
+    def test_real_panel_reads_late_audited_relation_after_restart(self):
+        fx=fixture.EnvoyDefinitions();fx.setUp()
+        self.addCleanup(fx.doCleanups)
+        for lang,s,verb,prefix,q in (
+            ("SK","skúšobný zásobník","obsahuje","skúšobná zložka","Čo obsahuje skúšobný zásobník?"),
+            ("EN","fixture reservoir","contains","fixture ingredient","What does fixture reservoir contain?"),
+        ):
+            g=fx.app.kg_sk if lang=="SK" else fx.app.kg_en
+            targets=[prefix+" "+chr(97+i)+"ex" for i in range(13)]
+            sentences=[f"{s.capitalize()} {verb} {t}." for t in targets]
+            attrs=document(s," ".join(sentences),lang)
+            g.add_entity(s,attrs)
+            for t in targets[:-1]:g.add_entity(t)
+            path=Path(fx.app.sk_file if lang=="SK" else fx.app.en_file)
+            KGExportImport5(g).export_to_file(str(path))
+            owner=SimpleNamespace()
+            relationship_batch(owner,g,lang,path,lambda:False)
+            relationship_batch(owner,g,lang,path,lambda:False)
+            self.assertEqual(12,len(g.relations))
+            self.assertIn(targets[-1],relationship_queue_summary(lang))
+            g.add_entity(targets[-1]);KGExportImport5(g).export_to_file(str(path))
+            fx.app=fx.runtime()  # fresh runtime and Professor, stored graph
+            g=fx.app.kg_sk if lang=="SK" else fx.app.kg_en
+            owner=SimpleNamespace()
+            for _ in range(3):relationship_batch(owner,g,lang,path,lambda:False)
+            fx.app=fx.runtime()
+            ret=fx.ask(q,lang.lower())
+            trace=ret["audit_trace"]
+            self.assertEqual("audited",trace["verdict"],ret)
+            self.assertEqual(set(targets),{c["value"] for c in trace["claims"]},ret)
+            self.assertIn(attrs["zhrnutie_provenance"]["source_url"],ret["source_details"])
+            self.assertIn(sentences[-1],ret["source_details"])
+            self.assertFalse(fx.calls)
+
     def test_many_unseen_subjects_direction_and_evidence(self):
         # Synthetic names and source records are fixtures, not real claims.
         for lang,verbs in (

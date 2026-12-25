@@ -403,7 +403,7 @@ def relationship_proposals(subject, attrs, language):
                     if language=="EN":
                         literal=re.sub(r"^(?:a|an|the)\s+","",literal)
                     target=_material_target(literal,language)
-                    ident=(relation,target)
+                    ident=(relation,target,literal,field,sentence,"")
                     if ident not in seen:
                         seen.add(ident)
                         result.append({"language":language,"source":subject,"relation":relation,
@@ -435,7 +435,7 @@ def relationship_proposals(subject, attrs, language):
                             "nie", "nikdy", "môže", "may", "might", "usually", "sometimes", "iba", "only"})):
                     continue
                 target = _formation_name(literal, language) if relation in {"vzniká procesom","forms through"} else literal
-                ident = (relation, target)
+                ident = (relation, target, literal, field, sentence, embedded or condition)
                 if ident in seen:
                     break
                 seen.add(ident)
@@ -463,7 +463,16 @@ def relationship_proposals(subject, attrs, language):
                                "evidence":sentence.strip(),"condition":condition,
                                "provenance":provenance})
                 break
-    return tuple(result[:_ACTIVE_PROPOSAL_LIMIT])
+    # Keep alternate evidence for the same assertion, and every bounded
+    # source sentence. A per-batch budget is applied during auditing rather
+    # than dropping later candidates at extraction time.
+    groups = {}
+    for proposal in result:
+        groups.setdefault((proposal["relation"], proposal["target"]), []).append(proposal)
+    def documented(p):
+        return all(p["provenance"].get(k) for k in ("origin", "article_title", "source_url"))
+    return tuple(candidate for group in groups.values()
+                 for candidate in sorted(group, key=documented, reverse=True))
 
 
 def formation_proposal(subject, attrs, language):
@@ -573,6 +582,16 @@ def relationship_queue_summary(language):
     return "\n".join(out)
 
 
+def _pending_preference(item):
+    reason = item["reason"]
+    strong = reason in {"contradictory_or_modal_source", "conditional_needs_review",
+                        "denied_by_anti_graph", "quarantined_assertion",
+                        "conflicting_record", "membership_cycle"}
+    documented = all(item["provenance"].get(k) for k in ("origin", "article_title", "source_url"))
+    return (strong, documented, reason == "unbound_target",
+            reason != "copula_needs_review")
+
+
 def relationship_batch(owner, kg, language, graph_path, foreground_pending):
     """Bounded offline proposal pass, separate from the explanation scan.
 
@@ -597,6 +616,10 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
         return
     scan = getattr(owner, "_professor_relation_scan", {})
     old = scan.get(language, {})
+    # Per-subject continuation is transient; old committed relations survive
+    # restart and are re-audited before the finite cursor advances again.
+    progress_by_language = getattr(owner, "_professor_relation_progress", {})
+    old_progress = progress_by_language.get(language, {})
     # Hash stored identity information, not definitions; no network or new
     # source material. New confirmed names may unlock older proposals.
     identity = [(k, _attributes(v).get("nazov"), _attributes(v).get("name"),
@@ -626,6 +649,11 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
         (fresh if previous is None or previous[0] != fingerprint else revisit).append(row)
     from sirius_paths import DATA_ROOT
     pending_ready = set()
+    candidate_cache = {}
+    def candidates_for(subject):
+        if subject not in candidate_cache:
+            candidate_cache[subject] = relationship_proposals(subject,_attributes(kg.entities[subject]),language)
+        return candidate_cache[subject]
     try:
         queue = _read_relationship_queue(DATA_ROOT / "professor_relationship_proposals.json")
         from inspektor_general.grammar_forms import known_matches, literal_matches
@@ -643,7 +671,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
             # Reconstruct the proposal from current stored evidence, not the
             # queue's possibly truncated display hint. Match a new inflected
             # candidate directly so it needn't wait for an entire KG scan.
-            for p in relationship_proposals(subject,_attributes(kg.entities[subject]),language):
+            for p in candidates_for(subject):
                 if (p["relation"] != item["relation"] or p["evidence"] != item["evidence"] or
                         item["target"] not in (p["target"],p["literal_target"])):
                     continue
@@ -663,6 +691,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
 
     counts = Counter()
     updated = old.copy()
+    progressed = old_progress.copy()
     saved = []
     pending = []
     backup = None
@@ -676,8 +705,26 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                     if backup is not None:
                         kg.entities, kg.relations, kg.relation_index = backup
                     return
-                proposals = relationship_proposals(subject,_attributes(kg.entities[subject]),language)
-                for proposal in proposals:
+                proposals = candidates_for(subject)
+                continuation = old_progress.get(subject)
+                if continuation is not None and continuation[0] == state:
+                    cursor, previous_pending, previous_resolved = continuation[1:]
+                    review = previous_pending.copy()
+                    resolved = previous_resolved.copy()
+                else:
+                    cursor, review, resolved = 0, {}, set()
+                attempts = 0
+                while cursor < len(proposals) and attempts < _ACTIVE_PROPOSAL_LIMIT:
+                    if foreground_pending():
+                        if backup is not None:
+                            kg.entities, kg.relations, kg.relation_index = backup
+                        return
+                    proposal = proposals[cursor]
+                    cursor += 1
+                    ident = (proposal["relation"], proposal["target"])
+                    if ident in resolved:
+                        continue
+                    attempts += 1
                     counts["proposed"] += 1
                     if proposal["relation"] in {"vzniká procesom","forms through"}:
                         professor_decision(language,subject,"formation_relation_proposed",proposal=proposal)
@@ -686,11 +733,16 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                     reason, edge = audit_professor_relationship(kg,language,proposal)
                     counts[reason] += 1
                     if not edge:
-                        if reason != "already_stored":
-                            pending.append({**{k: proposal[k] for k in
+                        if reason == "already_stored":
+                            resolved.add(ident)
+                            review.pop(ident, None)
+                        else:
+                            item = {**{k: proposal[k] for k in
                                 ("language","source","relation","target","evidence","provenance")},
                                 **({"target":proposal["literal_target"]} if reason=="unbound_target" else {}),
-                                "reason":reason})
+                                "reason":reason}
+                            if ident not in review or _pending_preference(item) > _pending_preference(review[ident]):
+                                review[ident] = item
                             professor_decision(language,subject,"relationship_withheld",
                                                reason_code=reason,relation=proposal["relation"],
                                                target=proposal["target"])
@@ -711,7 +763,18 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                         raise ValueError("audited relationship was not added")
                     stored.update(edge)
                     saved.append(edge)
-                updated[subject] = state
+                    resolved.add(ident)
+                    review.pop(ident, None)
+                # Retain earlier review candidates while the next slice is
+                # pending. Queue storage is already capped at 128 per language.
+                review = dict(sorted(review.items(), key=lambda row: _pending_preference(row[1]))[-128:])
+                pending.extend(review.values())
+                if cursor == len(proposals):
+                    updated[subject] = state
+                    progressed.pop(subject, None)
+                else:
+                    progressed[subject] = (state, cursor, review, resolved)
+                    updated.pop(subject, None)
             if backup is not None:
                 if foreground_pending():
                     kg.entities, kg.relations, kg.relation_index = backup
@@ -750,6 +813,10 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
             return
     scan[language] = updated
     owner._professor_relation_scan = scan
+    # Publish continuation only after the graph/queue transaction has
+    # succeeded. Interruption and export failure leave it retryable.
+    progress_by_language[language] = progressed
+    owner._professor_relation_progress = progress_by_language
     print(f"[PROFESSOR RELATIONS] {language}: checked={len(work)}, proposed={counts['proposed']}, "
           f"audited={counts['audited']}, linked={len(saved)}, "
           f"withheld={counts['proposed']-counts['audited']-counts['already_stored']}")
