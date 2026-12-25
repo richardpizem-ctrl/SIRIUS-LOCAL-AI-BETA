@@ -15,6 +15,7 @@ from colnik_scope_cases import ColnikScopeTests
 from app_launch_cases import AppLaunchTests
 from offline_envoy_expiry_cases import LegacyEnvoyExpiryTests, ProfessorOfflineTests
 from action_boundary_cases import ActionBoundaryTests
+from geometry_reference_cases import GeometryReferenceTests
 
 ROOT = Path(__file__).resolve().parents[1]
 

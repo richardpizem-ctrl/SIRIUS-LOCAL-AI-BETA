@@ -1,0 +1,908 @@
+{
+  "schema": "sirius.geometry.v1",
+  "nodes": {
+    "solid": {
+      "SK": [
+        "geometrické teleso",
+        "geometrické telesá",
+        "geometrických telies",
+        "priestorové teleso",
+        "priestorové telesá"
+      ],
+      "EN": [
+        "geometric solid",
+        "geometric solids",
+        "solid figure",
+        "solid figures",
+        "3d solid",
+        "3d solids"
+      ]
+    },
+    "plane": {
+      "SK": [
+        "rovinný útvar",
+        "rovinné útvary",
+        "rovinných útvarov",
+        "rovinnému útvaru"
+      ],
+      "EN": [
+        "plane figure",
+        "plane figures",
+        "2d shape",
+        "2d shapes",
+        "plane shape",
+        "plane shapes"
+      ]
+    },
+    "cone": {
+      "SK": [
+        "kužeľ",
+        "kužeľa",
+        "kužeľu",
+        "kónus"
+      ],
+      "EN": [
+        "cone",
+        "cones"
+      ]
+    },
+    "sphere": {
+      "SK": [
+        "guľa",
+        "gule",
+        "guľu",
+        "guľou"
+      ],
+      "EN": [
+        "sphere",
+        "spheres",
+        "spherical solid"
+      ]
+    },
+    "cylinder": {
+      "SK": [
+        "valec",
+        "valca",
+        "valcu"
+      ],
+      "EN": [
+        "cylinder",
+        "cylinders"
+      ]
+    },
+    "cuboid": {
+      "SK": [
+        "kváder",
+        "kvádra",
+        "kvádru"
+      ],
+      "EN": [
+        "cuboid",
+        "cuboids",
+        "rectangular solid",
+        "rectangular prism",
+        "rectangular prisms"
+      ]
+    },
+    "cube": {
+      "SK": [
+        "kocka",
+        "kocky",
+        "kocku",
+        "kocke"
+      ],
+      "EN": [
+        "cube",
+        "cubes"
+      ]
+    },
+    "pyramid": {
+      "SK": [
+        "ihlan",
+        "ihlana",
+        "ihlanu"
+      ],
+      "EN": [
+        "pyramid",
+        "pyramids"
+      ]
+    },
+    "prism": {
+      "SK": [
+        "hranol",
+        "hranola",
+        "hranolu"
+      ],
+      "EN": [
+        "prism",
+        "prisms"
+      ]
+    },
+    "triangle": {
+      "SK": [
+        "trojuholník",
+        "trojuholníka",
+        "trojuholníku"
+      ],
+      "EN": [
+        "triangle",
+        "triangles"
+      ]
+    },
+    "circle": {
+      "SK": [
+        "kružnica",
+        "kružnice",
+        "kružnicu"
+      ],
+      "EN": [
+        "circle",
+        "circles"
+      ]
+    },
+    "disk": {
+      "SK": [
+        "kruh",
+        "kruhu",
+        "kruhom"
+      ],
+      "EN": [
+        "disk",
+        "disc",
+        "disks",
+        "discs",
+        "circular disk"
+      ]
+    },
+    "rectangle": {
+      "SK": [
+        "obdĺžnik",
+        "obdĺžnika",
+        "obdĺžniku"
+      ],
+      "EN": [
+        "rectangle",
+        "rectangles"
+      ]
+    },
+    "square": {
+      "SK": [
+        "štvorec",
+        "štvorca",
+        "štvorcu"
+      ],
+      "EN": [
+        "square",
+        "squares"
+      ]
+    },
+    "moon": {
+      "SK": [
+        "Mesiac",
+        "Mesiaca",
+        "Mesiacu",
+        "náš Mesiac"
+      ],
+      "EN": [
+        "Moon",
+        "the Moon",
+        "Earth’s Moon"
+      ]
+    },
+    "full_moon": {
+      "SK": [
+        "spln",
+        "splnu",
+        "Mesiac pri splne",
+        "spln Mesiaca"
+      ],
+      "EN": [
+        "full moon",
+        "the full moon",
+        "Moon at full moon"
+      ]
+    },
+    "tree": {
+      "SK": [
+        "strom",
+        "stromu",
+        "stromy",
+        "stromov"
+      ],
+      "EN": [
+        "tree",
+        "trees"
+      ]
+    },
+    "young_tree": {
+      "SK": [
+        "mladý strom",
+        "mladého stromu",
+        "mladé stromy"
+      ],
+      "EN": [
+        "young tree",
+        "young trees"
+      ]
+    }
+  },
+  "sources": {
+    "solids": [
+      "OpenStax",
+      "Prealgebra 2e, 9.6 Volume and Surface Area",
+      "https://openstax.org/books/prealgebra-2e/pages/9-6-solve-geometry-applications-volume-and-surface-area"
+    ],
+    "terms": [
+      "OpenStax",
+      "Prealgebra 2e, Chapter 9 Key Terms",
+      "https://openstax.org/books/prealgebra-2e/pages/9-key-terms"
+    ],
+    "formula": [
+      "OpenStax",
+      "Prealgebra 2e, Appendix C Geometric Formulas",
+      "https://openstax.org/books/prealgebra-2e/pages/c-geometric-formulas"
+    ],
+    "prism": [
+      "OpenStax",
+      "Contemporary Mathematics, 10.7 Volume and Surface Area",
+      "https://openstax.org/books/contemporary-mathematics/pages/10-7-volume-and-surface-area"
+    ],
+    "pyramid": [
+      "OpenStax",
+      "Calculus Volume 1, 6.2 Determining Volumes by Slicing",
+      "https://openstax.org/books/calculus-volume-1/pages/6-2-determining-volumes-by-slicing"
+    ],
+    "pyramid_definition": [
+      "Wolfram MathWorld",
+      "Pyramid",
+      "https://mathworld.wolfram.com/Pyramid.html"
+    ],
+    "cube": [
+      "Wolfram MathWorld",
+      "Topics in a Geometry Course",
+      "https://mathworld.wolfram.com/classroom/classes/Geometry.html"
+    ],
+    "circle": [
+      "OpenStax",
+      "Intermediate Algebra 2e, 11.1 Distance and Midpoint Formulas; Circles",
+      "https://openstax.org/books/intermediate-algebra-2e/pages/11-1-distance-and-midpoint-formulas-circles"
+    ],
+    "disk": [
+      "OpenStax",
+      "Prealgebra 2e, 9.5 Circles and Irregular Figures",
+      "https://openstax.org/books/prealgebra-2e/pages/9-5-solve-geometry-applications-circles-and-irregular-figures"
+    ],
+    "moon": [
+      "NASA Science",
+      "Top Moon Questions",
+      "https://science.nasa.gov/moon/top-moon-questions/"
+    ],
+    "fullmoon": [
+      "NASA Science Visualization Studio",
+      "Moon Phases for Spherical Displays",
+      "https://science.nasa.gov/svs/moon-phases-for-spherical-displays/"
+    ],
+    "tree": [
+      "USDA Forest Service",
+      "Urban FIA field manual, Crown Shape and Crown Top, p. 142",
+      "https://research.fs.usda.gov/sites/default/files/2023-04/2019_pnw_fia_urban_field_manual.pdf#page=141"
+    ]
+  },
+  "facts": [
+    [
+      "solid",
+      "definition",
+      {
+        "SK": "Geometrické teleso zaberá priestor v troch rozmeroch.",
+        "EN": "A geometric solid occupies space in three dimensions."
+      },
+      "prism"
+    ],
+    [
+      "solid",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "prism"
+    ],
+    [
+      "plane",
+      "definition",
+      {
+        "SK": "Rovinný útvar leží v rovine s dvoma súradnicami.",
+        "EN": "A plane figure lies in a plane with two coordinate directions."
+      },
+      "circle"
+    ],
+    [
+      "plane",
+      "dimension",
+      {
+        "SK": "2",
+        "EN": "2"
+      },
+      "circle"
+    ],
+    [
+      "cone",
+      "definition",
+      {
+        "SK": "Kruhový kužeľ má jednu kruhovú podstavu a jeden vrchol mimo jej roviny.",
+        "EN": "A circular cone has a circular base and an apex outside its plane."
+      },
+      "terms"
+    ],
+    [
+      "cone",
+      "is_a",
+      "solid",
+      "terms"
+    ],
+    [
+      "sphere",
+      "definition",
+      {
+        "SK": "Guľa je teleso ohraničené guľovou plochou; každý bod povrchu má rovnakú vzdialenosť od stredu.",
+        "EN": "A spherical solid is bounded by a surface whose points are equally distant from its center."
+      },
+      "solids"
+    ],
+    [
+      "sphere",
+      "is_a",
+      "solid",
+      "solids"
+    ],
+    [
+      "cylinder",
+      "definition",
+      {
+        "SK": "Kruhový valec má dve zhodné rovnobežné kruhové podstavy.",
+        "EN": "A circular cylinder has a pair of congruent circular bases in parallel planes."
+      },
+      "terms"
+    ],
+    [
+      "cylinder",
+      "is_a",
+      "solid",
+      "terms"
+    ],
+    [
+      "cuboid",
+      "definition",
+      {
+        "SK": "Kváder je teleso so šiestimi obdĺžnikovými stenami.",
+        "EN": "A cuboid is a solid bounded by six rectangular faces."
+      },
+      "solids"
+    ],
+    [
+      "cuboid",
+      "is_a",
+      "prism",
+      "solids"
+    ],
+    [
+      "cube",
+      "definition",
+      {
+        "SK": "Kocka je kváder s rovnakou dĺžkou, šírkou a výškou.",
+        "EN": "A cube is a cuboid with equal length, width and height."
+      },
+      "terms"
+    ],
+    [
+      "cube",
+      "is_a",
+      "cuboid",
+      "terms"
+    ],
+    [
+      "pyramid",
+      "definition",
+      {
+        "SK": "Ihlan má mnohouholníkovú podstavu; bočné trojuholníkové steny sa stretávajú v jednom vrchole.",
+        "EN": "A pyramid has a polygonal base and triangular lateral faces meeting at a common apex."
+      },
+      "pyramid_definition"
+    ],
+    [
+      "pyramid",
+      "is_a",
+      "solid",
+      "pyramid_definition"
+    ],
+    [
+      "prism",
+      "definition",
+      {
+        "SK": "Hranol má dve zhodné rovnobežné mnohouholníkové podstavy spojené bočnými stenami.",
+        "EN": "A prism has two congruent parallel polygonal bases joined by lateral faces."
+      },
+      "prism"
+    ],
+    [
+      "prism",
+      "is_a",
+      "solid",
+      "prism"
+    ],
+    [
+      "triangle",
+      "definition",
+      {
+        "SK": "Trojuholník je rovinný útvar s tromi stranami a tromi vnútornými uhlami.",
+        "EN": "A triangle is a plane figure with three sides and three interior angles."
+      },
+      "terms"
+    ],
+    [
+      "triangle",
+      "is_a",
+      "plane",
+      "terms"
+    ],
+    [
+      "circle",
+      "definition",
+      {
+        "SK": "Kružnica pozostáva z bodov roviny s rovnakou vzdialenosťou od stredu.",
+        "EN": "A circle consists of the plane points at a fixed distance from its center."
+      },
+      "circle"
+    ],
+    [
+      "circle",
+      "is_a",
+      "plane",
+      "circle"
+    ],
+    [
+      "disk",
+      "definition",
+      {
+        "SK": "Kruh zahŕňa vnútornú oblasť ohraničenú kružnicou.",
+        "EN": "A disk includes the region enclosed by a circle."
+      },
+      "disk"
+    ],
+    [
+      "disk",
+      "is_a",
+      "plane",
+      "disk"
+    ],
+    [
+      "rectangle",
+      "definition",
+      {
+        "SK": "Obdĺžnik má štyri strany a každý vnútorný uhol je pravý.",
+        "EN": "A rectangle is a four-sided plane figure with four right angles."
+      },
+      "terms"
+    ],
+    [
+      "rectangle",
+      "is_a",
+      "plane",
+      "terms"
+    ],
+    [
+      "square",
+      "definition",
+      {
+        "SK": "Štvorec je obdĺžnik so štyrmi rovnako dlhými stranami.",
+        "EN": "A square is a rectangle with all sides of equal length."
+      },
+      "formula"
+    ],
+    [
+      "square",
+      "is_a",
+      "rectangle",
+      "formula"
+    ],
+    [
+      "cone",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "solids"
+    ],
+    [
+      "sphere",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "solids"
+    ],
+    [
+      "cylinder",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "solids"
+    ],
+    [
+      "cube",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "solids"
+    ],
+    [
+      "cuboid",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "solids"
+    ],
+    [
+      "pyramid",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "pyramid_definition"
+    ],
+    [
+      "prism",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "prism"
+    ],
+    [
+      "triangle",
+      "dimension",
+      {
+        "SK": "2",
+        "EN": "2"
+      },
+      "formula"
+    ],
+    [
+      "circle",
+      "dimension",
+      {
+        "SK": "2",
+        "EN": "2"
+      },
+      "circle"
+    ],
+    [
+      "disk",
+      "dimension",
+      {
+        "SK": "2",
+        "EN": "2"
+      },
+      "disk"
+    ],
+    [
+      "square",
+      "dimension",
+      {
+        "SK": "2",
+        "EN": "2"
+      },
+      "formula"
+    ],
+    [
+      "rectangle",
+      "dimension",
+      {
+        "SK": "2",
+        "EN": "2"
+      },
+      "formula"
+    ],
+    [
+      "cone",
+      "bases",
+      {
+        "SK": "1",
+        "EN": "1"
+      },
+      "terms"
+    ],
+    [
+      "cone",
+      "apices",
+      {
+        "SK": "1",
+        "EN": "1"
+      },
+      "terms"
+    ],
+    [
+      "cylinder",
+      "bases",
+      {
+        "SK": "2",
+        "EN": "2"
+      },
+      "terms"
+    ],
+    [
+      "cube",
+      "vertices",
+      {
+        "SK": "8",
+        "EN": "8"
+      },
+      "cube"
+    ],
+    [
+      "cube",
+      "faces",
+      {
+        "SK": "6",
+        "EN": "6"
+      },
+      "cube"
+    ],
+    [
+      "cube",
+      "edges",
+      {
+        "SK": "12",
+        "EN": "12"
+      },
+      "cube"
+    ],
+    [
+      "cuboid",
+      "faces",
+      {
+        "SK": "6",
+        "EN": "6"
+      },
+      "solids"
+    ],
+    [
+      "prism",
+      "bases",
+      {
+        "SK": "2",
+        "EN": "2"
+      },
+      "prism"
+    ],
+    [
+      "pyramid",
+      "bases",
+      {
+        "SK": "1",
+        "EN": "1"
+      },
+      "pyramid_definition"
+    ],
+    [
+      "pyramid",
+      "apices",
+      {
+        "SK": "1",
+        "EN": "1"
+      },
+      "pyramid_definition"
+    ],
+    [
+      "triangle",
+      "sides",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "terms"
+    ],
+    [
+      "triangle",
+      "vertices",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "terms"
+    ],
+    [
+      "triangle",
+      "angle_sum",
+      {
+        "SK": "180°",
+        "EN": "180°"
+      },
+      "formula"
+    ],
+    [
+      "rectangle",
+      "sides",
+      {
+        "SK": "4",
+        "EN": "4"
+      },
+      "terms"
+    ],
+    [
+      "square",
+      "sides",
+      {
+        "SK": "4",
+        "EN": "4"
+      },
+      "formula"
+    ],
+    [
+      "cone",
+      "base_shape",
+      "disk",
+      "terms"
+    ],
+    [
+      "cylinder",
+      "base_shape",
+      "disk",
+      "terms"
+    ],
+    [
+      "prism",
+      "base_description",
+      {
+        "SK": "mnohouholník",
+        "EN": "polygon"
+      },
+      "prism"
+    ],
+    [
+      "pyramid",
+      "base_description",
+      {
+        "SK": "mnohouholník",
+        "EN": "polygon"
+      },
+      "pyramid_definition"
+    ],
+    [
+      "cone",
+      "volume_formula",
+      {
+        "SK": "πr²h/3",
+        "EN": "πr²h/3"
+      },
+      "formula"
+    ],
+    [
+      "sphere",
+      "volume_formula",
+      {
+        "SK": "4πr³/3",
+        "EN": "4πr³/3"
+      },
+      "formula"
+    ],
+    [
+      "cylinder",
+      "volume_formula",
+      {
+        "SK": "πr²h",
+        "EN": "πr²h"
+      },
+      "formula"
+    ],
+    [
+      "cube",
+      "volume_formula",
+      {
+        "SK": "s³",
+        "EN": "s³"
+      },
+      "formula"
+    ],
+    [
+      "cuboid",
+      "volume_formula",
+      {
+        "SK": "lwh",
+        "EN": "lwh"
+      },
+      "formula"
+    ],
+    [
+      "pyramid",
+      "volume_formula",
+      {
+        "SK": "Bh/3",
+        "EN": "Bh/3"
+      },
+      "pyramid"
+    ],
+    [
+      "prism",
+      "volume_formula",
+      {
+        "SK": "Bh",
+        "EN": "Bh"
+      },
+      "prism"
+    ],
+    [
+      "moon",
+      "physical_shape",
+      {
+        "SK": "Mesiac je približne guľovitý, nie dokonale pravidelná guľa.",
+        "EN": "The Moon is roughly spherical, not a perfect sphere."
+      },
+      "moon"
+    ],
+    [
+      "moon",
+      "approximate_shape",
+      "sphere",
+      "moon"
+    ],
+    [
+      "full_moon",
+      "appearance",
+      {
+        "SK": "Pri splne vidíme približne kruhový osvetlený disk. Ide o vzhľad, nie zmenu skutočného tvaru Mesiaca.",
+        "EN": "At full moon the illuminated face looks like a nearly circular disk. This is appearance, not a change of physical shape."
+      },
+      "fullmoon"
+    ],
+    [
+      "full_moon",
+      "apparent_shape",
+      "disk",
+      "fullmoon"
+    ],
+    [
+      "tree",
+      "crown_shape",
+      {
+        "SK": "Tvar koruny stromu sa mení podľa druhu, veku a priestoru na rast. Mladé stromy často majú približne kužeľovitú korunu.",
+        "EN": "Tree crown shape depends on species, age and available space; young trees often have a roughly conical crown."
+      },
+      "tree"
+    ],
+    [
+      "young_tree",
+      "crown_shape",
+      {
+        "SK": "Koruna mladého stromu býva často približne kužeľovitá, nie však vždy.",
+        "EN": "A young tree often has a roughly conical crown, but not invariably."
+      },
+      "tree"
+    ],
+    [
+      "young_tree",
+      "often_approximate_crown_shape",
+      "cone",
+      "tree"
+    ],
+    [
+      "moon",
+      "dimension",
+      {
+        "SK": "3",
+        "EN": "3"
+      },
+      "moon"
+    ]
+  ]
+}

@@ -7,6 +7,7 @@ from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS
 MAX_RETRIES = 1
 
 RULE_NAMES = {
+    "geometry_dimension_distinction": ("rozlíšenie priestorových rozmerov", "distinction by spatial dimensions"),
     "structured_reference": ("odvodenie z doložených štruktúrovaných údajov", "structured reference proof"),
     "quantified_membership": ("kvantifikovaný logický dôkaz", "quantified logical proof"),
     "documented_chemical_identity_comparison": ("porovnanie doloženej chemickej identity", "comparison of documented chemical identities"),
@@ -226,6 +227,11 @@ def explain_trace(trace, language):
             rule_id = RELATION
         rule = RULE_NAMES[rule_id][int(en)]
         value = claim["value"]
+        if rule_id == "geometry_dimension_distinction":
+            value = f"{claim['subject']} ≠ {value}"
+        if trace.get("aspect") == ["what", "geometry_reference"]:
+            from .geometry_reference import _LABELS
+            value = f"{claim['subject']} — {_LABELS[claim['predicate']][int(en)]}: {value}"
         if rule_id == "documented_chemical_identity_comparison":
             operator = "=" if claim["predicate"] == "same_chemical_identity" else "≠"
             value = f"{claim['subject']} {operator} {value}"
