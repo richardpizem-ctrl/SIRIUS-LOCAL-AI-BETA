@@ -18,6 +18,8 @@ _PREDICATES = {
         "component": ({"obsahuje", "obsahuju"}, {"neobsahuje", "neobsahuju"}),
         "composition": ({"sklada sa z", "pozostava z"}, {"nesklada sa z"}),
         "use": ({"pouziva", "pouzivaju"}, {"nepouziva", "nepouzivaju"}),
+        "purpose": ({"pouziva sa na", "pouziva sa", "vyuziva sa na", "sluzi na", "sluzi", "used for", "is used for", "has use", "has purpose"},
+                    {"nepouziva sa na", "nevyuziva sa na", "nesluzi na", "is not used for"}),
         "material": ({"vyraba sa z", "sa vyraba z", "sa vyraba zo", "vyraba sa zo", "vyrobene z", "vyrobena z", "vyrobeny z", "stavia sa z", "material"}, {"nevyraba sa z", "sa nevyraba z", "sa nevyraba zo", "nevyraba sa zo"}),
         "membership": ({"patri medzi", "patria medzi"}, {"nepatri medzi", "nepatria medzi"}),
     },
@@ -27,6 +29,8 @@ _PREDICATES = {
         "component": ({"contains", "contain"}, {"does not contain", "do not contain"}),
         "composition": ({"consists of","consist of"},{"does not consist of","do not consist of"}),
         "use": ({"uses", "use"}, {"does not use", "do not use"}),
+        "purpose": ({"used for", "is used for", "are used for", "has use", "has purpose", "pouziva sa na"},
+                    {"is not used for", "are not used for", "not used for", "nepouziva sa na"}),
         "material_input": ({"made from","is made from","are made from"},{"is not made from","are not made from"}),
         "material": ({"made of","is made of","are made of"},{"is not made of","are not made of"}),
         "membership": ({"belongs among", "belong among"}, {"does not belong among"}),
@@ -38,19 +42,26 @@ _QUALIFIERS = {"all", "every", "any", "only", "always", "never", "some", "usuall
                "vsetky", "vsetci", "kazdy", "kazda", "kazde", "iba", "len", "vzdy", "nikdy", "niektore",
                "obvykle", "presne", "hmotnosti", "objemu", "rovnaky", "rovnake", "rovnaka", "alebo", "nie", "jedina", "jediny", "jedine", "vsetko", "vsetok"}
 _PREFIX = {
-    "SK": r"(?P<verb>nie je|nie sú|nie su|je|sú|su|má|ma|majú|maju|nemá|nema|nemajú|nemaju|obsahuje|obsahujú|obsahuju|neobsahuje|neobsahuju|používa|pouziva|používajú|pouzivaju|nepoužívajú|nepouzivaju|nepoužíva|nepouziva|patrí|patri|nepatrí|nepatri)\s+(?P<rest>.+)",
+    "SK": r"(?P<verb>nie je|nie sú|nie su|je|sú|su|má|ma|majú|maju|nemá|nema|nemajú|nemaju|obsahuje|obsahujú|obsahuju|neobsahuje|neobsahuju|používa|pouziva|používajú|pouzivaju|nepoužívajú|nepouzivaju|nepoužíva|nepouziva|patrí|patri|nepatrí|nepatri|slúži|sluzi|slúžia|sluzia|neslúži|nesluzi|neslúžia|nesluzia)\s+(?P<rest>.+)",
     "EN": r"(?P<verb>isn't|aren't|doesn't|don't|is|are|has|have|does|do)\s+(?P<rest>.+)",
 }
 _EN_DO = r"(?P<subject>.+?)\s+(?P<not>not\s+)?(?P<verb>use|have|contain|consist of|belong among)\s+(?P<target>.+)"
 _STATEMENT = {
-    "SK": r"(?P<subject>.+?)\s+(?P<verb>nie je|nie sú|nie su|je druh|je|sú|su|má|ma|majú|maju|nemá|nema|nemajú|nemaju|obsahuje|obsahujú|obsahuju|neobsahuje|neobsahuju|používa|pouziva|používajú|pouzivaju|nepoužívajú|nepouzivaju|nepoužíva|nepouziva|patrí medzi|patri medzi|nepatrí medzi|nepatri medzi|skladá sa z|sklada sa z|sa vyrába zo?|sa vyraba zo?|sa nevyrába zo?|sa nevyraba zo?|vyrába sa zo?|vyraba sa zo?|nevyrába sa zo?|nevyraba sa zo?)\s+(?P<target>.+)",
+    "SK": r"(?P<subject>.+?)\s+(?P<verb>nie je|nie sú|nie su|je druh|je|sú|su|slúži na|sluzi na|neslúži na|nesluzi na|sa používa na|sa pouziva na|sa nepoužíva na|sa nepouziva na|má|ma|majú|maju|nemá|nema|nemajú|nemaju|obsahuje|obsahujú|obsahuju|neobsahuje|neobsahuju|používa|pouziva|používajú|pouzivaju|nepoužívajú|nepouzivaju|nepoužíva|nepouziva|patrí medzi|patri medzi|nepatrí medzi|nepatri medzi|skladá sa z|sklada sa z|sa vyrába zo?|sa vyraba zo?|sa nevyrába zo?|sa nevyraba zo?|vyrába sa zo?|vyraba sa zo?|nevyrába sa zo?|nevyraba sa zo?)\s+(?P<target>.+)",
     "EN": r"(?P<subject>.+?)\s+(?P<verb>is not made of|is not made from|is made of|is made from|are made of|are made from|does not use|do not use|does not have|do not have|does not contain|do not contain|does not belong among|is not|are not|is a type of|is a kind of|is|are|has|have|contains|contain|uses|use|consists of|consist of|belongs among|belong among)\s+(?P<target>.+)",
 }
 
 def clean(text):
     return " ".join(text.strip().strip('\"„“”').strip().rstrip("?! .").split()).replace("’", "'")
 
-def predicate_role(language, predicate):
+def predicate_role(language, predicate, family=None):
+    if family == "taxonomy":
+        from .explanation_contract import taxonomy_relation
+        if taxonomy_relation(predicate):
+            return "taxonomy", False
+        if key(predicate) in {"nie je druh","nie je typ","is not a type of","is not a kind of","is not a species of"}:
+            return "taxonomy", True
+        return None
     label = key(predicate).replace("_", " ")
     for family, (positives, negatives) in _PREDICATES[language].items():
         if label in positives:
@@ -75,6 +86,19 @@ def candidates(text, language, *, direct):
         return ()
     pref = re.fullmatch(_PREFIX[language], value, re.I) if direct else None
     if not pref:
+        # Keep explicit taxonomy and purpose distinct from generic copula
+        # and directed input-use claims, including wrapped assertions.
+        explicit = (
+            (("taxonomy", r"(.+?) (nie je|je) (?:druh|typ|druhom|typom) (.+)"),
+             ("purpose", r"(.+?) (?:sa )?(používa|pouziva|nepoužíva|nepouziva|slúži|sluzi|neslúži|nesluzi)(?: sa)? na (.+)"))
+            if language=="SK" else
+            (("taxonomy", r"(.+?) (is not|are not|is|are) (?:a|an) (?:type|kind|species) of (.+)"),
+             ("purpose", r"(.+?) (is not|are not|is|are) used for (.+)"))
+        )
+        for family,pattern in explicit:
+            if m:=re.fullmatch(pattern,value,re.I):
+                neg=key(m[2]).startswith(("nie","nepouz","nesl")) or " not" in key(m[2])
+                return ((m[1],family,m[3],neg),)
         match = re.fullmatch(_STATEMENT[language], value, re.I)
         if not match:
             return ()
@@ -90,6 +114,14 @@ def candidates(text, language, *, direct):
             return ((match["subject"], role[0], match["target"], bool(match["not"] or verb.endswith("n't"))),)
         return ()
     if language == "EN" and verb in {"is", "are", "isn't", "aren't"}:
+        for family,pattern in (
+            ("taxonomy",r"(.+?)\s+(not\s+)?(?:a|an) (?:type|kind|species) of\s+(.+)"),
+            ("purpose",r"(.+?)\s+(not\s+)?used for\s+(.+)"),
+        ):
+            if match:=re.fullmatch(pattern,tail,re.I):
+                if match[2] and verb.endswith("n't"):
+                    return ()
+                return ((match[1],family,match[3],bool(match[2] or verb.endswith("n't"))),)
         # Keep the more specific material predicate separate from a copula.
         match = re.fullmatch(r"(.+?)\s+(not\s+)?made\s+(of|from)\s+(.+)", tail, re.I)
         if match:
@@ -97,10 +129,17 @@ def candidates(text, language, *, direct):
         polarity = verb.endswith("n't")
         role = ("type", polarity)
     elif language == "SK" and verb in {"je","su","nie je","nie su"}:
+        if match:=re.fullmatch(r"(.+?)\s+(?:druh|typ|druhom|typom)\s+(.+)",tail,re.I):
+            return ((match[1],"taxonomy",match[2],verb.startswith("nie")),)
         match=re.fullmatch(r"(.+?)\s+vyroben[áaýyeé]\s+zo?\s+(.+)",tail,re.I)
         if match:
             return ((match[1],"material",match[2],verb.startswith("nie")),)
         role=predicate_role(language,verb)
+    elif language=="SK" and (verb in {"sluzi","sluzia","nesluzi","nesluzia"} or
+          (verb in {"pouziva","pouzivaju","nepouziva","nepouzivaju"} and tail.casefold().startswith("sa "))):
+        body=tail[3:] if tail.casefold().startswith("sa ") else tail
+        match=re.fullmatch(r"(.+?)\s+na\s+(.+)",body,re.I)
+        return ((match[1],"purpose",match[2],verb.startswith("ne")),) if match else ()
     elif language == "SK" and verb in {"patri", "nepatri"}:
         match = re.fullmatch(r"(.+?)\s+medzi\s+(.+)", tail, re.I)
         return ((match[1], "membership", match[2], verb.startswith("ne")),) if match else ()
@@ -169,7 +208,16 @@ def verify(graph, language, body, *, direct=False):
         options=set()
         for a,family,b,neg in candidates(body,language,direct=direct):
             lhs=_resolve(a,names,edges,language)
-            rhs=_resolve(b,names,edges,language,inflect=family in {"use","component","composition","material","material_input","possession"})
+            if family in {"taxonomy","purpose"}:
+                # Match grammatical forms of existing labels, including
+                # exact-vs-inflected collisions, but never invent a target.
+                from .grammar_forms import known_matches
+                term=clean_endpoint(b,language)
+                relation="is_a" if family=="taxonomy" else "používa sa na" if language=="SK" else "used for"
+                matches=known_matches(term,graph.entities,edges,language,relation) if term else []
+                rhs=_resolve(matches[0],names,edges,language) if len(matches)==1 else None
+            else:
+                rhs=_resolve(b,names,edges,language,inflect=family in {"use","component","composition","material","material_input","possession"})
             if lhs and rhs and lhs[0]!=rhs[0]:
                 options.add((lhs[0],family,rhs[0],neg,lhs[1]))
         if len(options)!=1:
@@ -184,7 +232,7 @@ def verify(graph, language, body, *, direct=False):
         for edge in edges:
             if edge["source"]!=subject or edge.get("status") in _INACTIVE:
                 continue
-            role=predicate_role(language,edge["relation"])
+            role=predicate_role(language,edge["relation"],family)
             if not role or role[0]!=family:
                 continue
             # The stored target may contain an English article, not a clause.
