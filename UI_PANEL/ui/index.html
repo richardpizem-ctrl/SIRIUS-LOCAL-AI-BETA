@@ -94,6 +94,7 @@
         <button type="button" id="btn-reader-up" aria-controls="output-window" onclick="scrollReader('up')">↑ Strana</button>
         <button type="button" id="btn-reader-down" aria-controls="output-window" onclick="scrollReader('down')">↓ Strana</button>
         <button type="button" id="btn-reader-end" aria-controls="output-window" onclick="scrollReader('end')">Koniec</button>
+        <button type="button" id="btn-reader-wrap" aria-controls="output-window" aria-pressed="false" onclick="toggleReaderWrap()">Vodorovne</button>
     </div>
     <div id="output-window" tabindex="0" role="region" aria-label="Odpoveď a dôkazy">
         <pre id="output" tabindex="0" aria-label="SIRIUS"></pre>
@@ -275,6 +276,66 @@
                 const button = document.getElementById("btn-reader-" + action);
                 button.textContent = labels[i+1]; button.title = hints[i]; button.setAttribute("aria-label", hints[i]);
             });
+            updateReaderWrapControl(en);
+        }
+        function updateReaderWrapControl(en = document.documentElement.lang === "en") {
+            const reader = document.getElementById("output-window");
+            const button = document.getElementById("btn-reader-wrap");
+            const horizontal = reader.dataset.wrap === "off";
+            button.textContent = horizontal ? (en ? "Wrap lines" : "Zalamovať") : (en ? "Horizontal" : "Vodorovne");
+            button.setAttribute("aria-pressed", String(horizontal));
+            button.title = en ? "Switch between line wrapping and horizontal scrolling" : "Prepínať zalamovanie a vodorovné posúvanie";
+        }
+        // Anchor to the actual text position, not a fraction of the pane's height.
+        function captureReaderPosition(reader) {
+            const max = Math.max(0, reader.scrollHeight - reader.clientHeight);
+            const position = {start: reader.scrollTop < 2, end: max > 0 && max - reader.scrollTop < 2,
+                ratio: max ? reader.scrollTop / max : 0, left: reader.scrollLeft, scale: textZoomPercent,
+                node: null, offset: 0};
+            if (position.start || position.end) return position;
+            const top = reader.getBoundingClientRect().top + reader.clientTop;
+            const bottom = top + reader.clientHeight;
+            for (const id of ["output", "answer-source-details"]) {
+                const el = document.getElementById(id);
+                const node = el.firstChild;
+                if (!node || node.nodeType !== Node.TEXT_NODE || !node.length || el.hidden || !el.getClientRects().length) continue;
+                const bounds = el.getBoundingClientRect();
+                if (bounds.bottom <= top || bounds.top >= bottom) continue;
+                const range = document.createRange();
+                let lo = 0, hi = node.length - 1;
+                while (lo < hi) {
+                    const mid = (lo + hi) >> 1;
+                    range.setStart(node, mid); range.setEnd(node, mid + 1);
+                    if (range.getBoundingClientRect().bottom <= top) lo = mid + 1; else hi = mid;
+                }
+                range.setStart(node, lo); range.setEnd(node, lo + 1);
+                const rect = range.getBoundingClientRect();
+                if (rect.bottom > top && rect.top < bottom) {
+                    position.node = node; position.offset = lo;
+                    break;
+                }
+            }
+            return position;
+        }
+        function restoreReaderPosition(reader, position) {
+            if (position.start) reader.scrollTop = 0;
+            else if (position.end) reader.scrollTop = reader.scrollHeight - reader.clientHeight;
+            else if (position.node && position.node.isConnected && position.offset < position.node.length) {
+                const range = document.createRange();
+                range.setStart(position.node, position.offset); range.setEnd(position.node, position.offset + 1);
+                const rect = range.getBoundingClientRect();
+                const top = reader.getBoundingClientRect().top + reader.clientTop;
+                // Keep the entire anchored line visible, including the first word.
+                reader.scrollTop += rect.top - top - 4;
+            } else reader.scrollTop = position.ratio * Math.max(0, reader.scrollHeight - reader.clientHeight);
+            reader.scrollLeft = reader.dataset.wrap === "off" ? position.left * textZoomPercent / position.scale : 0;
+        }
+        function toggleReaderWrap() {
+            const reader = document.getElementById("output-window");
+            const position = captureReaderPosition(reader);
+            reader.dataset.wrap = reader.dataset.wrap === "off" ? "on" : "off";
+            restoreReaderPosition(reader, position);
+            updateReaderWrapControl();
         }
         function scrollReader(action) {
             const reader = document.getElementById("output-window");
@@ -284,12 +345,15 @@
                 up: reader.scrollTop - page, down: reader.scrollTop + page,
                 lineUp: reader.scrollTop - step, lineDown: reader.scrollTop + step};
             if (Object.prototype.hasOwnProperty.call(targets, action)) reader.scrollTop = targets[action];
+            if (action === "start" || action === "end") reader.scrollLeft = 0;
+            if (action === "left") reader.scrollLeft -= Math.max(24, Math.floor(reader.clientWidth * 0.18));
+            if (action === "right") reader.scrollLeft += Math.max(24, Math.floor(reader.clientWidth * 0.18));
         }
         document.getElementById("output-window").addEventListener("keydown", e => {
             if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.shiftKey) return;
             if (!["output-window", "output", "answer-source-details"].includes(e.target.id)) return;
             if (e.ctrlKey && !["Home", "End"].includes(e.key)) return;
-            const actions = {PageUp: "up", PageDown: "down", Home: "start", End: "end", ArrowUp: "lineUp", ArrowDown: "lineDown"};
+            const actions = {PageUp: "up", PageDown: "down", Home: "start", End: "end", ArrowUp: "lineUp", ArrowDown: "lineDown", ArrowLeft: "left", ArrowRight: "right"};
             const action = actions[e.key];
             if (action) { e.preventDefault(); scrollReader(action); }
         });
@@ -329,12 +393,11 @@
         function setTextZoom(percent, persist = true) {
             if (typeof percent !== "number" || !Number.isFinite(percent)) return;
             const reader = document.getElementById("output-window");
-            const previousMax = Math.max(0, reader.scrollHeight - reader.clientHeight);
-            const readingPosition = previousMax ? reader.scrollTop / previousMax : 0;
+            const position = captureReaderPosition(reader);
             textZoomPercent = Math.min(TEXT_ZOOM_MAX, Math.max(TEXT_ZOOM_MIN, Math.round(percent / 10) * 10));
             document.documentElement.style.setProperty("--sirius-text-scale", String(textZoomPercent / 100));
             updateTextZoomControls();
-            reader.scrollTop = readingPosition * Math.max(0, reader.scrollHeight - reader.clientHeight);
+            restoreReaderPosition(reader, position);
             if (persist) {
                 try { localStorage.setItem(TEXT_ZOOM_KEY, String(textZoomPercent)); }
                 catch (_) { /* The session setting still works. */ }

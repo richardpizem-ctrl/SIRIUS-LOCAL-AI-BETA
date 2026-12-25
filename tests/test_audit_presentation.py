@@ -55,11 +55,24 @@ class PresentationTests(TestCase):
         reader=html.split('function scrollReader(action) {',1)[1].split('// Local display setting only:',1)[0]
         for forbidden in ('fetch(', 'sendInput(', 'sendEnvoyChoice(', 'logical_confirmation', 'clipboard'):
             self.assertNotIn(forbidden,reader)
-        for key in ('PageUp','PageDown','Home','End','ArrowUp','ArrowDown'):
+        for key in ('PageUp','PageDown','Home','End','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'):
             self.assertIn(key,reader)
         self.assertIn('e.shiftKey',reader);self.assertIn('e.ctrlKey',reader)
         self.assertIn('["output-window", "output", "answer-source-details"].includes(e.target.id)',reader)
-        self.assertIn('reader.scrollTop = readingPosition *',html)
+        self.assertIn('captureReaderPosition(reader)',html)
+        self.assertIn('restoreReaderPosition(reader, position)',html)
+        self.assertNotIn('reader.scrollTop = readingPosition *',html)
+        tag,attrs=nodes['btn-reader-wrap']
+        self.assertEqual((tag,attrs['type'],attrs['aria-controls']),('button','button','output-window'))
+        self.assertEqual(attrs['onclick'],'toggleReaderWrap()')
+        controls=html.split('function updateReaderWrapControl',1)[1].split('// Local display setting only:',1)[0]
+        for forbidden in ('fetch(', 'sendInput(', 'sendEnvoyChoice(', 'logical_confirmation', 'clipboard'):
+            self.assertNotIn(forbidden,controls)
+        css=(ROOT/'UI_PANEL/ui/style.css').read_text(encoding='utf-8')
+        self.assertIn('[data-wrap="off"] { overflow-x: scroll; }',css)
+        self.assertIn('white-space: pre; overflow-wrap: normal;',css)
+        self.assertIn('position.node',controls)
+        self.assertIn('range.setStart(position.node, position.offset)',controls)
         self.assertIn('overflow-y: scroll',(ROOT/'UI_PANEL/ui/style.css').read_text(encoding='utf-8'))
 
     def test_unsupported_is_visible_and_distinct_from_error_in_both_languages(self):
