@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 v6.2.0 is an offline-first symbolic Windows Source Preview with separate SK/EN graphs, local explanations and user-confirmed learning. Optional ENVOY retrieval needs network access and approval. The corrected launcher requires a local Python environment; port 18787 connects the desktop panel to the orchestrator. The broader workstation capabilities below are historical design scope, not a list of newly validated v6.2.0 features.

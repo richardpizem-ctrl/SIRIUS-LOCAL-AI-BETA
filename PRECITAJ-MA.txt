@@ -1,9 +1,9 @@
-SIRIUS LOCAL AI BETA v6.2.0 - Windows Source Preview
+SIRIUS LOCAL AI BETA v6.3.0 - Windows Source Preview
 
 SPUSTENIE
 Balik najprv cely rozbalte do zapisovatelneho priecinka.
 Vyžaduje Python 3.10 alebo novší a Microsoft Edge WebView2 Runtime.
-Overene na Windows s Python 3.10; iny cisty pocitac nebol testovany.
+Windows CI: Python 3.10 a 3.12. Nie kazdy fyzicky PC bol overeny.
 Dvojklik na SPUSTIT-SIRIUS.cmd. Spustac najprv overi zavislosti
 v miestnom .venv a dostupnych instalaciach Pythonu. Pouzije prostredie,
 ktore potrebne kniznice uz ma. Nic automaticky neinstaluje.
@@ -18,16 +18,17 @@ OBSAH A UDAJE
 Zdrojova aplikacia, lokalne grafy SK/EN, znalostne baliky a panel.
 Python a kniznice nie su sucastou ZIP; nejde o samostatny EXE.
 Povodne zalohy, logy, karantena a sukromne prevadzkove udaje
-nie su zahrnute. Grafy pochadzaju z pouzivanej BETA.
+nie su zahrnute. Grafy su verejne predvolene data z repozitara.
 Nove poznatky sa ukladaju do autosave_kg.json / autosave_kg_en.json.
 Prevadzkove priecinky sa vytvaraju pri spusteni. Spustac pouziva -B,
 ktore potlaca bezne vytvaranie __pycache__ pri importe Python modulov.
 Internetove vyhladavanie cez Envoy vyzaduje pripojenie a potvrdenie.
 
 ZNAME OBMEDZENIA
-Filter tem Professora este prepusta niektore opisne utrzky.
-Dalsie ladenie je planovane pre v6.3.0. Navrh vzniku rosy zostava
-navrhom, nie automaticky schvalenou vazbou. EN UFO nemusi byt lokalne.
+Professor hlada dolozene vztahy a Auditor ich kontroluje.
+Chybajuce alebo nejednoznacne podklady nepredstavuje ako fakty.
+TECHNIC pouziva typovane pravidla, nie univerzalne porozumenie.
+Pri medzere Envoy vyzaduje jednorazovy suhlas. Sukromne recepty zostavaju lokalne.
 Ochrana duplicit porovnava normalizovane vazby; vseobecnu vyznamovu
 zhodu roznych formulacii neurcuje automaticky.
 
@@ -36,3 +37,6 @@ Tento balik pouzivajte cez pribaleny spustac, ktory nastavi miestne data.
 Povod a prava k prevzatym podkladom sa nemenia vytvorenim ZIP.
 Niektore texty grafu pochadzaju z Wikipedie; ich zdroje ostavaju
 v ulozenych atributoch, kde boli dostupne. Balik nepridava novu licenciu.
+
+Podrobnosti v EN/SK: docs/RELEASE-v6.3.0.md.
+EN: Extract the named source ZIP; install Python 3.10+, requirements and WebView2, then run SPUSTIT-SIRIUS.cmd. Back up your own graphs first. This is a BETA, not an EXE.

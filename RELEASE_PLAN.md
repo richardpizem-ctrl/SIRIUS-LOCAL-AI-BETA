@@ -1,3 +1,9 @@
+# BETA v6.3.0 release plan
+
+Build a named Windows Source Preview ZIP from the reviewed manifest; verify integrity and run isolated SK/EN source tests before publishing a versioned release and separate SHA-256. Keep prior releases and private runtime data unchanged. The version is BETA; the named asset is not an EXE. [Release details](docs/RELEASE-v6.3.0.md).
+
+## Historical reference — v6.2.0 and earlier
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0) was published on 27 November 2026. It ships Python sources and a dependency-aware launcher, not a new EXE. Named ZIP integrity and local desktop SK/EN/restart checks passed; installation on a clean Windows PC remains open. For v6.3.0, refine Professor descriptive-fragment filtering. Formation-proposal approval and BETA–GAMA integration remain separate open work. No release date is promised. See [ROADMAP.md](ROADMAP.md).

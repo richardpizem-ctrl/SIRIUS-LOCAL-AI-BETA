@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 The v6.2.0 graph core normalizes Unicode, case, whitespace and terminal punctuation for relation identity. It preserves different predicates and does not infer general semantic equivalence. A reentrant write lock protects relation insertion; deep copies receive a fresh lock. Active SK/EN graphs are root `autosave_kg.json` and `autosave_kg_en.json` in this Source Preview, not the older EXE's `SIRIUS_DATA` layout. Exact known facts are rejected; additional facts require SK/EN confirmation. Disk verification must inspect `relations`, not count repeated strings in text or provenance. Decline, repeat, concurrent-write and failed-save rollback scenarios were covered in the isolated learning tests.

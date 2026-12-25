@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 The release package excludes private vault data. v6.2.0 local-query, learning and panel tests do not constitute a vault security or encryption audit. Historical cryptographic and permission descriptions below must be assessed against their actual implementation before relying on them. Never include passwords, keys or real vault contents in issue reports.

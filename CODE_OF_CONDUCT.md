@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 These community guidelines continue to apply to v6.2.0 contributions and discussions. Report reproducible defects respectfully and anonymize personal information in logs. The historical module labels below do not change the current Windows Source Preview installation requirements or test scope.

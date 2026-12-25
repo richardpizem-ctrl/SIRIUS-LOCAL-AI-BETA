@@ -1,3 +1,9 @@
+# BETA v6.3.0 module map
+
+For the current five-component knowledge pipeline, see [architecture](ARCHITECTURE.md) and [release notes](docs/RELEASE-v6.3.0.md). The component inventory below documents v6.2.0 and older designs.
+
+## Historical reference — v6.2.0 and earlier
+
 # BETA v6.2.0 module map
 
 Paths below identify modules inside the named Source Preview release asset. Repository snapshots can use older layouts.

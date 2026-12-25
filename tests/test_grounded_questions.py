@@ -135,7 +135,7 @@ class GroundedQuestionsTests(unittest.TestCase):
         import tempfile
 
         root = Path(__file__).resolve().parents[1]
-        manifest = json.loads((root / 'MANIFEST-SHA256.json').read_text())
+        manifest = json.loads((root / 'MANIFEST-SHA256.json').read_text(encoding='utf-8'))
         with tempfile.TemporaryDirectory(prefix='sirius-question-test-') as tmp:
             app = Path(tmp)
             for name in manifest:

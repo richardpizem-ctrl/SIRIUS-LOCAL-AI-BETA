@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 Use the SK/EN panel for the verified learning workflow. For example, `Meď je elektrický vodič.` / `Copper is an electrical conductor.` is either recognized as known or proposed for confirmation. After approval, repeating the same normalized relation must not add another edge. Inspect the saved graph's `relations` array to verify it. `Direct local KG hit` is a log message, not a command to enter in the panel. Developer commands below remain version-specific reference material.

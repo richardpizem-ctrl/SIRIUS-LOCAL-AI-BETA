@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 Use the named v6.2.0 Source Preview asset when reproducing release behavior. Record whether a report concerns that ZIP, a repository checkout or an older EXE. Add SK/EN examples for language changes and verify relations after save/reload for learning changes. Keep fixtures disposable and remove personal data from logs. Historical tests are not automatically current release tests; see [TESTING_GUIDE.md](TESTING_GUIDE.md).

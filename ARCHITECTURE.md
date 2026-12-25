@@ -1,3 +1,11 @@
+# BETA v6.3.0 Source Preview architecture
+
+The desktop launcher, Runtime 5.x, UI_PANEL and COLNÍK 6.x remain. The Inspector General now uses `inspektor_general/knowledge_index.py` (read-only SK/EN inventory), `professor_reference.py` (grounded endpoints), `unified_proof.py` (typed proofs), `unified_audit.py` (independent checking) and `unified_questions.py` (question routing). `targeted_envoy.py` handles consented missing-public-evidence follow-up.
+
+Professor proposes, the Auditor checks, and only eligible evidence-backed relationships can be committed atomically. No arbitrary graph edge reversal, no missing-to-false inference, no silent network or approval reuse. Local cookbook data remain separate. [Release details](docs/RELEASE-v6.3.0.md).
+
+## Historical reference — v6.2.0 and earlier
+
 # BETA v6.2.0 Source Preview architecture
 
 | Component in the release ZIP | Current role |

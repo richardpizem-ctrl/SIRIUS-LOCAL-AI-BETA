@@ -1,5 +1,12 @@
 # Changelog
 
+## v6.3.0 Windows Source Preview — 2026-12-25
+
+- Unified local knowledge index, Professor reference discovery, typed TECHNIC proof search, independent Auditor and consented Envoy gap handling.
+- Single-use, scoped and expiring permissions; bilingual answer states, comparison, counts, geometry, formula handling and Professor review.
+- Private offline cookbook, clipboard, text zoom/wrapping and date/time in the panel.
+- Validation and limits: [English and Slovak release notes](docs/RELEASE-v6.3.0.md). The named ZIP is a source preview, not an EXE or a universal reasoning claim.
+
 ## v6.2.0 Windows Source Preview — 2026-11-27
 
 - Central normalization prevents repeat storage of the same relation after normalizing Unicode, letter case, whitespace and terminal punctuation. Different predicates are retained; this is not general semantic equivalence detection.

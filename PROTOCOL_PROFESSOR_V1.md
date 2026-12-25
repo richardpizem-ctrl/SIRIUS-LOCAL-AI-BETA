@@ -1,3 +1,9 @@
+# Professor in BETA v6.3.0
+
+Professor uses local, sourced evidence and reviewed reference endpoints; independently audited eligible relations may be committed atomically. Ambiguous, unsupported or conflicting proposals stay pending. It does not independently browse the network. [Release details](docs/RELEASE-v6.3.0.md).
+
+## Historical reference — v6.2.0 and earlier
+
 # Professor in BETA v6.2.0
 
 Professor works with separate SK/EN graphs during orchestrated idle batches. The Source Preview uses `_professor_idle_batch` in `sirius_orchestrator.py` with `professor/technic_explanation.py` and runtime TECHNIC/synthesis helpers. Earlier `IdleSynthesis` and fish-rule tests are historical evidence for earlier builds.

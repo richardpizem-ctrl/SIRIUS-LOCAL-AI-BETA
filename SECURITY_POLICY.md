@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 The policy material below is historical engineering reference. The v6.2.0 acceptance work is documented in the testing guide and does not establish a full security audit, universal OS-action blocking, or validated family/child safety. Current distribution is source with local dependencies, and its ordinary panel bridge uses port 18787. Report reproducible issues without including secrets or personal data.

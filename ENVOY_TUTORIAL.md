@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 Try a known local question first, such as the field examples in the testing guide. Approve ENVOY only for a lookup you intend to make. Successful retrieval can populate the corresponding language graph so a later query is local. SK/EN live Wikipedia lookup, save and local reuse were tested separately during release preparation. A missing or unrelated article is not evidence of a verified fact. BETA–GAMA networking remains planned integration work.

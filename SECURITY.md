@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 v6.2.0 is a Python Source Preview, not a newly signed or unsigned EXE distribution. Its bridge is loopback-only on port 18787. The package excludes old operational history, vault data, logs and quarantine. A protected HTTP action without a token was refused in the automated handler checks; that test is not a full security audit. Historical absolute security guarantees below are design/reference statements, not certification of this release. Review logs before posting personal paths or data.

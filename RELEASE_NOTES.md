@@ -1,3 +1,11 @@
+# BETA v6.3.0 — Windows Source Preview
+
+[Full release notes in English and Slovak](docs/RELEASE-v6.3.0.md) · [Release and checksum](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.3.0).
+
+Unified Knowledge & Reasoning combines the shared index, Professor, TECHNIC, independent Auditor and consented Envoy. The following v6.2.0 notes are historical.
+
+## Historical reference — v6.2.0 and earlier
+
 # BETA v6.2.0 — Windows Source Preview
 
 Published **27 November 2026**. [Release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0) · [Download ZIP](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/download/v6.2.0/SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip).

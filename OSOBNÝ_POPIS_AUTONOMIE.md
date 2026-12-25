@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 Aktuálne vydanie je v6.2.0 Windows Source Preview. Overené sú lokálne odpovede SK/EN, potvrdené učenie, kontrola rovnakých normalizovaných väzieb a spustenie rozbalenej aplikácie. Ďalšie rozpoznávanie útržkov tém Professora patrí do v6.3.0. Návrh vzniku rosy zostáva návrhom; prepojenie BETA–GAMA je otvorený plán. Osobný opis nižšie zachováva pôvodnú víziu, nie dôkaz vykonania všetkých funkcií.

@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 The Source Preview includes `config/security_identity.json` and `config/security_family.json`. The missing-identity-file observation in v6.1.0 is historical; absence of that message in the new startup is not evidence that every identity mode has been audited. The v6.2.0 release tests primarily cover local knowledge, learning and panel communication. Use the security and testing guides for scope; do not infer production safety from module names.

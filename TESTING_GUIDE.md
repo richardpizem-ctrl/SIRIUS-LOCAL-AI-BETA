@@ -1,3 +1,11 @@
+# Test BETA v6.3.0 Windows Source Preview
+
+Use a fresh extracted copy. Verify the SHA-256 from the release page, then run `python -B -m unittest discover -s tests -p test_source_preview.py -v`, `test_grounded_questions.py`, `test_professor_idle_priority.py` and `test_envoy_definitions.py` in the same manner. Tests use disposable state. The development baseline and coverage limits are in [release notes](docs/RELEASE-v6.3.0.md).
+
+Try SK/EN: Je pavúk hmyz? / Is a spider an insect? (No with proof); Je ľad voda? / Is ice water? (Yes, solid phase); Je kocka štvorec? / Is a cube a square? (No, 3D vs 2D). When a claim lacks premises, expect an explicit gap and optional Envoy, not a fabricated answer. Verify decline/expiry, no replay, and local data after restart. A manual UI check on each deployment is still useful.
+
+## Historical reference — v6.2.0 and earlier
+
 # Test BETA v6.2.0 Windows Source Preview
 
 Use a disposable extracted copy for learning tests. Keep the original downloaded ZIP unchanged. Source-level tests and live UI tests establish different things.

@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 The current Source Preview verifies desktop launch, SK/EN local answers, normalized duplicate learning and restart within the documented scope. It does not establish all historical OS-automation, self-repair, security or predictive-system claims below. Refer to the architecture and test guide; development beyond the v6.2.0 release includes v6.3.0 topic-filter refinement.
