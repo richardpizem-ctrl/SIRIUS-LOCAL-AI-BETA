@@ -160,6 +160,7 @@
   "docs/WORK-CHECKPOINT-BETA-CAPABILITY-INTENT.md": "d4f21a1cdedd09beac5728c604e8b35fc3a402e7d1816a5347d6564974967592",
   "docs/WORK-CHECKPOINT-BETA-DEFINITION-TYPE-PURPOSE.md": "b08d8109eb4e98aebdbfe775695ca153d8e18afba58fd09a1d0ac7c9d2d4d10d",
   "docs/WORK-CHECKPOINT-BETA-EXPLANATIONS-SK.md": "8438a12821f78146559367e522d8e1d28bc39a33721782fe3f5de0c87fae434f",
+  "docs/WORK-CHECKPOINT-BETA-GENERAL-PROOF.md": "94852b40b078fa54e888bd77d448acd5f71a40387b7e452bf27d2bde82b90456",
   "docs/WORK-CHECKPOINT-BETA-GEOMETRY-REFERENCE.md": "f1a89713dd25843987d233c156c67458ac29bad90ddd2fdff3dc1ca5f3dca772",
   "docs/WORK-CHECKPOINT-BETA-LEARNED-RELATION-QUERIES.md": "52369606b0e2d477504b2aa5c4cf9c07de09a69a20bd8409de41d11bd990a106",
   "docs/WORK-CHECKPOINT-BETA-PROFESSOR-ALIASES-SK.md": "aac2f0639b3d944568e4fd7f329d033fcf031379cc7c0c03fefbcf6d6bd2b585",
@@ -208,6 +209,7 @@
   "inspektor_general/structured_data.py": "33475a4aa78b6641ca8575617a30ffdeae237a7c41800f6cc9e26c07e6d99318",
   "inspektor_general/targeted_envoy.py": "e8551938c59f84e3ffeae4226cbc4198b2f0a4e3c9178f996dca5c1759478a35",
   "inspektor_general/topic_resolution.py": "8295067d7121458463814c18bde43ecf42b5669d25ea3dc7294bd89c90239f45",
+  "inspektor_general/unified_proof.py": "a1c7fbd202c20beb2f9a2906be031860449b488e6703d7c8df0c37f76f5547b1",
   "knowledge_packs/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "knowledge_packs/astronomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "knowledge_packs/astronomy/entities.json": "2d0ec3054b4849f915c503aee539a0c5e2534e19eadb8a341590d6defbb833e4",
@@ -486,7 +488,7 @@
   "tests/test_envoy_targeted_aspects.py": "cf4bd04d6e2051b60be3dfac7091cb924c9e317f4626114d5426d2c54d427e91",
   "tests/test_flowerpot_repair.py": "f89e0e3abb84aa4c72b4f19e443311ef5f6fb483baa14d8f5ee02c93582eb0cd",
   "tests/test_general_comparison.py": "8fba79beb808e5c40f97afe36190165211d821704f01e0e508087360f752ee27",
-  "tests/test_grounded_questions.py": "178fe07cb9157db74cba693083b95f78d46fd2265872b5df365fc14337a799b9",
+  "tests/test_grounded_questions.py": "57c6489b206b932eebb3b035a2cda69daf92680177fec825fc8467a2ade34d14",
   "tests/test_kg_quality_review.py": "362bc5633ffd38b9117c6598db9a20f346e66b5a7b36ef8517d9eadc110b9438",
   "tests/test_knowledge_exchange.py": "a130bf78078cee99c1fccdb73744221c604931e260a96754c1369653f412194d",
   "tests/test_learned_relation_queries.py": "1ca6283e226d9301d814b820d3ebc1239066d3e285c62e43949f405261d67364",
@@ -505,6 +507,7 @@
   "tests/test_typed_logic.py": "c41247ebe87de7653b613c28e3c3fae57e0e964316bd53e9ab7036936acd6743",
   "tests/test_use_direction.py": "233c3be4ce0b7553e247c44d96eac3c3394423b9fabd8814bb4f973394cae553",
   "tests/test_use_link_learning.py": "aa4356355d5144287c15d684cb6120bc43cce90a331b87fd5c9ec6b08e53e8d3",
+  "tests/unified_proof_cases.py": "b1b7c1e0f1e96d31129c30cb2ec889cdbee6137e7afb47134f6e8f6ca0a31e9f",
   "tests/volcano_acceptance.py": "52387008b7a54a293e33ae3761ca3c33dcc890a1d70d34f9dbdc6748ec9007d3",
   "trash_approval.py": "a0d9c0324628bb8f8567abb98026f75e6cad5cde49dc9041e290483d4434f3c8"
 }

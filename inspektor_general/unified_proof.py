@@ -1,0 +1,152 @@
+"""Typed, bounded local proof candidates, not an authority to release answers.
+
+Every proof carries original inventory records. The independent audit stage
+must re-check provenance, direction, path and denials against a fresh snapshot.
+"""
+from collections import defaultdict, deque
+import re
+from dataclasses import dataclass
+from .explanation_contract import key
+
+MAX_HOPS=6
+MAX_VISITED=256
+MAX_PROOFS=16
+
+@dataclass(frozen=True)
+class Proof:
+    subject: str
+    predicate: str
+    target: str
+    rule: str
+    negative: bool
+    premises: tuple
+
+# Only explicit equivalent typed predicates. In particular approximate shape,
+# purpose, manufacture, part and class membership are never interchangeable.
+_CONTAINS={'contains','obsahuje','contains_component'}
+_PART={'part_of','component_of_mixture'}
+_ALLOWED={'is_a','contains','present_in','approximate_shape','apparent_shape','base_shape','often_approximate_crown_shape','phase_of'}
+
+def semantic(predicate):
+    p=key(predicate)
+    if p in _CONTAINS:return 'contains'
+    if p in _PART:return p
+    if p in _ALLOWED or p in {'mixture_present_in','disjoint_with'}:return p
+    return None
+
+def analyze(index, subject, predicate, target):
+    """Return bounded candidate paths; missing evidence is never a negative."""
+    a=index.resolve(subject); b=index.resolve(target)
+    if not a or not b or a==b or predicate not in _ALLOWED:return ()
+    rels=[]
+    for r in index.records:
+        if r.kind!='relation' or r.scope:continue
+        x=index.resolve(r.subject); y=index.resolve(r.value); p=semantic(r.predicate)
+        if not x or not y or x==y or p is None:continue
+        rels.append((x,p,y,r))
+    usable=[t for t in rels if not t[3].negative and t[3].traceable]
+    adjacency=defaultdict(list); outbound=defaultdict(list)
+    for x,p,y,r in usable:
+        outbound[x].append((p,y,r))
+        if p=='is_a':adjacency[x].append((y,r))
+    def paths(root):
+        found={root:()};todo=deque([root])
+        while todo:
+            x=todo.popleft()
+            if len(found[x])>=MAX_HOPS:continue
+            for y,r in adjacency[x]:
+                if y in found:continue
+                if len(found)>=MAX_VISITED:return None
+                found[y]=found[x]+(r,);todo.append(y)
+        return found
+    out=[]
+    def add(rule,negative,records):
+        proof=Proof(a,predicate,b,rule,negative,tuple(records))
+        if sum(p.negative==negative for p in out)<MAX_PROOFS//2 and proof not in out:out.append(proof)
+    for x,p,y,r in rels:
+        if (x,p,y)==(a,predicate,b) and r.traceable and r.negative:
+            add('explicit_negative',True,(r,))
+    for p,y,r in outbound[a]:
+        if (p,y)==(predicate,b):
+            add('direct',False,(r,))
+    if predicate=='is_a':
+        left=paths(a);right=paths(b)
+        if left is None or right is None:return ()
+        if b in left:
+            add('membership_chain',False,left[b])
+        for x,p,y,r in usable:
+            if p!='disjoint_with':continue
+            for u,v in ((x,y),(y,x)):
+                if u in left and v in right:
+                    add('disjoint_classes',True,left[u]+(r,)+right[v])
+        # Exact source-backed geometric dimensions are incompatible in a
+        # type judgement, not a claim about a view or physical resemblance.
+        dims=defaultdict(list)
+        for r in index.records:
+            if r.layer=='geometry' and r.kind=='attribute' and r.predicate=='dimension' and r.traceable and not r.negative:
+                d=index.resolve(r.subject)
+                if d and r.value in {'2','3'}:dims[d].append(r)
+        for x,lp in left.items():
+            for y,rp in right.items():
+                for dr in dims[x]:
+                    for ds in dims[y]:
+                        if dr.value!=ds.value:add('geometry_dimensions',True,lp+(dr,ds)+rp)
+    elif predicate=='contains':
+        for p,y,r in outbound[b]:
+            if y==a and p in _PART:add('inverse_part',False,(r,))
+    elif predicate=='present_in':
+        for p,y,r in outbound[a]:
+            if p!='component_of_mixture':continue
+            for q,z,s in outbound[y]:
+                if q=='mixture_present_in' and z==b:add('mixture_presence',False,(r,s))
+    elif predicate=='phase_of':
+        # Only an exact, sourced curated state sentence; not arbitrary prose
+        # and never general identity or class equivalence.
+        pattern=(r"(.+) je (.+) v (?:tuhom|kvapalnom|plynnom) skupenstve\."
+                 if index.language=='SK' else r"(.+) is (.+) in its (?:solid|liquid|gaseous) state\.")
+        for r in index.for_topic(a,traceable_only=True):
+            if r.layer!='comparison' or r.predicate!='comparison_feature' or r.negative:continue
+            match=re.fullmatch(pattern,r.value,re.I)
+            if match and index.resolve(match[1])==a and index.resolve(match[2])==b:
+                add('documented_phase',False,(r,))
+    return tuple(out)
+
+
+def query(index, text, *, wrapped=False):
+    """Recognize a bounded operator and exactly two unambiguous endpoints."""
+    from .direct_fact import candidates, clean, clean_endpoint
+    from .grammar_forms import literal_matches
+    lang=index.language
+    raw=clean(text)
+    if not raw or len(raw)>240:return None
+    opts=set()
+    rows=list(candidates(raw,lang,direct=not wrapped))
+    if lang=='SK':
+        pattern=(r"(.+) (ne)?nachádza sa v (.+)" if wrapped
+                 else r"(ne)?nachádza sa (.+?) v (.+)")
+        match=re.fullmatch(pattern,raw,re.I)
+        if match:
+            a,neg,b=match.groups() if wrapped else (match[2],match[1],match[3])
+            rows.append((a,'presence',b,bool(neg)))
+    else:
+        pattern=(r"(.+) is (not )?present in (.+)" if wrapped
+                 else r"is (.+?) (not )?present in (.+)")
+        match=re.fullmatch(pattern,raw,re.I)
+        if match:rows.append((match[1],'presence',match[3],bool(match[2])))
+    def resolve(term,role=None):
+        token=clean_endpoint(term,lang)
+        if not token:return None
+        if re.fullmatch(r'[A-Za-z0-9]{1,3}',token) and token!=token.lower():return None
+        names=set(index.names(token))
+        if role and lang=='SK':
+            labels={r.subject for r in index.records}|{r.value for r in index.records if r.kind=='relation'}
+            for label in labels:
+                if index.resolve(label)==label and literal_matches(token,label,lang,role):
+                    names.add(label)
+        return next(iter(names)) if len(names)==1 else None
+    for a,f,b,neg in rows:
+        predicate={'type':'is_a','membership':'is_a','taxonomy':'is_a','component':'contains','presence':'present_in'}.get(f)
+        if predicate is None:continue
+        left=resolve(a);right=resolve(b,{'membership':'patrí medzi','taxonomy':'is_a','component':'obsahuje','presence':'žije v'}.get(f))
+        if left and right and left!=right:opts.add((left,predicate,right,neg,f=='type'))
+    return next(iter(opts)) if len(opts)==1 else None
