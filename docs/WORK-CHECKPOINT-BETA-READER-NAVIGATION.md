@@ -25,3 +25,13 @@ The reader now anchors to a visible text character and restores that line fully 
 Native hidden WebView2 tests: 8 intermediate reading-anchor checks and 60 horizontal layout/arrow/far-right/wrap checks (4 viewports and 3 zoom levels); the original 128 reading checks also passed. Physical drag on the live user's scrollbar remains to be verified after an approved merge/deployment.
 
 Additional checks: local native reader toggle labels/state in both languages, zoom preserves horizontal reading offset, native text selection remains exact, no request or input change (5 more; total 73/73). Existing 128/128 native reader controls, 8/8 presentation tests, 67/67 Windows source-preview tests passed. 501/501 manifest checks.
+
+## Follow-up 5b: fixed wrapping and compact native window (25 December 2026)
+
+The full-screen panel showed the command field, while the user's normal window was visibly below the screen's usable bottom edge (top around y=269, old 1280×850 logical dimensions at 125% DPI). The horizontal mode also added UI the user no longer wanted. Removed the entire Reading/Čítanie toolbar and horizontal/wrap toggle, while keeping native vertical scrolling, PageUp/PageDown/Home/End and the visible-text zoom anchor. Text and URLs always wrap. The answer panel may shrink; command field, send/delete and consent buttons remain within the client area. Compact spacing at small sizes; no input or permission routing changes.
+
+The normal launcher defaults to 1050×650 logical pixels and permits 560×400; Windows-only work-area guard clamps normal form bounds after the user ends a move or resize and on initial show, without changing maximized/minimized windows. Uses existing WinForms through pywebview, no new dependency. In a fully loaded hidden WinForms test at 125% DPI, initial 1312×812 physical window fit 1920×1140 working area; the actual ResizeEnd handler corrected the simulated screenshot bounds (200,269,1580,1062) to (200,78,1580,1062), and three other off-screen/oversized cases. Real user dragging remains to be verified after deployment.
+
+Hidden WebView2: 212/212 reader checks across seven viewport sizes from 480×330 to 1920×1080 at 80–200%, 116/116 additional anchor/compact input checks (including 12 separate SK/EN-independent confirmation layout controls at 200%), 5/5 native window bounds checks. No change to graph, recipe, action or authority.
+
+Regression: 9/9 presentation (including work-area bounds); 67/67 Windows source-preview. 502/502 manifest entries. Total 409 checks (333 native/panel and 76 regression).

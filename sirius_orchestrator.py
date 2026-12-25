@@ -969,9 +969,9 @@ def start_integrated_ui():
     window = webview.create_window(
         "SIRIUS LOCAL AI - AKTUALIZOVANA BETA",
         url=ui_file.as_uri(),
-        width=1280,
-        height=850,
-        min_size=(900, 600),
+        width=1050,
+        height=650,
+        min_size=(560, 400),
         text_select=True,
     )
 
@@ -979,6 +979,8 @@ def start_integrated_ui():
         shutdown_requested.set()
 
     window.events.closed += on_window_closed
+    from UI_PANEL.window_layout import install_workarea_guard
+    window.events.shown += lambda: install_workarea_guard(window)
     webview.start()
 
 

@@ -88,14 +88,6 @@
                 style="display: block; width: 100%; height: calc(100% - 55px); border: 0;"></iframe>
     </section>
 
-    <div id="reader-controls" role="group" aria-label="Posúvanie odpovede">
-        <span id="reader-label">Čítanie:</span>
-        <button type="button" id="btn-reader-start" aria-controls="output-window" onclick="scrollReader('start')">Začiatok</button>
-        <button type="button" id="btn-reader-up" aria-controls="output-window" onclick="scrollReader('up')">↑ Strana</button>
-        <button type="button" id="btn-reader-down" aria-controls="output-window" onclick="scrollReader('down')">↓ Strana</button>
-        <button type="button" id="btn-reader-end" aria-controls="output-window" onclick="scrollReader('end')">Koniec</button>
-        <button type="button" id="btn-reader-wrap" aria-controls="output-window" aria-pressed="false" onclick="toggleReaderWrap()">Vodorovne</button>
-    </div>
     <div id="output-window" tabindex="0" role="region" aria-label="Odpoveď a dôkazy">
         <pre id="output" tabindex="0" aria-label="SIRIUS"></pre>
         <p id="answer-status" hidden role="status" aria-live="polite"></p>
@@ -258,39 +250,21 @@
             document.getElementById("local-confirmation-label").textContent = t.localChoice;
             document.documentElement.lang = lang === "EN" ? "en" : "sk";
             updateTextZoomControls(t);
-            updateReaderControls(lang);
+            updateReaderRegion(lang);
             updateSourceButton(t);
             updateClock(lang);
         }
 
         // Reader controls are local UI operations only. Never invoke a command,
         // consent handler, clipboard write or browser navigation.
-        function updateReaderControls(lang) {
-            const en = lang === "EN";
-            const labels = en ? ["Reading:", "Start", "↑ Page", "↓ Page", "End"] : ["Čítanie:", "Začiatok", "↑ Strana", "↓ Strana", "Koniec"];
-            const hints = en ? ["Start of answer (Home)", "Page up", "Page down", "End of answer (End)"] : ["Začiatok odpovede (Home)", "Strana nahor", "Strana nadol", "Koniec odpovede (End)"];
-            document.getElementById("reader-controls").setAttribute("aria-label", en ? "Answer scrolling" : "Posúvanie odpovede");
-            document.getElementById("output-window").setAttribute("aria-label", en ? "Answer and evidence" : "Odpoveď a dôkazy");
-            document.getElementById("reader-label").textContent = labels[0];
-            ["start", "up", "down", "end"].forEach((action, i) => {
-                const button = document.getElementById("btn-reader-" + action);
-                button.textContent = labels[i+1]; button.title = hints[i]; button.setAttribute("aria-label", hints[i]);
-            });
-            updateReaderWrapControl(en);
-        }
-        function updateReaderWrapControl(en = document.documentElement.lang === "en") {
-            const reader = document.getElementById("output-window");
-            const button = document.getElementById("btn-reader-wrap");
-            const horizontal = reader.dataset.wrap === "off";
-            button.textContent = horizontal ? (en ? "Wrap lines" : "Zalamovať") : (en ? "Horizontal" : "Vodorovne");
-            button.setAttribute("aria-pressed", String(horizontal));
-            button.title = en ? "Switch between line wrapping and horizontal scrolling" : "Prepínať zalamovanie a vodorovné posúvanie";
+        function updateReaderRegion(lang) {
+            document.getElementById("output-window").setAttribute("aria-label", lang === "EN" ? "Answer and evidence" : "Odpoveď a dôkazy");
         }
         // Anchor to the actual text position, not a fraction of the pane's height.
         function captureReaderPosition(reader) {
             const max = Math.max(0, reader.scrollHeight - reader.clientHeight);
             const position = {start: reader.scrollTop < 2, end: max > 0 && max - reader.scrollTop < 2,
-                ratio: max ? reader.scrollTop / max : 0, left: reader.scrollLeft, scale: textZoomPercent,
+                ratio: max ? reader.scrollTop / max : 0,
                 node: null, offset: 0};
             if (position.start || position.end) return position;
             const top = reader.getBoundingClientRect().top + reader.clientTop;
@@ -328,14 +302,7 @@
                 // Keep the entire anchored line visible, including the first word.
                 reader.scrollTop += rect.top - top - 4;
             } else reader.scrollTop = position.ratio * Math.max(0, reader.scrollHeight - reader.clientHeight);
-            reader.scrollLeft = reader.dataset.wrap === "off" ? position.left * textZoomPercent / position.scale : 0;
-        }
-        function toggleReaderWrap() {
-            const reader = document.getElementById("output-window");
-            const position = captureReaderPosition(reader);
-            reader.dataset.wrap = reader.dataset.wrap === "off" ? "on" : "off";
-            restoreReaderPosition(reader, position);
-            updateReaderWrapControl();
+            reader.scrollLeft = 0;
         }
         function scrollReader(action) {
             const reader = document.getElementById("output-window");
@@ -346,14 +313,12 @@
                 lineUp: reader.scrollTop - step, lineDown: reader.scrollTop + step};
             if (Object.prototype.hasOwnProperty.call(targets, action)) reader.scrollTop = targets[action];
             if (action === "start" || action === "end") reader.scrollLeft = 0;
-            if (action === "left") reader.scrollLeft -= Math.max(24, Math.floor(reader.clientWidth * 0.18));
-            if (action === "right") reader.scrollLeft += Math.max(24, Math.floor(reader.clientWidth * 0.18));
         }
         document.getElementById("output-window").addEventListener("keydown", e => {
             if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.shiftKey) return;
             if (!["output-window", "output", "answer-source-details"].includes(e.target.id)) return;
             if (e.ctrlKey && !["Home", "End"].includes(e.key)) return;
-            const actions = {PageUp: "up", PageDown: "down", Home: "start", End: "end", ArrowUp: "lineUp", ArrowDown: "lineDown", ArrowLeft: "left", ArrowRight: "right"};
+            const actions = {PageUp: "up", PageDown: "down", Home: "start", End: "end", ArrowUp: "lineUp", ArrowDown: "lineDown"};
             const action = actions[e.key];
             if (action) { e.preventDefault(); scrollReader(action); }
         });
