@@ -5,51 +5,13 @@ associations must never stand in for an explanation of a different question.
 """
 import re
 import unicodedata
-import json
-from pathlib import Path
 from . import question_types as types
 from runtime5.envoy_aspects import ASPECTS as ENVOY_ASPECTS, exact_source
 
 
 def knowledge_view(graph, language, *, include_causes=False, include_counts=False):
-    """Read an explicit local supplement without modifying either saved graph."""
-    entities = dict(graph.entities)
-    path = Path(__file__).resolve().parents[1] / 'knowledge_packs' / 'question_aspects_v1.json'
-    if path.is_file():
-        pack = json.loads(path.read_text(encoding='utf-8'))
-        if pack.get('schema') != 'sirius.question-aspects.v1':
-            raise ValueError('Unsupported question-aspects pack')
-        # Build the spelling index once; never scan the whole graph for each
-        # supplement or redirect an explicit graph alias.
-        from collections import defaultdict
-        from .explanation_contract import key as folded_key
-        from .topic_resolution import exact_label_matches
-        from runtime5.TECHNIC import _edges
-        folded = defaultdict(list)
-        for name in entities:
-            folded[folded_key(name)].append(name)
-        graph_edges = None
-        for key, record in pack.get('languages', {}).get(language, {}).items():
-            if not isinstance(record, dict) or not isinstance(record.get('attributes'), dict):
-                raise ValueError('Invalid question-aspects entity')
-            if record.get("count_only") and not include_counts:
-                continue
-            # Keep current graph attributes authoritative. Only fill absent aspects.
-            if key not in entities and record.get('match_stored_label'):
-                candidates = folded.get(folded_key(key), ())
-                if candidates:
-                    if graph_edges is None:
-                        graph_edges = _edges(graph)
-                    label_keys = exact_label_matches(key, {n: entities[n] for n in candidates}, graph_edges, language)
-                    if len(label_keys) == 1:
-                        key = label_keys[0]
-            current = entities.get(key, {})
-            attrs = dict(record['attributes'])
-            if not include_causes and key not in entities and set(attrs) == {"causes_by_condition"}:
-                continue
-            attrs.update(current.get('attributes', current) if isinstance(current, dict) else {})
-            entities[key] = {'attributes': attrs}
-    return entities
+    from .knowledge_index import aspect_view
+    return aspect_view(graph, language, include_causes=include_causes, include_counts=include_counts)
 
 
 def normalize(text):
