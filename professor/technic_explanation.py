@@ -363,6 +363,45 @@ def _material_members(body, name, language):
     return tuple(members)
 
 
+
+# Bounded class + explicit-use definitions. Keep both original endpoints,
+# including qualifiers; never shorten a multiword class or purpose.
+_DEFINITION_TERM = r"[^\W\d_]+(?:[ -][^\W\d_]+){0,7}"
+_DEFINITION_CLASS_TERM = r"[^\W\d_]+(?:[ -][^\W\d_]+){0,3}"
+_DEFINITION_UNSAFE = {
+    "SK": set("a i aj alebo nie nikdy nijaký žiadny žiadna každý každá iný iná iné nemôže môže môžu mohol mohli zvyčajne obvykle bežne najčastejšie niekedy iba len výlučne ak keď pokiaľ pretože hoci ale pričom ktorý ktorá ktoré ktorí ktorého ktorých sa je sú má majú nemusí musia môžeš určené používané používaný používaná slúžiace slúžiaca slúžiaci podľa predtým býva".split()),
+    "EN": set("and or not never no none neither either all every each any another other cannot may might can could usually sometimes typically normally only solely if when unless because although but while that which who is are was were has have must should used intended designed formerly perhaps possibly based".split()),
+}
+_DEFINITION_CLASS_EXTRA = {
+    "SK": set("na v vo z zo od do pre pri po k ku s so bez podľa môj moja moje tvoj tvoja tvoje jeho jej ich názov pomenovanie označenie symbol skratka".split()),
+    "EN": set("of for in on at from to with by without as a an the my your our their his her name term label symbol abbreviation".split()),
+}
+
+
+def _definition_members(body, name, language):
+    """Return two candidates only for one explicit, positive class/use clause."""
+    if language == "SK":
+        # Nominative participle or an explicit agreeing relative pronoun.
+        # Genitive modifiers can describe another noun, not the subject.
+        connector = (r"(?: (?:slúžiac[iae]|používan[ýáéí])"
+                     r"|, (?:ktorý|ktorá|ktoré|ktorí) (?:slúž(?:i|ia)|sa použív(?:a|ajú))) na ")
+        pattern = name + r" (?:je|sú) (" + _DEFINITION_CLASS_TERM + r")" + connector + r"(" + _DEFINITION_TERM + r")"
+        use = "používa sa na"
+    else:
+        connector = r"(?: used for|,? (?:that|which) (?:is|are) used for) "
+        pattern = name + r" (?:is (?:a|an)|are) (?:(?:type|kind|species) of )?(" + _DEFINITION_CLASS_TERM + r")" + connector + r"(" + _DEFINITION_TERM + r")"
+        use = "used for"
+    match = re.fullmatch(pattern, body)
+    if not match:
+        return ()
+    kind, purpose = match.groups()
+    bad = _DEFINITION_UNSAFE[language]
+    if (set(kind.split()) & (bad | _DEFINITION_CLASS_EXTRA[language])
+            or set(purpose.split()) & bad
+            or kind in {"druh", "typ", "type", "kind", "species"}):
+        return ()
+    return (("is_a", kind), (use, purpose))
+
 def relationship_proposals(subject, attrs, language):
     """Propose typed links from complete explicit sentences, read-only.
 
@@ -394,6 +433,16 @@ def relationship_proposals(subject, attrs, language):
             if not sentence.endswith(".") or len(sentence) > 300:
                 continue
             body = exact(sentence[:-1])
+            definition_members = _definition_members(body, name, language)
+            if definition_members:
+                for relation, literal in definition_members:
+                    ident=(relation,literal,literal,field,sentence,"")
+                    if ident not in seen:
+                        seen.add(ident)
+                        result.append({"language":language,"source":subject,"relation":relation,
+                                       "target":literal,"literal_target":literal,"attribute":field,
+                                       "evidence":sentence,"condition":"","provenance":provenance})
+                continue
             # A relative clause can follow a complete main assertion:
             # "X contains Y, which ...". Keep the original sentence.
             main = re.split(r",\s+(?:ktor(?:ý|á|é|í|ej|ého|ých)|which|who|that)\s+", body, maxsplit=1)[0]

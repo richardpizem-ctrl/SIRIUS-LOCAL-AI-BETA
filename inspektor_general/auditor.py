@@ -233,7 +233,7 @@ def inspect_direct_relation(request, evidence, draft, denials):
     if not request.condition or not family:
         return Verdict("rejected", reasons=("invalid_contract",))
     def relevant(item):
-        role = predicate_role(request.language, item.predicate)
+        role = predicate_role(request.language, item.predicate, family)
         return (item.kind == "relation" and item.language == request.language
                 and item.subject == request.entity and role is not None and role[0] == family
                 and surface(item.value,request.language) == surface(request.condition,request.language)
@@ -244,11 +244,11 @@ def inspect_direct_relation(request, evidence, draft, denials):
         # A denial is a veto, not a negative fact. Compare semantic predicate
         # and both endpoints, including the same assertion's original label.
         for lang,sub,pred,val in denials:
-            role=predicate_role(lang,pred)
+            role=predicate_role(lang,pred,family)
             if (lang==request.language and sub==key(item.subject)
                     and surface(val,lang)==key(surface(item.value,lang))
                     and (pred==key(item.predicate) or (role and role[0]==family)
-                         or (pred=="taxonomy" and family in {"type","membership"}))):
+                         or (pred=="taxonomy" and family in {"type","membership","taxonomy"}))):
                 return True
         return False
     if any(denied(i) for i in evidence):
@@ -439,6 +439,44 @@ def _professor_material_member(body, subject_pattern, literal, relation, languag
     return len({name for role_name,name in rows if role_name == relation}) if (relation,literal) in rows else 0
 
 
+
+def _professor_definition_claims(body, subject_pattern, language):
+    """Independently reconstruct the class and use claims from the full
+    stored sentence. Do not rely on Professor's proposed split.
+    """
+    import re
+    # Delimit the explicit copula and the use modifier before validating
+    # the constituent names. A prepositional class can change the referent
+    # (a drawing OF a device), so it is held for review.
+    if language == "SK":
+        prefix = re.match(subject_pattern + r" (?:je|sú) ", body)
+        modifier = r"(?: slúžiac[iae] na | použív(?:aný|aná|ané|aní) na |, (?:ktorý|ktorá|ktoré|ktorí) (?:slúž(?:i|ia)|sa použív(?:a|ajú)) na )"
+        use = "používa sa na"
+        unsafe = set("a i aj alebo nie nikdy nijaký žiadny žiadna každý každá iný iná iné nemôže môže môžu mohol mohli zvyčajne obvykle bežne najčastejšie niekedy iba len výlučne ak keď pokiaľ pretože hoci ale pričom ktorý ktorá ktoré ktorí ktorého ktorých sa je sú má majú nemusí musia môžeš určené používané používaný používaná slúžiace slúžiaca slúžiaci podľa predtým býva".split())
+        class_extra = set("na v vo z zo od do pre pri po k ku s so bez podľa môj moja moje tvoj tvoja tvoje jeho jej ich názov pomenovanie označenie symbol skratka".split())
+    else:
+        prefix = re.match(subject_pattern + r" (?:is (?:a|an)|are) (?:(?:type|kind|species) of )?", body)
+        modifier = r"(?: used for |,? (?:which|that) (?:is|are) used for )"
+        use = "used for"
+        unsafe = set("and or not never no none neither either all every each any another other cannot may might can could usually sometimes typically normally only solely if when unless because although but while that which who is are was were has have must should used intended designed formerly perhaps possibly based".split())
+        class_extra = set("of for in on at from to with by without as a an the my your our their his her name term label symbol abbreviation".split())
+    if not prefix:
+        return None
+    remainder = body[prefix.end():]
+    split = re.split(modifier, remainder)
+    if len(split) == 1:
+        return None
+    if len(split) != 2:
+        return ()
+    kind, purpose = split
+    if (not re.fullmatch(r"[^\W\d_]+(?:[ -][^\W\d_]+){0,3}", kind)
+            or not re.fullmatch(r"[^\W\d_]+(?:[ -][^\W\d_]+){0,7}", purpose)
+            or set(kind.split()) & (unsafe | class_extra)
+            or set(purpose.split()) & unsafe
+            or kind in {"druh","typ","type","kind","species"}):
+        return ()
+    return (("is_a", kind), (use, purpose))
+
 def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=None):
     """Return (reason, edge_or_none). Only explicit sourced assertions with
     safe identity and no known conflict become graph edges.
@@ -582,8 +620,14 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
     relative = (r"(?:, (?:ktorý|ktorá|ktoré|ktorí|ktorej|ktorého|ktorých) [^.!?]+)?" if language == "SK"
                 else r"(?:, (?:which|who|that) [^.!?]+)?")
     member_count = _professor_material_member(body,subject_pattern,literal,relation,language) if material_relation else 0
-    if not (member_count
-            or re.fullmatch(subject_pattern + r" (?:" + verb + r") " + target_pattern + relative, body)):
+    definition_claims = _professor_definition_claims(body, subject_pattern, language)
+    if definition_claims is not None:
+        # A recognized compound may only prove its two independently parsed
+        # endpoints, not an arbitrary suffix or the entire definition.
+        if (relation,literal) not in definition_claims:
+            return "claim_differs_from_evidence", None
+    elif not (member_count
+              or re.fullmatch(subject_pattern + r" (?:" + verb + r") " + target_pattern + relative, body)):
         return "claim_differs_from_evidence", None
     if any(w in literal.split() for w in {"a","alebo","and","or","not","never","nie","nikdy","môže","may","might","usually","sometimes","iba","only"}):
         return "ambiguous_target", None
@@ -623,6 +667,9 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
                 r"\b(?:vtedy, keď|len keď|iba ak|when|only if|only when)\b", s):
             return "conditional_needs_review", None
         if negative_meta and re.search(conflict_pattern, s):
+            return "contradictory_or_modal_source", None
+        if definition_claims and re.search(conflict_pattern, s) and re.search(
+                r"\b(?:neslúžiac[iae]|nepoužívan[ýáéí]|iba|len|výlučne|zvyčajne|obvykle|bežne|najčastejšie|niekedy|ak|keď|only|solely|usually|sometimes|typically|normally|if|when|unless)\b",s):
             return "contradictory_or_modal_source", None
         if (re.search(conflict_pattern, s)
                 and re.search(r"\b(?:not|never|cannot|may|might|nie|nikdy|neobsahuje|nepatrí|nevzniká|nepoužíva|nežije|nevyrába|nepotrebuje|nevytvára|neslúži|môže|nemôže)\b", s)):

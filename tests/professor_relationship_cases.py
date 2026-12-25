@@ -50,6 +50,203 @@ class ProfessorRelationshipTests(TestCase):
     def audit(self, graph, lang, proposal):
         return audit_professor_relationship(graph,lang,proposal,anti_graph_path=self.anti)
 
+    def test_explicit_taxonomy_and_purpose_cannot_use_plain_copula_or_input_relation(self):
+        fx=fixture.EnvoyDefinitions();fx.setUp()
+        self.addCleanup(fx.doCleanups)
+        for lang,s,t,u,copula,input_rel,purpose_rel,kind_q,purpose_q in (
+            ("sk","model alfa","typ beta","činnosť gama","je","používa","používa sa na",
+             "Je model alfa druh typ beta?","Slúži model alfa na činnosť gama?"),
+            ("en","fixture alpha","group beta","process gamma","is","uses","used for",
+             "Is fixture alpha a type of group beta?","Is fixture alpha used for process gamma?"),
+        ):
+            g=fx.app.kg_sk if lang=="sk" else fx.app.kg_en
+            for name in (s,t,u):g.add_entity(name)
+            def edge(ref,target):
+                g.add_relation(s,ref,target,silent=True)
+                g.find_relation(s,ref,target).update(origin="fixture",source_url="https://example.invalid/fixture")
+            edge(copula,t);edge(input_rel,u)
+            for q in (kind_q,purpose_q):
+                r=fx.ask(q,lang);self.assertEqual("unknown",r.get("claim_verdict"),r)
+            edge("is_a",t);edge(purpose_rel,u)
+            for q in (kind_q,purpose_q):
+                r=fx.ask(q,lang);self.assertEqual("supported",r.get("claim_verdict"),r)
+                self.assertEqual("audited",r["audit_trace"]["verdict"],r)
+            # Explicit taxonomic or purpose denial must veto the same
+            # assertion after semantic mapping; it is not a negative fact.
+            denial=fx.root/"anti_graph.json"
+            denial.write_text(json.dumps({"schema":"sirius.answer-denials.v1","denied":[
+                {"language":lang.upper(),"subject":s,"predicate":"is_a","value":t},
+                {"language":lang.upper(),"subject":s,"predicate":purpose_rel,"value":u}]}),encoding="utf-8")
+            for q in (kind_q,purpose_q):
+                r=fx.ask(q,lang);self.assertEqual("unknown",r.get("claim_verdict"),r)
+                self.assertIn("denied_by_anti_graph",r.get("audit_trace",{}).get("gaps",[]),r)
+            denial.unlink()
+        self.assertFalse(fx.calls)
+
+    def test_compound_held_out_agreement_and_exact_multiword_scope(self):
+        for lang,s,t,u,text in (
+            ("SK","odmerka","meracia nádoba","meranie objemu","Odmerka je meracia nádoba slúžiaca na meranie objemu."),
+            ("SK","stopky","meracie prístroje","meranie času","Stopky sú meracie prístroje slúžiace na meranie času."),
+            ("SK","skúšobná šablóna","pomôcka","prenos rozmeru","Skúšobná šablóna je pomôcka, ktorá sa používa na prenos rozmeru."),
+            ("EN","fixture timers","digital instruments","time measurement","Fixture timers are digital instruments used for time measurement."),
+            ("EN","fixture gauge","precision instrument","measurement of pressure","Fixture gauge is a precision instrument, which is used for measurement of pressure."),
+        ):
+            with self.subTest(lang=lang,s=s):
+                g=KnowledgeGraph();g.add_entity(s,document(s,text,lang));g.add_entity(t);g.add_entity(u)
+                proposals=relationship_proposals(s,g.get_attributes(s),lang)
+                self.assertEqual(2,len(proposals),proposals)
+                for p in proposals:
+                    reason,edge=self.audit(g,lang,p)
+                    self.assertEqual("audited",reason,p)
+                    self.assertEqual(text,edge["evidence"])
+                # Do not silently downgrade a precise class or purpose to
+                # a shorter, coincidentally existing endpoint.
+                for p in proposals:
+                    parts=p["target"].split()
+                    if len(parts)>1:
+                        shorter=parts[-1]
+                        g.add_entity(shorter)
+                        forged={**p,"target":shorter,"literal_target":shorter}
+                        self.assertIsNone(self.audit(g,lang,forged)[1],forged)
+
+    def test_definitions_split_type_and_purpose_without_entity_specific_rules(self):
+        for lang, class_stem, purpose_stem, forms in (
+            ("SK","merací prístroj","meranie veličiny",(
+                "{s} je {t} slúžiaci na {u}.", "{s} je {t} používaný na {u}.",
+                "{s} je {t}, ktorý slúži na {u}.", "{s} je {t}, ktorý sa používa na {u}.")),
+            ("EN","optical instrument","measurement process",(
+                "{s} is an {t} used for {u}.", "{s} is a type of {t} used for {u}.",
+                "{s} is an {t} that is used for {u}.", "{s} is an {t}, which is used for {u}.")),
+        ):
+            use="používa sa na" if lang=="SK" else "used for"
+            for index in range(60):
+                token=chr(97+index//26)+chr(97+index%26)+"ex"
+                subject=("skúšobný snímač " if lang=="SK" else "fixture scanner ")+token
+                typ=class_stem+" "+token;purpose=purpose_stem+" "+token
+                statement=forms[index%len(forms)].format(s=subject.capitalize(),t=typ,u=purpose)
+                with self.subTest(lang=lang,index=index):
+                    kg=KnowledgeGraph()
+                    kg.add_entity(subject,document(subject,statement,lang))
+                    for target in (typ,purpose):kg.add_entity(target)
+                    proposals=relationship_proposals(subject,kg.get_attributes(subject),lang)
+                    self.assertEqual({("is_a",typ),(use,purpose)},{(p["relation"],p["target"]) for p in proposals})
+                    self.assertEqual(2,len(proposals))
+                    for proposal in proposals:
+                        self.assertEqual(statement,proposal["evidence"])
+                        reason,edge=self.audit(kg,lang,proposal)
+                        self.assertEqual("audited",reason,proposal)
+                        self.assertEqual(statement,edge["evidence"])
+                        self.assertEqual("supported_by_stored_source",edge["verification_status"])
+                    path=self.root/(lang+"-"+token+".json")
+                    KGExportImport5(kg).export_to_file(str(path))
+                    relationship_batch(SimpleNamespace(),kg,lang,path,lambda:False)
+                    self.assertEqual({("is_a",typ),(use,purpose)},{(e["relation"],e["target"]) for e in kg.relations})
+                    restored=KnowledgeGraph()
+                    KGExportImport5(restored).import_from_file(str(path))
+                    self.assertEqual(kg.relations,restored.relations)
+
+    def test_definition_split_rejects_reversed_qualified_and_ambiguous_assertions(self):
+        for lang,s,t,u,positive,unsafe,negative in (
+          ("SK","skúšobný snímač","merací prístroj","meranie tlaku",
+           "Skúšobný snímač je merací prístroj slúžiaci na meranie tlaku.",
+           ("Skúšobný snímač nie je merací prístroj slúžiaci na meranie tlaku.",
+            "Skúšobný snímač je merací prístroj slúžiaci na meranie tlaku iba keď je zapnutý.",
+            "Skúšobný snímač je fotografia meracieho prístroja slúžiaceho na meranie tlaku.",
+            "Skúšobný snímač je merací prístroj slúžiaci na meranie tlaku alebo teploty.",
+            "Skúšobný snímač môže byť merací prístroj slúžiaci na meranie tlaku.",
+            "Skúšobný snímač je merací prístroj neslúžiaci na meranie tlaku.",
+            "Skúšobný snímač je iný merací prístroj slúžiaci na meranie tlaku."),
+           "Skúšobný snímač je merací prístroj neslúžiaci na meranie tlaku."),
+          ("EN","fixture scanner","optical instrument","image acquisition",
+           "Fixture scanner is an optical instrument used for image acquisition.",
+           ("Fixture scanner is not an optical instrument used for image acquisition.",
+            "Fixture scanner is an optical instrument used for image acquisition only when active.",
+            "Fixture scanner is a photograph of an optical instrument used for image acquisition.",
+            "Fixture scanner is an optical instrument used for image acquisition or storage.",
+            "Fixture scanner may be an optical instrument used for image acquisition.",
+            "Fixture scanner is an optical instrument not used for image acquisition.",
+            "Fixture scanner is another optical instrument used for image acquisition."),
+           "Fixture scanner is an optical instrument not used for image acquisition."),
+        ):
+            use="používa sa na" if lang=="SK" else "used for"
+            kg=KnowledgeGraph();kg.add_entity(s,document(s,positive,lang))
+            kg.add_entity(t);kg.add_entity(u)
+            proposals=relationship_proposals(s,kg.get_attributes(s),lang)
+            for p in proposals:
+                forged={**p,"relation":use if p["relation"]=="is_a" else "is_a"}
+                self.assertIsNone(self.audit(kg,lang,forged)[1],forged)
+                forged={**p,"target":u if p["target"]==t else t,"literal_target":u if p["target"]==t else t}
+                self.assertIsNone(self.audit(kg,lang,forged)[1],forged)
+                forged={**p,"source":p["target"],"target":s,"literal_target":s}
+                self.assertIsNone(self.audit(kg,lang,forged)[1],forged)
+            # Other active source with a contrary use remains a review gap.
+            kg.set_attribute(s,"definition",{"text":negative,**document(s,negative,lang)["zhrnutie_provenance"]})
+            purpose=next(p for p in proposals if p["relation"]==use)
+            self.assertEqual("contradictory_or_modal_source",self.audit(kg,lang,purpose)[0])
+            self.assertFalse(kg.relations)
+            for i,statement in enumerate(unsafe):
+                with self.subTest(lang=lang,statement=statement):
+                    g=KnowledgeGraph();g.add_entity(s,document(s,statement,lang));g.add_entity(t);g.add_entity(u)
+                    # Even a stored full/improper endpoint does not
+                    # license the split to the two shorter identities.
+                    props=relationship_proposals(s,g.get_attributes(s),lang)
+                    self.assertFalse(any((p["relation"],p["target"]) in {("is_a",t),(use,u)} for p in props),props)
+                    forged={**purpose,"evidence":statement}
+                    self.assertIsNone(self.audit(g,lang,forged)[1],forged)
+
+    def test_real_definition_type_and_purpose_await_endpoints_and_answer_after_envoy(self):
+        fx=fixture.EnvoyDefinitions();fx.setUp()
+        self.addCleanup(fx.doCleanups)
+        for lang,s,t,u,statement,questions,checks,negative,reverse in (
+            ("sk","teplomer","zariadenie","meranie teploty","Teplomer je zariadenie slúžiace na meranie teploty.",
+             ("Kam patrí teplomer?","Na čo slúži teplomer?"),
+             ("Je teplomer druh zariadenia?","Slúži teplomer na meranie teploty?","Je pravda, že teplomer je druh zariadenia?","Používa sa teplomer na meranie teploty?","Teplomer slúži na meranie teploty?"),
+             ("Nie je teplomer druh zariadenia?","Neslúži teplomer na meranie teploty?"),
+             ("Je zariadenie druh teplomera?","Slúži meranie teploty na teplomer?","Používa teplomer meranie teploty?")),
+            ("en","thermometer","device","temperature measurement","Thermometer is a device used for temperature measurement.",
+             ("What is thermometer classified as?","What is thermometer used for?"),
+             ("Is thermometer a type of device?","Is thermometer used for temperature measurement?","Is it true that thermometer is a type of device?","Is it true that thermometer is used for temperature measurement?"),
+             ("Isn't thermometer a type of device?","Is thermometer not used for temperature measurement?"),
+             ("Is device a type of thermometer?","Is temperature measurement used for thermometer?","Does thermometer use temperature measurement?")),
+        ):
+            g=fx.app.kg_sk if lang=="sk" else fx.app.kg_en
+            lang_code=lang.upper();use="používa sa na" if lang=="sk" else "used for"
+            g.add_entity(s,document(s,statement,lang_code))
+            path=Path(fx.app.sk_file if lang=="sk" else fx.app.en_file)
+            KGExportImport5(g).export_to_file(str(path))
+            owner=SimpleNamespace()
+            relationship_batch(owner,g,lang_code,path,lambda:False)
+            self.assertEqual({s},set(g.entities))
+            self.assertFalse(g.relations)
+            queue=json.loads((fx.root/"professor_relationship_proposals.json").read_bytes())["items"]
+            self.assertEqual({("is_a",t),(use,u)},{(p["relation"],p["target"]) for p in queue if p["source"]==s and p["language"]==lang_code})
+            for target,relation in ((t,"is_a"),(u,use)):
+                text=f"{target.capitalize()} je skúšobný pojem." if lang=="sk" else f"{target.capitalize()} is a fixture."
+                fx.records[(lang,target)]=fixture.page(target.capitalize(),text,lang)
+                fx.results[(lang,target)]=[target.capitalize()]
+                fx.accepted(("Čo je " if lang=="sk" else "What is ")+target+"?",lang)
+                relationship_batch(owner,g,lang_code,path,lambda:False)
+                self.assertIsNotNone(g.find_relation(s,relation,target))
+                if target==t:self.assertIsNone(g.find_relation(s,use,u))
+            n=len(fx.calls)
+            fx.app=fx.runtime()
+            for query,expected,predicate in zip(questions,(t,u),("is_a",use)):
+                answer=fx.ask(query,lang)
+                self.assertEqual("audited",answer["audit_trace"]["verdict"],answer)
+                self.assertIn((predicate,expected),{(c["predicate"],c["value"]) for c in answer["audit_trace"]["claims"]})
+                self.assertIn(statement,answer["source_details"])
+            for query in checks:
+                answer=fx.ask(query,lang)
+                self.assertEqual("supported",answer.get("claim_verdict"),(query,answer))
+                self.assertEqual("audited",answer["audit_trace"]["verdict"],answer)
+            for query in negative:
+                answer=fx.ask(query,lang)
+                self.assertEqual("contradicted",answer.get("claim_verdict"),(query,answer))
+            for query in reverse:
+                answer=fx.ask(query,lang)
+                self.assertEqual("unknown",answer.get("claim_verdict"),(query,answer))
+            self.assertEqual(n,len(fx.calls))
+
     def test_alternate_sourced_passage_survives_older_duplicates(self):
         # Independent subjects, fields and source failures. A complete-looking
         # provenance is NOT approval: the Auditor can reject that source and
