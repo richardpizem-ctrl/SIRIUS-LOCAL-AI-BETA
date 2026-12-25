@@ -14,7 +14,8 @@ def answer_state(result):
     traces=[result.get("audit_trace")]+[p.get("audit_trace") for p in (result.get("comparison_audit") or ()) if isinstance(p,dict)]
     traces=[t for t in traces if isinstance(t,dict)]
     supported=any(t.get("verdict")=="audited" and t.get("claims") and t.get("evidence") for t in traces)
-    if status in {"ERROR","FAILED","DENIED","BLOCKED","NOT_SUPPORTED"}:return "error"
+    if status=="NOT_SUPPORTED":return "unsupported"
+    if status in {"ERROR","FAILED","DENIED","BLOCKED"}:return "error"
     if status in {"CANCELLED","CANCELED","EXPIRED"}:return "cancelled"
     if status in {"ENVOY_PROPOSAL","PENDING_CONFIRMATION","NEEDS_CONFIRMATION","WAITING_CONFIRMATION"} or result.get("logical_confirmation") or result.get("cookbook_confirmation"):return "pending"
     if intent=="PROVENANCE":return "source_only"

@@ -88,7 +88,14 @@
                 style="display: block; width: 100%; height: calc(100% - 55px); border: 0;"></iframe>
     </section>
 
-    <div id="output-window">
+    <div id="reader-controls" role="group" aria-label="Posúvanie odpovede">
+        <span id="reader-label">Čítanie:</span>
+        <button type="button" id="btn-reader-start" aria-controls="output-window" onclick="scrollReader('start')">Začiatok</button>
+        <button type="button" id="btn-reader-up" aria-controls="output-window" onclick="scrollReader('up')">↑ Strana</button>
+        <button type="button" id="btn-reader-down" aria-controls="output-window" onclick="scrollReader('down')">↓ Strana</button>
+        <button type="button" id="btn-reader-end" aria-controls="output-window" onclick="scrollReader('end')">Koniec</button>
+    </div>
+    <div id="output-window" tabindex="0" role="region" aria-label="Odpoveď a dôkazy">
         <pre id="output" tabindex="0" aria-label="SIRIUS"></pre>
         <p id="answer-status" hidden role="status" aria-live="polite"></p>
         <div id="answer-source" hidden>
@@ -250,9 +257,42 @@
             document.getElementById("local-confirmation-label").textContent = t.localChoice;
             document.documentElement.lang = lang === "EN" ? "en" : "sk";
             updateTextZoomControls(t);
+            updateReaderControls(lang);
             updateSourceButton(t);
             updateClock(lang);
         }
+
+        // Reader controls are local UI operations only. Never invoke a command,
+        // consent handler, clipboard write or browser navigation.
+        function updateReaderControls(lang) {
+            const en = lang === "EN";
+            const labels = en ? ["Reading:", "Start", "↑ Page", "↓ Page", "End"] : ["Čítanie:", "Začiatok", "↑ Strana", "↓ Strana", "Koniec"];
+            const hints = en ? ["Start of answer (Home)", "Page up", "Page down", "End of answer (End)"] : ["Začiatok odpovede (Home)", "Strana nahor", "Strana nadol", "Koniec odpovede (End)"];
+            document.getElementById("reader-controls").setAttribute("aria-label", en ? "Answer scrolling" : "Posúvanie odpovede");
+            document.getElementById("output-window").setAttribute("aria-label", en ? "Answer and evidence" : "Odpoveď a dôkazy");
+            document.getElementById("reader-label").textContent = labels[0];
+            ["start", "up", "down", "end"].forEach((action, i) => {
+                const button = document.getElementById("btn-reader-" + action);
+                button.textContent = labels[i+1]; button.title = hints[i]; button.setAttribute("aria-label", hints[i]);
+            });
+        }
+        function scrollReader(action) {
+            const reader = document.getElementById("output-window");
+            const page = Math.max(24, Math.floor(reader.clientHeight * 0.85));
+            const step = Math.max(16, Math.ceil(parseFloat(getComputedStyle(document.getElementById("output")).fontSize) * 1.4));
+            const targets = {start: 0, end: reader.scrollHeight - reader.clientHeight,
+                up: reader.scrollTop - page, down: reader.scrollTop + page,
+                lineUp: reader.scrollTop - step, lineDown: reader.scrollTop + step};
+            if (Object.prototype.hasOwnProperty.call(targets, action)) reader.scrollTop = targets[action];
+        }
+        document.getElementById("output-window").addEventListener("keydown", e => {
+            if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.shiftKey) return;
+            if (!["output-window", "output", "answer-source-details"].includes(e.target.id)) return;
+            if (e.ctrlKey && !["Home", "End"].includes(e.key)) return;
+            const actions = {PageUp: "up", PageDown: "down", Home: "start", End: "end", ArrowUp: "lineUp", ArrowDown: "lineDown"};
+            const action = actions[e.key];
+            if (action) { e.preventDefault(); scrollReader(action); }
+        });
 
         // Local display setting only: never changes text, routing or confirmation.
         const TEXT_ZOOM_MIN = 80, TEXT_ZOOM_MAX = 200, TEXT_ZOOM_KEY = "sirius_text_zoom_percent";
@@ -288,9 +328,13 @@
 
         function setTextZoom(percent, persist = true) {
             if (typeof percent !== "number" || !Number.isFinite(percent)) return;
+            const reader = document.getElementById("output-window");
+            const previousMax = Math.max(0, reader.scrollHeight - reader.clientHeight);
+            const readingPosition = previousMax ? reader.scrollTop / previousMax : 0;
             textZoomPercent = Math.min(TEXT_ZOOM_MAX, Math.max(TEXT_ZOOM_MIN, Math.round(percent / 10) * 10));
             document.documentElement.style.setProperty("--sirius-text-scale", String(textZoomPercent / 100));
             updateTextZoomControls();
+            reader.scrollTop = readingPosition * Math.max(0, reader.scrollHeight - reader.clientHeight);
             if (persist) {
                 try { localStorage.setItem(TEXT_ZOOM_KEY, String(textZoomPercent)); }
                 catch (_) { /* The session setting still works. */ }
@@ -333,8 +377,8 @@
         function renderAnswerState(state, lang = localStorage.getItem("sirius_language") || "SK") {
             const el = document.getElementById("answer-status");
             const labels = {
-                SK: {supported:"Podložená odpoveď (kontrola opory)", partial:"Čiastočne podložená odpoveď", missing:"Chýba podklad", conflict:"Rozpor v podkladoch", clarify:"Potrebné spresnenie", pending:"Čaká na potvrdenie", cancelled:"Zrušené alebo vypršané", error:"Požiadavka zlyhala", source_only:"Informácia o zdroji / zdrojový výstup", stored_recipe:"Uložené v offline kuchárke", informational:"Informácia / spracovanie požiadavky"},
-                EN: {supported:"Supported answer (evidence checked)", partial:"Partially supported answer", missing:"Missing evidence", conflict:"Conflicting evidence", clarify:"Clarification needed", pending:"Awaiting confirmation", cancelled:"Cancelled or expired", error:"Request failed", source_only:"Source information / sourced output", stored_recipe:"Stored in offline cookbook", informational:"Information / request processed"}
+                SK: {supported:"Podložená odpoveď (kontrola opory)", partial:"Čiastočne podložená odpoveď", missing:"Chýba podklad", conflict:"Rozpor v podkladoch", clarify:"Potrebné spresnenie", pending:"Čaká na potvrdenie", cancelled:"Zrušené alebo vypršané", error:"Požiadavka zlyhala", unsupported:"Nepodporovaná požiadavka", source_only:"Informácia o zdroji / zdrojový výstup", stored_recipe:"Uložené v offline kuchárke", informational:"Informácia / spracovanie požiadavky"},
+                EN: {supported:"Supported answer (evidence checked)", partial:"Partially supported answer", missing:"Missing evidence", conflict:"Conflicting evidence", clarify:"Clarification needed", pending:"Awaiting confirmation", cancelled:"Cancelled or expired", error:"Request failed", unsupported:"Unsupported request", source_only:"Source information / sourced output", stored_recipe:"Stored in offline cookbook", informational:"Information / request processed"}
             };
             const table=labels[lang]||labels.SK;
             const valid=typeof state==="string" && Object.hasOwn(table,state);
@@ -368,6 +412,7 @@
             hideCookbookButtons();
             document.getElementById("cookbook-panel").hidden=true;
             document.getElementById("output").textContent = "";
+            scrollReader("start");
             document.getElementById("proposals-container").style.display = "none";
             document.getElementById("trash-container").style.display = "none";
             document.getElementById("user-input").value = "";
@@ -416,6 +461,7 @@
             const lang = localStorage.getItem("sirius_language") || "SK";
             const t = TRANSLATIONS[lang];
             document.getElementById("output").innerText = t.selectedMod + moduleName.toUpperCase();
+            scrollReader("start");
             
             document.getElementById("proposals-container").style.display = "none";
             document.getElementById("trash-container").style.display = "none";
@@ -712,6 +758,7 @@
             const version = ++responseVersion;
             showAnswerSource(null);
             document.getElementById("output").textContent = `${t.processingQuery}: ${text}...`;
+            scrollReader("start");
 
             fetch("http://127.0.0.1:18787", {
                 method: "POST", headers: { "Content-Type": "application/json", "X-Sirius-Token": window.pywebview?.token || "" },
@@ -799,6 +846,7 @@
                 showAnswerSource((dispRes && dispRes.data && dispRes.data.source_details)
                     || (dispRes && dispRes.source_details) || data.source_details);
                 renderAnswerState(resultData.answer_state || data.answer_state || null,lang);
+                scrollReader("start");
             })
             .catch(err => {
                 if (version !== responseVersion) return;

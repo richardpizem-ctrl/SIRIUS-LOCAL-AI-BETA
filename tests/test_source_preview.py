@@ -174,7 +174,7 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                         assert offer["status"] in ("pending_confirmation","ENVOY_PROPOSAL"),offer
                         status,res=ask_app(command,lang,"fixture-panel-token")
                         assert status==200 and res["inspektor"]["intent"]=="UNSUPPORTED_ACTION",res
-                        assert res["status"]=="NOT_SUPPORTED" and res["answer_state"]=="error",res
+                        assert res["status"]=="NOT_SUPPORTED" and res["answer_state"]=="unsupported",res
                         assert "entity" not in res and not res.get("cookbook_confirmation"),res
                         status,res=ask_app(yes,lang,"fixture-panel-token")
                         assert res["inspektor"]["intent"]=="NO_PENDING_REQUEST",res

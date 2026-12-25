@@ -30,11 +30,44 @@ class PresentationTests(TestCase):
                ({"status":"NEEDS_CLARIFICATION","audit_trace":supported},"clarify"),({"status":"NEEDS_CLARIFICATION","audit_trace":{**gap,"verdict":"rejected","gaps":["contradictory_evidence"]}},"conflict"),
                ({"status":"OK","inspektor":{"intent":"PROVENANCE"},"audit_trace":gap},"source_only"),
                ({"status":"NEEDS_CONFIRMATION","audit_trace":supported},"pending"),({"status":"NOT_FOUND"},"missing"),
-               ({"status":"ERROR"},"error"),({"status":"CANCELLED"},"cancelled"),
+               ({"status":"NOT_SUPPORTED"},"unsupported"),({"status":"DENIED"},"error"),({"status":"BLOCKED"},"error"),({"status":"ERROR"},"error"),({"status":"CANCELLED"},"cancelled"),
                ({"status":"OK","private_cookbook":True,"recipe":{"title":"Meal"}},"stored_recipe"),
                ({"status":"OK","response_source":"wikipedia_envoy"},"source_only")]
         for row,expected in cases:
             with self.subTest(expected=expected):self.assertEqual(answer_state(row),expected)
+
+    def test_reader_controls_have_local_non_submit_actions_and_keyboard_scope(self):
+        from html.parser import HTMLParser
+        class IDs(HTMLParser):
+            def __init__(self):super().__init__();self.nodes={}
+            def handle_starttag(self,tag,attributes):
+                values=dict(attributes)
+                if 'id' in values:self.nodes[values['id']]=(tag,values)
+        html=(ROOT/'UI_PANEL/ui/index.html').read_text(encoding='utf-8');parser=IDs();parser.feed(html)
+        nodes=parser.nodes
+        self.assertEqual(nodes['output-window'][1]['tabindex'],'0')
+        self.assertEqual(nodes['output-window'][1]['role'],'region')
+        for action in ('start','up','down','end'):
+            tag,attrs=nodes['btn-reader-'+action]
+            self.assertEqual(tag,'button');self.assertEqual(attrs['type'],'button')
+            self.assertEqual(attrs['aria-controls'],'output-window')
+            self.assertEqual(attrs['onclick'],"scrollReader('"+action+"')")
+        reader=html.split('function scrollReader(action) {',1)[1].split('// Local display setting only:',1)[0]
+        for forbidden in ('fetch(', 'sendInput(', 'sendEnvoyChoice(', 'logical_confirmation', 'clipboard'):
+            self.assertNotIn(forbidden,reader)
+        for key in ('PageUp','PageDown','Home','End','ArrowUp','ArrowDown'):
+            self.assertIn(key,reader)
+        self.assertIn('e.shiftKey',reader);self.assertIn('e.ctrlKey',reader)
+        self.assertIn('["output-window", "output", "answer-source-details"].includes(e.target.id)',reader)
+        self.assertIn('reader.scrollTop = readingPosition *',html)
+        self.assertIn('overflow-y: scroll',(ROOT/'UI_PANEL/ui/style.css').read_text(encoding='utf-8'))
+
+    def test_unsupported_is_visible_and_distinct_from_error_in_both_languages(self):
+        html=(ROOT/'UI_PANEL/ui/index.html').read_text(encoding='utf-8')
+        self.assertIn('unsupported:"Nepodporovaná požiadavka"',html)
+        self.assertIn('unsupported:"Unsupported request"',html)
+        for status,expected in [('NOT_SUPPORTED','unsupported'),('DENIED','error'),('BLOCKED','error'),('ERROR','error')]:
+            self.assertEqual(answer_state({'status':status}),expected)
 
     def test_composed_trace_ids_unique_without_modifying_source(self):
         parts=[{"label":"a","audit_trace":trace("a",url="https://example.test/a")},
