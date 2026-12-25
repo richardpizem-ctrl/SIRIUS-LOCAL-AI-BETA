@@ -1,4 +1,13 @@
-# SIRIUS LOCAL AI BETA v6.2.0
+# SIRIUS LOCAL AI BETA v6.3.0
+
+**Unified Knowledge & Reasoning** · Windows Source Preview
+
+[Release v6.3.0](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.3.0) · [What is new / Čo je nové (EN/SK)](docs/RELEASE-v6.3.0.md) · [Installation](INSTALLATION.md)
+
+The five coordinated changes introduce a shared read-only knowledge index, grounded Professor relationship discovery, typed multi-step TECHNIC reasoning, independent audit and consented Envoy search for missing evidence. The graphs remain separate by language. No external language model is required for supported offline answers.
+
+**Slovensky:** SIRIUS prepája doložené fakty pomocou všeobecných pravidiel, ukazuje podklady a prizná chýbajúci dôkaz. Na internet ide iba s príslušným súhlasom. Naďalej je to BETA, nie univerzálna inteligencia.
+
 
 ## Local knowledge exchange with GAMA — 1 December 2026
 
@@ -58,7 +67,7 @@ The source question and the panel's **Show source** button reveal the supporting
 
 ## Start from the current source tree
 
-The `main` branch now contains the runnable Windows source-preview tree: the unchanged v6.2.0 release ZIP as a baseline, plus the maintainer's verified Inspector General and same-PC GAMA bridge changes from 28 November 2026. This is not a new numbered release.
+The `main` branch contains the runnable Windows source tree, including the v6.3.0 unified knowledge changes. Later commits may differ from the tagged release. Use the named release asset for reproducible installation.
 
 ```powershell
 git clone https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA.git
@@ -69,16 +78,16 @@ py -3 -m pip install -r requirements.txt
 
 Requires Python 3.10+ and Microsoft Edge WebView2 Runtime. The console entry is `SPUSTIT-INSPEKTOR.cmd`. Do not run two desktop copies on port 18787 at once. Pairing for GAMA is opt-in; no pairing secrets are included in the checkout.
 
-See [source migration and verification](SOURCE_MIGRATION_20261128.md). The SHA-256 manifest covers the migrated application files; inherited repository documents and media may be outside that manifest. Historical source code is preserved on [the pre-migration archive branch](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/tree/archive/pre-source-migration-20261128).
+See [source migration and verification](SOURCE_MIGRATION_20261128.md). The SHA-256 manifest specifies the application and public documentation included in the named ZIP; the repository website and video are separate. Historical source code is preserved on [the pre-migration archive branch](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/tree/archive/pre-source-migration-20261128).
 
-## Published v6.2.0 ZIP (unchanged)
+## v6.3.0 Windows Source Preview ZIP
 
-1. Download [SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/download/v6.2.0/SIRIUS-LOCAL-AI-BETA-v6.2.0-Windows-Source-Preview.zip) from the [v6.2.0 release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0). Choose the named release asset, not GitHub's automatically generated **Source code** archives.
+1. Download [SIRIUS-LOCAL-AI-BETA-v6.3.0-Windows-Source-Preview.zip](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/download/v6.3.0/SIRIUS-LOCAL-AI-BETA-v6.3.0-Windows-Source-Preview.zip) from the [v6.3.0 release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.3.0). Choose the named release asset, not GitHub's automatically generated **Source code** archives.
 2. Extract the entire ZIP into a new writable folder. Open the inner application folder containing `SPUSTIT-SIRIUS.cmd` and `PRECITAJ-MA.txt`.
 3. Close other SIRIUS copies, then double-click **SPUSTIT-SIRIUS.cmd**.
 4. Select **SK** or **EN** in the panel. Exit through **EXIT** and allow saving to finish.
 
-This is a **Windows Source Preview**. Python and dependencies are **not bundled**, and there is no new standalone EXE in this release. Python **3.10+**, the packages in `requirements.txt`, and Microsoft Edge WebView2 Runtime are required. The developer PC was verified with Python 3.10; other Python versions and a fresh PC installation have not been established by that test.
+This is a **Windows Source Preview**. Python and dependencies are **not bundled**, and there is no new standalone EXE in this release. Python **3.10+**, the packages in `requirements.txt`, and Microsoft Edge WebView2 Runtime are required. Windows source CI passed on Python 3.10 and 3.12. This does not establish a fresh installation on every physical PC.
 
 The launcher checks for an existing local environment with the required imports. It does not install packages automatically. If none is available, open a terminal in the application folder and prepare an environment:
 
@@ -89,15 +98,11 @@ py -3 -m venv .venv
 
 If the `py` launcher is unavailable, use a confirmed Python 3.10+ executable instead of `py -3`. Run `SPUSTIT-SIRIUS.cmd` again after installation. Package installation may require Internet access; local graph answers do not.
 
-**Slovensky:** Stiahnite priložený ZIP vydania v6.2.0, celý ho rozbaľte a prečítajte `PRECITAJ-MA.txt`. Spustite `SPUSTIT-SIRIUS.cmd`. Balík vyžaduje Python a knižnice; nie je to samostatný EXE. Pred spustením ukončite inú kópiu SIRIUSU.
+**Slovensky:** Stiahnite priložený ZIP vydania v6.3.0, celý ho rozbaľte a prečítajte `PRECITAJ-MA.txt`. Spustite `SPUSTIT-SIRIUS.cmd`. Balík vyžaduje Python a knižnice; nie je to samostatný EXE. Pred spustením ukončite inú kópiu SIRIUSU.
 
-SHA-256 of the uploaded asset:
+Verify the named ZIP using its separate SHA-256 checksum on the [release page](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.3.0).
 
-```text
-8529ba52f24a85f5cd1f2be70ddc8a7d1091893c35bfc9e49ba37b85b882704c
-```
-
-## What changed
+## Earlier v6.2.0 changes (retained for context)
 
 - Central normalization prevents repeat storage of the same relation after normalizing Unicode, letter case, whitespace and terminal punctuation. Different predicates are retained; this is not general semantic equivalence detection.
 - SK/EN learning proposes new facts for confirmation. Exact known facts are refused; additional facts can show related existing knowledge before confirmation. A declined proposal is not stored.
@@ -134,7 +139,7 @@ After the launcher correction, the extracted application opened on the developer
 
 The 50/17 suite preceded the final launcher-only change; dependency selection was checked separately and the corrected launch was then tested manually. The release ZIP was checked for integrity, its file manifest, and absence of `__pycache__`, `.pyc`, `.pyo`, old backups, operational logs and quarantine records. Runtime use can create new operational files.
 
-- Professor still accepts some descriptive fragments. Additional filtering work is planned for **v6.3.0**; complete cleaning or a measured speedup is not claimed.
+- Historical v6.2.0 limitation: Professor accepted some descriptive fragments. v6.3.0 improves evidence-backed discovery without claiming complete cleaning or measured speedup.
 - The SK `formation_relation_proposed` example for dew remains a diagnostic proposal. It is not an automatically approved graph relation, nor proof of a general process extractor.
 - Duplicate protection does not determine whether differently worded facts mean the same thing.
 - Local knowledge coverage varies. Missing topics can require a user-approved ENVOY lookup; not every question is answerable offline.
@@ -150,7 +155,7 @@ Validation: **35 protocol tests and 26 HTTP/UI checks** passed in isolated copie
 
 See [the Slovak setup and consent guide](GAMA-BETA-SUHLAS-SK.md). Pairing files and operational data must remain local and are not committed.
 
-**Deployment scope:** the bridge is now wired into the current root orchestrator. The historical [installation patch](patches/SIRIUS-BETA-suhlas-most-20261128.patch) remains available for matching older working installations; do not reapply it to the migrated checkout. Local pairing is still required. The bridge tests cover same-PC Windows transport, not Android-to-PC operation. The published v6.2.0 release asset is unchanged.
+**Deployment scope:** the bridge is now wired into the current root orchestrator. The historical [installation patch](patches/SIRIUS-BETA-suhlas-most-20261128.patch) remains available for matching older working installations; do not reapply it to the migrated checkout. Local pairing is still required. The bridge tests cover same-PC Windows transport, not Android-to-PC operation. The historical v6.2.0 release asset remains unchanged.
 
 ## Documentation
 

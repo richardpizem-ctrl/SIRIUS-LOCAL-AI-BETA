@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 DELTA-MEDIC is available from the desktop menu as a separate offline demo catalogue. Its sample-data score interface does not provide clinical decisions or treatment recommendations. v6.2.0 release verification covered the general desktop launch and SK/EN knowledge responses, not a new end-to-end clinical or catalogue-editing test. The older v1.3.1 catalogue evidence below remains historical.

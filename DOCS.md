@@ -1,6 +1,6 @@
-# SIRIUS LOCAL AI BETA v6.2.0 documentation
+# SIRIUS LOCAL AI BETA v6.3.0 documentation
 
-Current distribution: [Windows Source Preview v6.2.0](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0). Download the named release ZIP; it requires Python and dependencies. GitHub's generated source archives are separate artifacts.
+Current distribution: [Windows Source Preview v6.3.0](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.3.0). Download the named release ZIP; it requires Python and dependencies. GitHub's generated source archives are separate artifacts.
 
 | Task | Guide |
 | --- | --- |
@@ -14,7 +14,7 @@ Current distribution: [Windows Source Preview v6.2.0](https://github.com/richard
 | Panel and demo | [UI panel](UI_PANEL.md), [DELTA-MEDIC](DELTA-MEDIC.md) |
 | Next work | [Roadmap](ROADMAP.md), [release plan](RELEASE_PLAN.md) |
 
-Other module pages retain earlier design references under historical headings. Their old version labels, port 8080 examples, guarantees and transcripts are not a v6.2.0 acceptance report. Current Source Preview communication uses port **18787**; refer to this index and the testing guide for release-specific facts.
+[Release overview EN/SK](docs/RELEASE-v6.3.0.md) describes the unified knowledge pipeline. Other module pages retain earlier design references under historical headings. Their old version labels, port 8080 examples, guarantees and transcripts are not a v6.2.0 acceptance report. Current Source Preview communication uses port **18787**; refer to this index and the testing guide for release-specific facts.
 
 ## Historical reference — earlier releases and designs
 

@@ -1,3 +1,9 @@
+# BETA roadmap after v6.3.0
+
+[v6.3.0 release](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.3.0) — unified evidence, Professor discovery, typed inference and independent audit delivered for supported paths. Next: improve general recognition and coverage on held-out entities, expand evidence-backed proposal resolution in SK/EN, verify broader physical Windows installations and complete the deferred GAMA/behavioral protection work. No universal-understanding claim. The previous roadmap below is preserved as historical context.
+
+## Historical reference — v6.2.0 and earlier
+
 # BETA roadmap after v6.2.0
 
 The current release is [v6.2.0 Windows Source Preview](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.2.0), published 27 November 2026. v6.1.0 remains an earlier EXE distribution.

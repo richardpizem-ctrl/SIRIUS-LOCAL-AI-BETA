@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 This is the historical Professor RFC and earlier v6.1.0 implementation report. The v6.2.0 Source Preview uses orchestrator idle batches and `professor/technic_explanation.py`; it must not be described solely by the old fish-only `IdleSynthesis` path. Topic filtering is non-destructive and incomplete. The dew formation rule produces a proposal, not an approved relation. See the current [Professor protocol](PROTOCOL_PROFESSOR_V1.md) for the implemented scope and the [roadmap](ROADMAP.md) for promotion/filtering work still open.

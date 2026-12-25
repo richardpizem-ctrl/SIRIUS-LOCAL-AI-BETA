@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 Distinguish file-action proposals, user-confirmed graph learning, and Professor diagnostic proposals. In v6.2.0 a new knowledge fact can be approved with ÁNO/YES, while the specific `formation_relation_proposed` for dew has no completed approval/promotion workflow. The default launcher does not enable `--autonomy`. Historical proposal types below are not a blanket release acceptance claim.

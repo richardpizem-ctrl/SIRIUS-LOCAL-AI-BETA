@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 No new benchmark or complete topic-cleaning speedup was established for v6.2.0. The filter changes scheduling eligibility and intentionally protects some topics. Scanning can save zero explanations. Counts of entities, checks and saved explanations measure different things and must not be presented as timing or reasoning-quality benchmarks. Use the test guide for measured acceptance coverage.

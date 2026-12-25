@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 v6.2.0 is released as Windows Source Preview. Further Professor topic-fragment filtering is assigned to v6.3.0. Formation-proposal promotion, clean-PC installation and BETA–GAMA integration remain open; they are not implied by the published local-answer tests. The timeline below is historical planning, not a commitment that all items are implemented. See [ROADMAP.md](ROADMAP.md) for current status.

@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 v6.2.0 retains Runtime 5.x and structured local graph queries. A normal stored-text answer, a TECHNIC conclusion and a Professor proposal are different outputs. English comparison and graph deep-copy handling were corrected and tested. A field explanation read from an attribute is not a new inferred edge. Consult the testing guide before treating historical reasoning examples below as current release coverage.

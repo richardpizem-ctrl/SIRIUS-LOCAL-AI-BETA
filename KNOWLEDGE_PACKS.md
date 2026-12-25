@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 The release asset includes the separate SK/EN graphs and local knowledge packs. The release snapshot contains 1944 SK / 1705 EN entities, but learning can change counts. Physics-field texts are stored local explanations with supporting source references; their presence is not evidence of newly inferred graph relations. Keep imported knowledge provenance and its applicable third-party terms. Graphs live in the Source Preview root; operational data uses `private-data`.

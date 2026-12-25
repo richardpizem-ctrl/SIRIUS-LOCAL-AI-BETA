@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 Local hits can answer without ENVOY. External retrieval requires approval; tests covered controlled SK/EN responses and separate real Wikipedia retrieval followed by local reuse. No exact matching article should be treated as verified merely because unrelated search suggestions were returned. This release does not constitute a complete permissions/security audit. The named Source Preview requires Python; earlier references to a pending new EXE are historical.

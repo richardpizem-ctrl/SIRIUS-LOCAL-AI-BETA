@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 The public BETA release is v6.2.0 Windows Source Preview. Delivered work includes normalized duplicate protection, SK/EN confirmed learning, physical-field explanations and an initial Professor topic filter. Further filtering belongs to v6.3.0. The broader workstation and BETA–GAMA vision below remains a plan; no world-unique or independently benchmarked corporate-equivalence claim is established by these release tests.

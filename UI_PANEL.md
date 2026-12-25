@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 The corrected Source Preview launcher opens the desktop panel. It uses the loopback bridge on **127.0.0.1:18787**. SK/EN selects the active language graph; learning confirmation uses ÁNO/NIE or YES/NO. Normal answers can read stored explanations; TECHNIC diagnostics expose a different view. Exit through EXIT and wait for saving. Live local answers in both languages and restart were verified on the developer PC. DELTA-MEDIC remains a separate demo; no new v6.2.0 clinical or catalogue-editing validation is claimed.

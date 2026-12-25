@@ -1,3 +1,5 @@
+> **Historical v6.2.0 reference.** For current v6.3.0 functionality and packaging, see [documentation](DOCS.md) and [release notes](docs/RELEASE-v6.3.0.md).
+
 ## BETA v6.2.0 release context — 2026-11-27
 
 When documenting v6.2.0, identify source-package versus EXE behavior, use port 18787 for the current panel, and distinguish text attributes, evidence-backed conclusions and proposed graph edges. Keep historical examples versioned. New claims require scoped test evidence; a proposal or a metric alone is insufficient. Use the current testing guide for release checks.
