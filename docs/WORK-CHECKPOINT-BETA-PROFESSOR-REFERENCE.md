@@ -1,0 +1,7 @@
+# BETA point 2/5: reference endpoint discovery
+
+Depends on point 1, PR #115. The Professor previously treated a missing target in the graph as unknown even when a reviewed local reference contained its exact identity. The bounded reference catalog now searches typed classification, geometry, chemistry and material-presence facts. Exact canonical names and existing conservative grammar forms are considered; no guessing aliases, no fuzzy matching, no replacement of ambiguous local names. An isolated graph overlay is independently audited using the same stored sentence and existing denials/quarantine before the proposal is marked reference_target_ready. This is a queue item only, not a stored fact. Point 4 will provide a stricter independent audit before automatic promotion; unknown targets without an anchor still remain pending until confirmed. When a matching entity is legitimately added, the usual audited batch resumes the proposal.
+
+Tests: all 118 elements in both languages as unseen reference targets, no per-pair code, graph hashes/mutation checks, ambiguity, invalid evidence, denied relationship, unknown target, existing batch relinking and source preservation. Network is blocked in fixture. No desktop changes.
+
+Windows targeted tests: 3/3 methods, all 236 element-language subcases. Repeated on Linux: 3/3; complete Professor idle/relationship suite: 51/51. The Windows GitHub checks will verify the platform-specific full suite.
