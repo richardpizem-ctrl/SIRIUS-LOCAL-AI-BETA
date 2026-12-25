@@ -596,13 +596,34 @@ def audit_professor_relationship(graph, language, proposal, *, anti_graph_path=N
     for label in permitted | {exact(target_key),exact(target_label)}:
         conflicting_forms.update(grammatical_forms(label,language,relation))
     conflict_pattern=r"(?<!\w)(?:" + "|".join(re.escape(word) for word in sorted(conflicting_forms)) + r")(?!\w)"
-    for sentence in sentences:
+    # Alternate stored passages can support a candidate, but cannot be used
+    # to evade a contradictory/modally qualified statement in another
+    # active field. Treat such a conflict as a review gap, never as proof.
+    conflict_sentences = [(sentence, False) for sentence in sentences]
+    for other_field in sorted(_PROFESSOR_FIELDS - {field}):
+        record = source_attrs.get(other_field)
+        other_text = record.get("text") if isinstance(record, dict) else record
+        other_meta = record if isinstance(record, dict) else source_attrs.get(other_field+"_provenance")
+        if (not isinstance(other_text, str) or not 0 < len(other_text) <= 4000
+                or (isinstance(other_meta, dict) and other_meta.get("status") in tuple(_INACTIVE))):
+            continue
+        other_lead = article_lead(other_text)
+        if disambiguation_intro(other_lead):
+            continue
+        negative_meta = isinstance(other_meta, dict) and (
+            other_meta.get("negated") is True or other_meta.get("polarity") == "negative")
+        conflict_sentences.extend((s.strip(), negative_meta)
+                                  for s in re.split(r"(?<=[.!?])\s+", other_lead.strip())
+                                  if s.strip().endswith("."))
+    for sentence, negative_meta in conflict_sentences:
         s = exact(sentence)
         if not re.match(subject_pattern + r" ", s):
             continue
         if relation in {"vzniká procesom", "forms through"} and re.search(
                 r"\b(?:vtedy, keď|len keď|iba ak|when|only if|only when)\b", s):
             return "conditional_needs_review", None
+        if negative_meta and re.search(conflict_pattern, s):
+            return "contradictory_or_modal_source", None
         if (re.search(conflict_pattern, s)
                 and re.search(r"\b(?:not|never|cannot|may|might|nie|nikdy|neobsahuje|nepatrí|nevzniká|nepoužíva|nežije|nevyrába|nepotrebuje|nevytvára|neslúži|môže|nemôže)\b", s)):
             return "contradictory_or_modal_source", None
