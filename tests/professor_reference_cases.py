@@ -51,7 +51,8 @@ class ProfessorReferenceTests(TestCase):
             g,p=self.make(lang,target);owner=SimpleNamespace();path=self.root/f'{lang}.json'
             self.assertEqual(KGExportImport5(g).export_to_file(str(path))['status'],'ok')
             before=path.read_bytes()
-            relationship_batch(owner,g,lang,path,lambda:False)
+            with patch("inspektor_general.unified_audit.approve_reference",return_value=False):
+                relationship_batch(owner,g,lang,path,lambda:False)
             self.assertEqual(before,path.read_bytes());self.assertNotIn(target,g.entities)
             data=json.loads((self.root/'professor_relationship_proposals.json').read_text(encoding='utf-8'))
             row=next(i for i in data['items'] if i['language']==lang)

@@ -533,6 +533,19 @@ class InspectorGeneral:
         if local_check is None:
             from .cuisine_membership import reply as cuisine_reply
             local_check = cuisine_reply(graph, language, body, wrapped=claim is not None)
+        # Only supplement an absent result or an explicit evidence gap.
+        # A specialized audited verdict, ambiguity or conflict has priority.
+        from .direct_fact import is_polar as unified_is_polar
+        if (local_check is None and claim is None and not unified_is_polar(text,language)) or (
+                local_check is not None and local_check.get("knowledge_gap") is True
+                and local_check.get("audit_trace", {}).get("verdict") == "gap"
+                and set(local_check.get("audit_trace", {}).get("gaps", ())) <= {
+                    "missing_evidence", "missing_mixture_component",
+                    "missing_mixture_location", "missing_material_presence_evidence"}):
+            from .unified_questions import reply as unified_reply
+            unified = unified_reply(graph, language, body, wrapped=claim is not None)
+            if unified is not None:
+                local_check = unified
         if local_check is not None:
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
@@ -564,6 +577,13 @@ class InspectorGeneral:
             graph = self.runtime.kg_en if en else self.runtime.kg_sk
             with graph.write_lock:
                 result = fact_check.check(graph, language, text if direct_claim else claim, direct=direct_claim)
+            if (result.get("claim_verdict") == "unknown"
+                    and result.get("status") != "NEEDS_CLARIFICATION"
+                    and result.get("audit_trace", {}).get("gaps") == ["missing_evidence"]):
+                from .unified_questions import reply as unified_reply
+                unified = unified_reply(graph, language, text if direct_claim else claim, wrapped=not direct_claim)
+                if unified is not None:
+                    result = unified
             from .direct_fact import clean as clean_claim
             searchable = clean_claim(text) if direct_claim else claim
             if (result.get("claim_verdict") == "unknown"

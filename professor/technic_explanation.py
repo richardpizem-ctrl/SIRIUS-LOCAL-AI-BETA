@@ -659,6 +659,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
     from tempfile import NamedTemporaryFile
     from inspektor_general.auditor import audit_professor_relationship
     from inspektor_general.professor_reference import discover, reference_catalog
+    from inspektor_general.unified_audit import approve_reference
     from runtime5.TECHNIC import ALIASES, _attributes, _edges, _node
     from runtime5.diagnostics import professor_decision
     from runtime5.kg_export_import_5 import KGExportImport5
@@ -784,6 +785,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                         professor_decision(language,subject,"relationship_proposed",proposal=proposal)
                     reason, edge = audit_professor_relationship(kg,language,proposal)
                     ready_target = None
+                    reference_identity = None
                     if reason == "unbound_target":
                         if catalog is None:
                             catalog = reference_catalog(language)
@@ -791,6 +793,14 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                         if candidate:
                             ready_target = candidate[0]
                             reason = "reference_target_ready"
+                            if approve_reference(kg,language,proposal,candidate):
+                                _, anchor, edge = candidate
+                                reference_identity = {
+                                    "layer": anchor.layer, "subject": anchor.subject,
+                                    "predicate": anchor.predicate, "value": anchor.value,
+                                    "provenance": dict(anchor.sources),
+                                }
+                                reason = "audited"
                     counts[reason] += 1
                     if not edge:
                         if reason == "already_stored":
@@ -815,6 +825,15 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                         return
                     if backup is None:
                         backup = deepcopy((kg.entities,kg.relations,kg.relation_index))
+                    if reference_identity is not None:
+                        # Both new identity and audited edge are in the same
+                        # rollback/export transaction, never a partial save.
+                        if edge["target"] in kg.entities:
+                            raise ValueError("reference target changed before save")
+                        kg.add_entity(edge["target"], {"nazov":edge["target"],
+                            "reference_identity":reference_identity}, silent=True)
+                        if kg.get_attributes(edge["target"]).get("reference_identity") != reference_identity:
+                            raise ValueError("reference identity could not be saved")
                     if not kg.add_relation(edge["source"],edge["relation"],edge["target"],
                                            silent=True,record=edge):
                         raise ValueError("knowledge graph declined audited relationship")
