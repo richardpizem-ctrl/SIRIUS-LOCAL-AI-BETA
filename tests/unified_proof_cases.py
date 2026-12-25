@@ -92,3 +92,8 @@ class UnifiedProofTests(TestCase):
                 text=f'Obsahuje {a} {b}?' if lang=='SK' else f'Does {a} contain {b}?'
                 self.assertEqual(query(idx,text),(a,'contains',b,False,False))
                 self.assertIsNone(query(idx,text.replace(b,'unknownfixture')))
+
+    def test_generic_query_never_casefolds_short_notation(self):
+        for lang,text in (('SK','Je CO chemický prvok?'),('EN','Is CO a chemical element?')):
+            idx=build(graph(('co',),[]),lang)
+            self.assertIsNone(query(idx,text))

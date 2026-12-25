@@ -265,7 +265,7 @@ class InspectorGeneral:
                     session.pending_logic_offer = None
                     session.pending_envoy_recipe = None
                     session.pending_envoy_aspect = None
-                    session.pending_claim_sources = None
+                    session.pending_claim_sources = session.unverified_claim = None
                     session.pending_envoy_meanings = None
                     session.pending_envoy_meaning_lookup = None
                     session.pending_envoy_meaning_count = None
@@ -274,7 +274,7 @@ class InspectorGeneral:
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
                     extra = {"audit_trace": deepcopy(session.last_source_trace)} if session.last_source_trace else {}
                     return self.reply(message, language, "PROVENANCE", source_details=message, answer_state="source_only", **extra)
-                result = self._process({**data, "input": text}, text, norm, language, session, social_turn=social_turn)
+                result = self._process({**data, "input": text}, text, norm, language, session, social_turn=social_turn, original_input=original_text)
                 if text != original_text and isinstance(result, dict):
                     result["question_surface"] = {"original": original_text, "interpreted": text}
                 if isinstance(result, dict):
@@ -291,7 +291,7 @@ class InspectorGeneral:
             finally:
                 self._save(session)
 
-    def _process(self, data, text, norm, language, session, *, social_turn=None):
+    def _process(self, data, text, norm, language, session, *, social_turn=None, original_input=None):
         from .question_answering import route_question, knowledge_view, find_question_topics
 
         en = language == "EN"
@@ -418,7 +418,7 @@ class InspectorGeneral:
             session.pending_tool = session.pending_directory = None
             session.pending_self = False
             last_claim = claim_search or last_claim
-            if last_claim and last_claim.expires >= monotonic():
+            if last_claim and last_claim.language == language and last_claim.expires >= monotonic():
                 session.pending_claim_sources = last_claim
                 return self.reply(targeted_envoy.claim_offer_text(last_claim.claim, language),
                                   language, "ENVOY_CLAIM_PROPOSAL", status="ENVOY_PROPOSAL")
@@ -559,6 +559,9 @@ class InspectorGeneral:
                 offer_id=uuid4().hex
                 session.pending_logic_offer=(offer_id,monotonic()+120)
                 local_check["logical_confirmation"]={"kind":"local_candidate","id":offer_id,"allow_yes":len(candidates)==1}
+            if offer := targeted_envoy.gap_offer(local_check,original_input or text,language,wrapped=claim is not None):
+                session.unverified_claim = offer
+                local_check = targeted_envoy.attach_gap_offer(local_check,offer,language)
             return local_check
         from .direct_fact import is_polar
         direct_claim = claim is None and not bounded_ellipsis(text,language) and is_polar(text, language)
@@ -584,12 +587,9 @@ class InspectorGeneral:
                 unified = unified_reply(graph, language, text if direct_claim else claim, wrapped=not direct_claim)
                 if unified is not None:
                     result = unified
-            from .direct_fact import clean as clean_claim
-            searchable = clean_claim(text) if direct_claim else claim
-            if (result.get("claim_verdict") == "unknown"
-                    and result.get("audit_trace", {}).get("gaps") == ["missing_evidence"]
-                    and targeted_envoy.shareable_claim(searchable)):
-                session.unverified_claim = targeted_envoy.ClaimSearch(searchable, monotonic() + 120)
+            if offer := targeted_envoy.gap_offer(result,original_input or text,language,wrapped=not direct_claim):
+                session.unverified_claim = offer
+                result = targeted_envoy.attach_gap_offer(result,offer,language)
             return result
         from .procedure_questions import recipe_subject, recipe_reply, culinary_subject
         recipe = recipe_subject(text, language)

@@ -18,7 +18,12 @@ class FactCheckTests(TestCase):
         result = self.ask(query, lang)
         self.assertEqual("FACT_CHECK", result["inspektor"]["intent"], result)
         self.assertEqual(verdict, result["claim_verdict"], result)
-        self.assertNotIn("Envoy", result["message"])
+        if "Envoy" in result["message"]:
+            self.assertEqual("unknown", verdict)
+            self.assertEqual("gap", result["audit_trace"]["verdict"])
+            self.assertIn("Use Envoy" if lang.lower()=="en" else "Použi Envoy", result["message"])
+        else:
+            self.assertNotIn("Envoy", result["message"])
         self.assertNotIn("[YES/NO]", result["message"])
         self.assertNotIn("[ÁNO/NIE]", result["message"])
         if verdict in {"supported", "contradicted"}:

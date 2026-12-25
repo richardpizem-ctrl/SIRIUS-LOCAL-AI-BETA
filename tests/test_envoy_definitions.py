@@ -267,7 +267,9 @@ class EnvoyDefinitions(unittest.TestCase):
                         self.assertEqual("unknown", answer["claim_verdict"], answer)
                         self.assertIn(reason, answer["audit_trace"]["gaps"])
                         self.assertFalse(answer["evidence"])
-                        self.assertNotIn("Envoy", answer["message"])
+                        self.assertIn("Use Envoy" if lang=="en" else "Použi Envoy", answer["message"])
+                        self.assertNotIn("[YES/NO]", answer["message"])
+                        self.assertNotIn("[ÁNO/NIE]", answer["message"])
         self.assertFalse(self.calls)
 
     def test_presence_auditor_rejects_bad_technic_proposals(self):

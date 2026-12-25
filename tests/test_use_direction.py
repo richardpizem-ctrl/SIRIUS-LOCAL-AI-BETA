@@ -50,7 +50,12 @@ class UseDirectionTests(TestCase):
                 r = self.ask(q, lang)
                 self.assertTrue(r["knowledge_gap"], r)
                 self.assertEqual("gap", r["audit_trace"]["verdict"])
-                self.assertNotIn("Envoy", r["message"])
+                if q==polar:
+                    self.assertIn("Use Envoy" if lang=="en" else "Použi Envoy", r["message"])
+                    self.assertNotIn("[YES/NO]", r["message"])
+                    self.assertNotIn("[ÁNO/NIE]", r["message"])
+                else:
+                    self.assertNotIn("Envoy", r["message"])
         self.assertEqual([], self.calls)
 
     def test_slovak_messages_have_correct_diacritics(self):
