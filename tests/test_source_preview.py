@@ -461,13 +461,38 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 assert answer['inspektor']['intent']==('SELF_DESCRIPTION' if topic else 'SELF_CLARIFY'),payload
                 if topic:
                     assert answer.get('response_source')=='sirius_local_profile',payload
+            # Real panel: a comparison task produces audited evidence; a
+            # question about its limits cancels an older lookup and never offers
+            # a search for the full sentence. Repeat after the second startup.
+            for lang, compare_q, capability_q, missing_q, yes, limit in (
+                ("SK", "Vieš porovnať vodu a ľad?", "VIES POROVNAT AJ BEZ TOHO ASISTENTOV AJ KED ICH NEPOZNAS",
+                 "Čo je skúšobný neexistujúci pojem xyz?", "ÁNO", "neviem spoľahlivo porovnať"),
+                ("EN", "Could you compare water and ice?", "Can you compare assistants even if you don't know them?",
+                 "What is test unknown entity xyz?", "YES", "cannot reliably compare"),
+            ):
+                status, result = ask_app(compare_q, lang)
+                assert status==200 and result["inspektor"]["intent"]=="LOCAL_COMPARISON",result
+                assert result["comparison_audit"] and "USGS" in result["source_details"],result
+                status, result = ask_app(missing_q,lang)
+                assert status==200 and ("[YES/NO]" in result["message"] or "[ÁNO/NIE]" in result["message"]),result
+                status,result=ask_app(capability_q,lang)
+                assert status==200 and result["self_topic"]=="comparison_method",result
+                assert result["inspektor"]["intent"]=="SELF_DESCRIPTION" and limit in result["message"],result
+                assert result["response_source"]=="sirius_local_profile",result
+                assert "Envoy?" not in result["message"] and "entity" not in result,result
+                status,result=ask_app(yes,lang)
+                assert status==200 and result["inspektor"]["intent"]=="NO_PENDING_REQUEST",result
         finally:
             orch.shutdown_requested.set();worker.join(timeout=25)
             orch.httpd_server.shutdown();orch.httpd_server.server_close()
         assert not worker.is_alive()
 print('SOURCE_START_RESTART_OK')
 '''
-            result = subprocess.run([sys.executable, '-B', '-X', 'utf8', '-c', script], cwd=app,
+            # Windows CreateProcess limits the length of the command line.
+            # Keep the integration script in the already-disposable test root.
+            script_path = app / 'source-preview-test.local.py'
+            script_path.write_text(script, encoding='utf-8')
+            result = subprocess.run([sys.executable, '-B', '-X', 'utf8', str(script_path)], cwd=app,
                                     env=env, capture_output=True, text=True, encoding='utf-8', timeout=120)
             self.assertEqual(result.returncode, 0, result.stderr[-4000:])
             self.assertIn('SOURCE_START_RESTART_OK', result.stdout)

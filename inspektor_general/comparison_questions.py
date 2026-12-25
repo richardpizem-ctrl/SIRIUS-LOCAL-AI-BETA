@@ -8,6 +8,52 @@ _HEAD = {
 _SELF = re.compile(r"(?:sirius(?: local ai(?: beta)?)?|you|yourself|ty|tebou|teba)", re.I)
 
 
+
+# Recognize a request to compare separately from a question about the ability.
+# These are bounded grammatical heads, not a catalog of entity names.
+_MODAL_COMPARE = {
+    "SK": r"(?:(?:(?:vie[sš]|m[oô][zž]e[sš]|dok[aá][zž]e[sš]|vedel by si|mohol by si)\s+|(?:vie|m[oô][zž]e|dok[aá][zž]e)\s+sirius(?: local ai(?: beta)?)?\s+)(?:(?:mi|pros[ií]m(?: ta| ťa)?)\s+)*)(?:porovna[tť]|porovn[aá]va[tť]|zisti[tť]\s+rozdiel\s+medzi)\b",
+    "EN": r"(?:(?:(?:can|could|would)\s+(?:you|sirius(?: local ai(?: beta)?)?)|are you able to|is sirius(?: local ai(?: beta)?)? able to)\s+(?:(?:please)\s+)*)(?:compare|find\s+the\s+difference\s+between)\b",
+}
+_METHOD_CONDITION = {
+    "SK": r"\b(?:bez|aj ked|ked|ak|pokial|hoci|napriek|ci|aby|podla|medzi tym|a potom|a teraz)\b",
+    "EN": r"\b(?:without|even if|if|when|although|unless|whether|based on|and then|in terms of|despite)\b",
+}
+_METHOD_GENERIC = {
+    "SK": r"(?:nezn[aá]me\s+)?(?:pojmy|veci|entity|asistentov|predmety|zvierat[aá]|dva|dve|dvoch|toto|tamto|ich|to)(?:\s+(?:pojmy|veci|entity|asistentov|predmety|zvierat[aá]))?",
+    "EN": r"(?:unknown\s+)?(?:(?:two|different)\s+)?(?:concepts|things|entities|assistants|objects|animals|them|this|that|it|these|those)",
+}
+
+
+def modal_comparison(text, language):
+    """Return original two operands only for a complete uncomplicated request."""
+    from .controller import normalize
+
+    text = text.strip().rstrip("?! .")
+    text = re.sub(r"^(?:(?:sirius(?: local ai(?: beta)?)?|pros[ií]m(?: ta| ťa)?|please)[,: ]+)+",
+                  "", text, flags=re.I)
+    match = re.match(_MODAL_COMPARE[language], text, re.I)
+    if not match:
+        return None
+    tail = text[match.end():].strip()
+    if not tail or len(tail) > 192 or re.search(_METHOD_CONDITION[language], normalize(tail)):
+        return None
+    # Do not silently drop qualifiers, third operands, or the user's name spelling.
+    if re.search(r"[,;:\\/\r\n?!]", tail):
+        return None
+    if language == "EN":
+        tail = re.sub(r"^between\s+", "", tail, flags=re.I)
+    parts = re.split(r"\s+(?:and|with|vs\.?)\s+" if language == "EN"
+                     else r"\s+(?:a|s|so|vs\.?)\s+", tail, flags=re.I)
+    if len(parts) != 2 or not all(0 < len(part) <= 96 and
+            re.fullmatch(r"[\w\s()'’.-]+", part) and
+            not re.fullmatch(_METHOD_GENERIC[language], part, re.I) and
+            not _SELF.fullmatch(part) and
+            not re.fullmatch(r"(?:samého |sameho |sám |sam )?seba", part, re.I) for part in parts):
+        return None
+    return tuple(parts)
+
+
 def common_followup(text, language):
     from .explanation_contract import key
     phrase = key(text.strip().rstrip("?! ."))

@@ -232,11 +232,16 @@ def conversational_surface(text, language):
     A prefix is only removable when the remaining clause is a recognized
     question. No fuzzy matching of names, numbers, formulas or consent.
     """
-    from .comparison_questions import natural_pair
+    from .comparison_questions import natural_pair, modal_comparison
     clean = _unwrap_question(text)
     inner = _VOCATIVE.sub("", clean, count=1)
     if len(inner) > 220 or re.search(r"[;:\\/\r\n]", inner) or "?" in inner.rstrip("?"):
         return text
+    # Modal comparison with two explicit operands is a read-only task.
+    # Preserve the operands, including their original case and diacritics.
+    if pair := modal_comparison(inner, language):
+        return ("Compare " + " and ".join(pair) if language == "EN"
+                else "Porovnaj " + " a ".join(pair)) + "?"
     body = re.sub(_POLITE_HEAD[language], "", inner, count=1, flags=re.I)
     wrapped = body != inner
     if wrapped and language == "EN" and re.match(r"about\s+\S", body, re.I):
