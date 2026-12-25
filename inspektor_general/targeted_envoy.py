@@ -23,6 +23,7 @@ class Offer:
 class ClaimSearch:
     claim: str
     expires: float
+    language: str
 
 
 def shareable_claim(claim):
@@ -31,6 +32,70 @@ def shareable_claim(claim):
     return (isinstance(claim, str) and 4 <= len(claim) <= 240
             and re.fullmatch(r"[\w .,()%’'−-]+", claim) is not None
             and any(char.isalpha() for char in claim))
+
+
+# Explicit evidence gaps eligible for a consented, read-only source search.
+# Never offer on a rejected audit, conflicting evidence, ambiguity or a
+# missing permissions/denial registry.
+_GAP_REASONS = frozenset({
+    "missing_evidence", "missing_periodic_table_entry",
+    "missing_material_presence_evidence", "missing_mixture_component",
+    "missing_mixture_location",
+})
+_PRIVATE = frozenset({
+    "my","mine","our","ours","your","yours","personal","private","confidential",
+    "password","passcode","credential","credentials","token","secret","address",
+    "phone","email","account","bank","passport","pin","ssn",
+    "moj","moja","moje","mojho","moju","mna","mne","nas","nasa","nase","nasu",
+    "tvoj","tvoja","tvoje","sukromny","sukromna","sukromne","osobne",
+    "heslo","prihlasenie","prihlasovacie","token","tajne","adresa","telefon",
+    "email","ucet","bankovy","pas","rodne","pin",
+})
+_ACTIONS = frozenset({
+    "run","execute","delete","download","upload","send","open","install",
+    "spusti","vykonaj","vymaz","odstran","stiahni","nahraj","odosli","otvor","nainstaluj",
+})
+
+
+def public_claim(claim):
+    """Conservative plain public-topic prefilter; consent still mandatory."""
+    from .explanation_contract import key
+    if not shareable_claim(claim):return False
+    words=set(re.findall(r"[^\W\d_]+",key(claim)))
+    if words & (_PRIVATE|_ACTIONS):return False
+    # Long identifiers or phone-like sequences never belong in the prompt.
+    if re.search(r"\d(?:[ -]?\d){6,}",claim):return False
+    return True
+
+
+def gap_offer(result,original,language,*,wrapped=False):
+    """Only one exact, user-readable public factual query, with no network."""
+    from .fact_check import extract
+    from .direct_fact import is_polar,clean
+    trace=result.get("audit_trace") or {}
+    reasons=set(trace.get("gaps") or ())
+    if (result.get("knowledge_gap") is not True or trace.get("verdict")!="gap"
+            or not reasons or not reasons<=_GAP_REASONS
+            or result.get("status") in {"NEEDS_CLARIFICATION","ERROR"}
+            or result.get("claim_verdict") not in {None,"unknown"}):
+        return None
+    if wrapped:
+        candidate=extract(original)
+        if not candidate:return None
+    else:
+        if not is_polar(original,language) and not (language=="SK" and re.fullmatch(r"(?:ne)?nachádza sa .+? v .+",clean(original),re.I)):return None
+        candidate=clean(original)
+    if not public_claim(candidate):return None
+    return ClaimSearch(candidate, monotonic()+120, language)
+
+
+def attach_gap_offer(result,pending,language):
+    # Keep the original result status and unknown verdict. The command
+    # creates a separate, quoted approval; merely saying YES is not consent.
+    hint=("If you want possible public sources, type Use Envoy." if language=="EN"
+          else "Ak chceš vyhľadať možné verejné zdroje, napíš Použi Envoy.")
+    return {**result,"message":result["message"]+"\n"+hint,
+            "response":result["message"]+"\n"+hint}
 
 
 def followup_command(text):
@@ -54,6 +119,8 @@ def claim_offer_text(claim, language):
 
 def lookup_claim_candidates(runtime, pending, language):
     en = language == "EN"
+    if pending.language != language or not public_claim(pending.claim):
+        return ("The claim scope is invalid; nothing was sent." if en else "Neplatný rozsah dopytu; nič som neodoslal."), "NOT_SUPPORTED"
     if monotonic() > pending.expires:
         return ("The offer expired. Ask the question again." if en else
                 "Platnosť ponuky vypršala. Zadaj otázku znova."), "EXPIRED"

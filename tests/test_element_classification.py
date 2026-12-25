@@ -71,7 +71,12 @@ class ElementClassification(unittest.TestCase):
                 self.assertEqual(claim_verdict, answer.get("claim_verdict"))
                 self.assertEqual(not supported, answer["knowledge_gap"])
                 self.assertEqual(supported, bool(answer["evidence"]))
-                self.assertNotIn("Envoy", answer["message"])
+                if supported:
+                    self.assertNotIn("Envoy", answer["message"])
+                else:
+                    self.assertIn("Use Envoy" if lang=="EN" else "Použi Envoy", answer["message"])
+                    self.assertNotIn("[YES/NO]", answer["message"])
+                    self.assertNotIn("[ÁNO/NIE]", answer["message"])
 
     def test_requires_source_and_rejects_graph_negation_and_anti_graph(self):
         query = "Is potassium a chemical element?"
@@ -110,7 +115,9 @@ class ElementClassification(unittest.TestCase):
                 self.assertEqual(["missing_material_presence_evidence"], answer["audit_trace"]["gaps"])
                 self.assertTrue(answer["knowledge_gap"])
                 self.assertFalse(answer["evidence"])
-                self.assertNotIn("Envoy", answer["message"])
+                self.assertIn("Use Envoy" if lang=="EN" else "Použi Envoy", answer["message"])
+                self.assertNotIn("[YES/NO]", answer["message"])
+                self.assertNotIn("[ÁNO/NIE]", answer["message"])
         self.assertEqual("audited", self.ask("Je kyslík v atmosfére Zeme?", "SK")["audit_trace"]["verdict"])
 
     def test_does_not_consume_other_intents(self):

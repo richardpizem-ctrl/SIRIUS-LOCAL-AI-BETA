@@ -391,8 +391,8 @@ class EnvoyExecutionLayer5:
 
         claim = request.get("claim_search")
         if claim is not None:
-            from inspektor_general.targeted_envoy import shareable_claim
-            if (url or request.get("targeted_aspect") is not None or not shareable_claim(claim)
+            from inspektor_general.targeted_envoy import public_claim
+            if (url or request.get("targeted_aspect") is not None or not public_claim(claim)
                     or language not in {"SK", "EN"}):
                 return {"status": "envoy-error"}
             # This route searches only the approved text. It never follows a

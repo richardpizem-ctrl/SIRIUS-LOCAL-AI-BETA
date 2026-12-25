@@ -136,7 +136,8 @@ def query(index, text, *, wrapped=False):
     def resolve(term,role=None):
         token=clean_endpoint(term,lang)
         if not token:return None
-        if re.fullmatch(r'[A-Za-z0-9]{1,3}',token) and token!=token.lower():return None
+        raw_term=term.strip()
+        if re.fullmatch(r'[A-Za-z0-9]{1,3}',raw_term) and raw_term!=raw_term.lower():return None
         names=set(index.names(token))
         if role and lang=='SK':
             labels={r.subject for r in index.records}|{r.value for r in index.records if r.kind=='relation'}

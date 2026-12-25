@@ -10,6 +10,7 @@ from fact_check_cases import FactCheckTests, EnvoyClaimFollowupTests
 from knowledge_index_cases import KnowledgeIndexTests
 from unified_proof_cases import UnifiedProofTests
 from unified_audit_cases import UnifiedAuditTests
+from unified_envoy_cases import UnifiedEnvoyTests
 from natural_intent_cases import NaturalIntentTests
 
 from inspektor_general import InspectorGeneral
