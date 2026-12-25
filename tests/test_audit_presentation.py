@@ -47,33 +47,43 @@ class PresentationTests(TestCase):
         nodes=parser.nodes
         self.assertEqual(nodes['output-window'][1]['tabindex'],'0')
         self.assertEqual(nodes['output-window'][1]['role'],'region')
-        for action in ('start','up','down','end'):
-            tag,attrs=nodes['btn-reader-'+action]
-            self.assertEqual(tag,'button');self.assertEqual(attrs['type'],'button')
-            self.assertEqual(attrs['aria-controls'],'output-window')
-            self.assertEqual(attrs['onclick'],"scrollReader('"+action+"')")
+        self.assertNotIn('reader-controls',nodes)
+        self.assertFalse(any(name.startswith('btn-reader-') for name in nodes))
+        self.assertNotIn('toggleReaderWrap',html)
         reader=html.split('function scrollReader(action) {',1)[1].split('// Local display setting only:',1)[0]
         for forbidden in ('fetch(', 'sendInput(', 'sendEnvoyChoice(', 'logical_confirmation', 'clipboard'):
             self.assertNotIn(forbidden,reader)
-        for key in ('PageUp','PageDown','Home','End','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'):
+        for key in ('PageUp','PageDown','Home','End','ArrowUp','ArrowDown'):
             self.assertIn(key,reader)
         self.assertIn('e.shiftKey',reader);self.assertIn('e.ctrlKey',reader)
         self.assertIn('["output-window", "output", "answer-source-details"].includes(e.target.id)',reader)
         self.assertIn('captureReaderPosition(reader)',html)
         self.assertIn('restoreReaderPosition(reader, position)',html)
         self.assertNotIn('reader.scrollTop = readingPosition *',html)
-        tag,attrs=nodes['btn-reader-wrap']
-        self.assertEqual((tag,attrs['type'],attrs['aria-controls']),('button','button','output-window'))
-        self.assertEqual(attrs['onclick'],'toggleReaderWrap()')
-        controls=html.split('function updateReaderWrapControl',1)[1].split('// Local display setting only:',1)[0]
+        controls=html.split('function updateReaderRegion',1)[1].split('// Local display setting only:',1)[0]
         for forbidden in ('fetch(', 'sendInput(', 'sendEnvoyChoice(', 'logical_confirmation', 'clipboard'):
             self.assertNotIn(forbidden,controls)
         css=(ROOT/'UI_PANEL/ui/style.css').read_text(encoding='utf-8')
-        self.assertIn('[data-wrap="off"] { overflow-x: scroll; }',css)
-        self.assertIn('white-space: pre; overflow-wrap: normal;',css)
-        self.assertIn('position.node',controls)
+        self.assertIn('white-space: pre-wrap; overflow-wrap: anywhere;',css)
+        self.assertIn('overflow-x: hidden',css)
+        self.assertIn('overflow-y: scroll',css)
+        self.assertIn('flex: 1 1 0; min-height: 0',css)
+        self.assertNotIn('data-wrap',css)
         self.assertIn('range.setStart(position.node, position.offset)',controls)
-        self.assertIn('overflow-y: scroll',(ROOT/'UI_PANEL/ui/style.css').read_text(encoding='utf-8'))
+
+    def test_window_workarea_bounds(self):
+        from UI_PANEL.window_layout import clamp_bounds
+        work=(0,0,1920,1140)
+        for before,expected in [((200,269,1580,1062),(200,78,1580,1062)),
+                                ((-100,-50,800,600),(0,0,800,600)),
+                                ((1770,1040,800,600),(1120,540,800,600)),
+                                ((0,0,1942,1222),(0,0,1920,1140)),
+                                ((64,64,1312,812),(64,64,1312,812))]:
+            with self.subTest(before=before):self.assertEqual(clamp_bounds(before,work),expected)
+        self.assertEqual(clamp_bounds((-2000,300,900,900),(-1920,0,1920,1040)),(-1920,140,900,900))
+        launcher=(ROOT/'sirius_orchestrator.py').read_text(encoding='utf-8')
+        self.assertIn('min_size=(560, 400)',launcher)
+        self.assertIn('window.events.shown += lambda: install_workarea_guard(window)',launcher)
 
     def test_unsupported_is_visible_and_distinct_from_error_in_both_languages(self):
         html=(ROOT/'UI_PANEL/ui/index.html').read_text(encoding='utf-8')

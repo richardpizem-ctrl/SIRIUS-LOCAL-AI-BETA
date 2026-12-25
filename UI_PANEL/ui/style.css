@@ -223,34 +223,19 @@ body {
 #answer-status[data-state="conflict"], #answer-status[data-state="error"] { border-color:#fb9292; color:#ffb1b1; }
 #answer-status[hidden] { display:none; }
 
-/* Responsive reading area: keep controls outside the scrollable answer.
-   The body may still scroll on exceptionally short viewports, never clip. */
-html { min-height: 100%; }
+/* Keep the command field inside the client window; only the answer scrolls. */
+html { height: 100%; }
 body {
-    box-sizing: border-box;
-    min-height: 100vh;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
+    box-sizing: border-box; height: 100vh; height: 100dvh; min-height: 0;
+    display: flex; flex-direction: column; overflow: hidden;
 }
 #language-switch { flex: 0 0 auto; padding-right: 104px; }
-#clock-calendar, #module-buttons, #reader-controls, #input-area { flex: 0 0 auto; }
+#clock-calendar, #module-buttons, #input-area { flex: 0 0 auto; }
 #module-buttons { display: flex; flex-wrap: wrap; gap: 5px 0; }
-#reader-controls {
-    display: flex; flex-wrap: wrap; align-items: center;
-    gap: 5px; margin-top: 12px; color: #00eaff;
-}
-#reader-controls button {
-    background: #111; border: 1px solid #00eaff; color: #00eaff;
-    padding: 4px 10px; cursor: pointer; font-family: inherit;
-}
-#reader-controls button:hover, #reader-controls button:focus-visible {
-    background: #00eaff; color: #000; outline: 2px solid #fff; outline-offset: 1px;
-}
 #output-window {
-    flex: 1 1 0; min-height: 125px; height: auto; min-width: 0;
+    flex: 1 1 0; min-height: 0; height: auto; min-width: 0;
     box-sizing: border-box; width: 100%; margin-top: 6px;
-    overflow-y: scroll; overflow-x: auto; scrollbar-gutter: stable;
+    overflow-y: scroll; overflow-x: hidden; scrollbar-gutter: stable;
     scrollbar-width: auto; scrollbar-color: #51dce8 #10191e;
     overscroll-behavior: contain;
 }
@@ -272,11 +257,19 @@ body {
 }
 #answer-status[data-state="unsupported"] { border-color:#e8c479; color:#f1d392; }
 
-/* Optional horizontal reading preserves complete, unwrapped answer lines. */
-#output-window[data-wrap="off"] { overflow-x: scroll; }
-#output-window[data-wrap="off"] #output,
-#output-window[data-wrap="off"] #answer-source-details {
-    white-space: pre; overflow-wrap: normal; max-width: none;
-    width: max-content; min-width: 100%;
+/* Fixed wrapping at all zoom levels. Long words and URLs never run off the edge. */
+#output, #answer-source-details { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+@media (max-width: 760px), (max-height: 500px) {
+    body { padding: 10px; }
+    #language-switch { padding-right: 84px; }
+    #clock-calendar { margin: 5px 0 8px; font-size: 16px; }
+    #module-buttons { gap: 3px; }
+    #module-buttons button { padding: 5px 9px; margin-right: 0; }
+    #sirius-exit-button { padding: 7px 12px !important; }
+    #input-area { margin-top: 6px; gap: 4px; }
+    #input-area button { padding: 6px 9px; }
 }
-#btn-reader-wrap[aria-pressed="true"] { background: #00eaff; color: #000; }
+@media (max-width: 540px) {
+    #user-input { flex-basis: 100%; }
+    #text-zoom-controls { margin-left: 0; }
+}
