@@ -62,6 +62,26 @@ PROFILE = {
         "Answers backed by local knowledge work offline. Optional Envoy lookup runs "
         "only after approval of the specific request.",
     ),
+    "evidence_limits": (
+        "Bez použiteľných podkladov neviem spoľahlivo potvrdiť fakt. "
+        "Najprv hľadám v lokálnych poznatkoch; chýbajúci alebo rozporný podklad priznám. "
+        "Ak je vhodné dohľadanie cez Envoy, vyžiadam si schválenie konkrétnej požiadavky.",
+        "Without usable evidence I cannot reliably confirm a fact. "
+        "I look in local knowledge first and report missing or conflicting evidence. "
+        "When an Envoy lookup is appropriate, I request approval of the specific request.",
+    ),
+    "comparison_method": (
+        "Viem porovnávať pojmy podľa spoločných, doložených vlastností. "
+        "Bez podkladov o konkrétnych pojmoch ich neviem spoľahlivo porovnať; "
+        "môžem uviesť iba doloženú časť alebo priznať, čo chýba. "
+        "Napíš dva konkrétne názvy alebo poskytni údaje na porovnanie. "
+        "Internetové dohľadanie cez Envoy je možné iba po samostatnom schválení.",
+        "I can compare concepts using shared, documented properties. "
+        "Without evidence about the specific topics I cannot reliably compare them; "
+        "I can report only supported parts or identify what is missing. "
+        "Name two specific topics or provide data for comparison. "
+        "Online lookup through Envoy requires separate approval.",
+    ),
     "comparison": (
         "Môžeš ma prirovnať k lokálnemu znalostnému a nástrojovému asistentovi. "
         "Používam graf a pravidlá, nie veľký jazykový model na voľnú konverzáciu.",
@@ -157,8 +177,43 @@ _CAPABILITY_HEAD = {
     "SK": r"^(?:(?:ty )?(?:mozes|vies|dokazes|vedel by si|mohol by si)|(?:je mozne|da sa) aby si|(?:mas|podporujes)|co (?:vies|dokazes|mozes)|ake (?:mas|su tvoje) moznosti)\b",
     "EN": r"^(?:(?:can|could|do|would|will|are) you|what (?:can|do|could) you|(?:can|does|could) sirius(?: local ai(?: beta)?)?)\b",
 }
+
+# A true capability question is not a request to compare SIRIUS itself with
+# other products. Match the second-person predicate or explicitly named SIRIUS.
+_COMPARISON_METHOD = {
+    "SK": r"^(?:(?:co )?(?:(?:ty )?(?:vies|mozes|dokazes|vedel by si|mohol by si)|(?:vie|moze|dokaze) sirius(?: local ai(?: beta)?)?)(?: (?:mi|prosim(?: ta)?))* (?:porovnat|porovnavat|zistit rozdiel)\b|ako (?:(?:ty )?porovnavas|porovnava sirius(?: local ai(?: beta)?)?)\b)",
+    "EN": r"^(?:(?:what )?(?:(?:can|could|would) (?:you|sirius(?: local ai(?: beta)?)?)|are you able to|is sirius(?: local ai(?: beta)?)? able to)(?: please)* (?:compare|find the difference)\b|how (?:do you|does sirius(?: local ai(?: beta)?)?) compare\b)",
+}
+_SELF_COMPARE = {
+    "SK": r"\b(?:porovnat sa|porovnavat sa|sa porovnat|sa porovnavat|seba|sameho seba|sam seba|teba|tebou)\b",
+    "EN": r"\b(?:yourself|your own capabilities)\b",
+}
+
+def comparison_capability(norm, language):
+    from .comparison_questions import modal_comparison
+    if not re.match(_COMPARISON_METHOD[language], norm):
+        return None
+    if modal_comparison(norm, language):
+        return None  # The complete comparison goes to the existing audited route.
+    return "comparison" if re.search(_SELF_COMPARE[language], norm) else "comparison_method"
+
+
 def explicit_capability(norm, language):
     norm = re.sub(r"^(?:sirius(?: local ai(?: beta)?)?)[,:]\s*|^(?:prosim(?: ta)?|please)[, ]+", "", norm)
+    if topic := comparison_capability(norm, language):
+        return topic
+    # Evidence limits and generic search capabilities: never reinterpret
+    # a request about a named subject as product self-description.
+    if language == "SK":
+        if re.fullmatch(r"(?:vies|mozes|dokazes) (?:mi )?(?:odpovedat|odpovedat na otazky|potvrdit fakty) (?:aj )?bez (?:podkladov|zdrojov|dokazov|informacii)", norm):
+            return "evidence_limits"
+        if re.fullmatch(r"(?:vies|mozes|dokazes) (?:mi )?(?:vyhladat|dohladat|najst|hladat) (?:informacie|poznatky|zdroje)", norm):
+            return "network"
+    else:
+        if re.fullmatch(r"(?:can|could) you (?:answer(?: questions)?|confirm facts) (?:even )?without (?:evidence|sources|information|data)", norm):
+            return "evidence_limits"
+        if re.fullmatch(r"(?:can|could) you (?:find|look up|search for) (?:information|knowledge|sources)", norm):
+            return "network"
     if not re.match(_CAPABILITY_HEAD[language], norm):
         return None
     # A polite request for factual information is not a capability question.
