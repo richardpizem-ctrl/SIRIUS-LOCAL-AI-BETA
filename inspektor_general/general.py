@@ -7,6 +7,14 @@ from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS
 MAX_RETRIES = 1
 
 RULE_NAMES = {
+    "direct": ("uložený typovaný vzťah", "stored typed relation"),
+    "explicit_negative": ("uložený záporný vzťah", "stored negative relation"),
+    "membership_chain": ("odvodené z doložených väzieb", "derived from sourced links"),
+    "disjoint_classes": ("vylúčenie doložených nezlučiteľných tried", "documented disjoint classes"),
+    "geometry_dimensions": ("rozlíšenie priestorových rozmerov", "distinction by spatial dimensions"),
+    "inverse_part": ("odvodený opačný vzťah súčasti", "derived inverse component relation"),
+    "mixture_presence": ("odvodená prítomnosť látky", "derived material presence"),
+    "documented_phase": ("doložený vzťah skupenstva", "documented phase relation"),
     "geometry_dimension_distinction": ("rozlíšenie priestorových rozmerov", "distinction by spatial dimensions"),
     "structured_reference": ("odvodenie z doložených štruktúrovaných údajov", "structured reference proof"),
     "quantified_membership": ("kvantifikovaný logický dôkaz", "quantified logical proof"),
@@ -30,6 +38,9 @@ REASON_NAMES = {
     "unverified_relation_origin": ("vzťah nemá doložený pôvod", "relation has no documented origin"),
     "denied_by_anti_graph": ("zamietnuté v Anti-Grafe", "denied in Anti-Graph"),
     "contradictory_evidence": ("výslovný rozpor v podkladoch", "explicitly contradictory evidence"),
+    "missing_or_changed_premise": ("chýbajúci alebo zmenený dôkaz", "missing or changed premise"),
+    "quarantined_assertion": ("podklad je v karanténe", "evidence is quarantined"),
+    "invalid_proof": ("neplatný dôkaz", "invalid proof"),
     "anti_graph_unavailable": ("register zamietnutí sa nedá bezpečne načítať", "denials registry could not be read safely"),
 }
 

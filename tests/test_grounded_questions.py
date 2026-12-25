@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fact_check_cases import FactCheckTests, EnvoyClaimFollowupTests
 from knowledge_index_cases import KnowledgeIndexTests
 from unified_proof_cases import UnifiedProofTests
+from unified_audit_cases import UnifiedAuditTests
 from natural_intent_cases import NaturalIntentTests
 
 from inspektor_general import InspectorGeneral
