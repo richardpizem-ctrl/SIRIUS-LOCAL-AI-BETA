@@ -52,7 +52,7 @@ class ActionBoundaryTests(TestCase):
         response = self.fx.ask(query, lang.lower())
         self.assertEqual("UNSUPPORTED_ACTION", response["inspektor"]["intent"], response)
         self.assertEqual("NOT_SUPPORTED", response["status"], response)
-        self.assertEqual("error", response["answer_state"], response)
+        self.assertEqual("unsupported", response["answer_state"], response)
         self.assertNotIn("entity", response)
         self.assertNotIn("confirmation", str(response.get("status", "")).lower())
         self.assertFalse(self.fx.app._awaiting_envoy_confirmation)

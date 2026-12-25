@@ -222,3 +222,52 @@ body {
 #answer-status[data-state="partial"], #answer-status[data-state="missing"], #answer-status[data-state="clarify"], #answer-status[data-state="pending"] { border-color:#e8c479; color:#f1d392; }
 #answer-status[data-state="conflict"], #answer-status[data-state="error"] { border-color:#fb9292; color:#ffb1b1; }
 #answer-status[hidden] { display:none; }
+
+/* Responsive reading area: keep controls outside the scrollable answer.
+   The body may still scroll on exceptionally short viewports, never clip. */
+html { min-height: 100%; }
+body {
+    box-sizing: border-box;
+    min-height: 100vh;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+#language-switch { flex: 0 0 auto; padding-right: 104px; }
+#clock-calendar, #module-buttons, #reader-controls, #input-area { flex: 0 0 auto; }
+#module-buttons { display: flex; flex-wrap: wrap; gap: 5px 0; }
+#reader-controls {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 5px; margin-top: 12px; color: #00eaff;
+}
+#reader-controls button {
+    background: #111; border: 1px solid #00eaff; color: #00eaff;
+    padding: 4px 10px; cursor: pointer; font-family: inherit;
+}
+#reader-controls button:hover, #reader-controls button:focus-visible {
+    background: #00eaff; color: #000; outline: 2px solid #fff; outline-offset: 1px;
+}
+#output-window {
+    flex: 1 1 0; min-height: 125px; height: auto; min-width: 0;
+    box-sizing: border-box; width: 100%; margin-top: 6px;
+    overflow-y: scroll; overflow-x: auto; scrollbar-gutter: stable;
+    scrollbar-width: auto; scrollbar-color: #51dce8 #10191e;
+    overscroll-behavior: contain;
+}
+#output-window:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#output-window::-webkit-scrollbar { width: 16px; height: 16px; }
+#output-window::-webkit-scrollbar-track { background: #10191e; }
+#output-window::-webkit-scrollbar-thumb { background: #51dce8; border: 3px solid #10191e; border-radius: 7px; }
+#output, #answer-source-details, #answer-status, #proposals-container, #trash-container, #cookbook-panel {
+    max-width: 100%; min-width: 0; overflow-wrap: anywhere; word-break: normal;
+}
+#output, #answer-source-details { white-space: pre-wrap; }
+#input-area { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+#user-input { flex: 1 1 12rem; width: auto; min-width: 0; box-sizing: border-box; }
+#input-area button { flex-shrink: 0; }
+#local-confirmation, #cookbook-confirmation { flex-basis: 100%; overflow-wrap: anywhere; }
+#autocomplete-box {
+    top: auto; bottom: calc(100% + 4px); box-sizing: border-box;
+    max-width: 100%; max-height: 30vh; overflow-y: auto;
+}
+#answer-status[data-state="unsupported"] { border-color:#e8c479; color:#f1d392; }
