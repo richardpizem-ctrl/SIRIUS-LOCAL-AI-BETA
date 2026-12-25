@@ -1,0 +1,18 @@
+# BETA point 4: geometry reference and shape scope (SK/EN)
+
+Base: merged PR #110, `50cf2302701be9e12ff8d1768dc250dbcc371a62`.
+
+## Reproduction
+An empty isolated RuntimeCore reproduced 12 SK/EN baseline gaps: cone/solid definitions offered Envoy, geometry counts and shape questions were misrouted (including `Koľko vrcholov má kocka?`), and the tree-cone assertion was unknown. The copied actual graph contained cone, triangle, circle/disk, tree and Moon in SK but lacked the other basic solids; none of the 13 inspected geometry names existed in EN. The actual graph is not altered by this change.
+
+## Approach
+One bundled read-only, strict-schema reference file (`knowledge_packs/geometry_v1.json`) supplies 18 common topics and 74 independently sourced relations/properties in both languages: mathematical definitions, classification chains, dimensions, counts, base shape and volume formulas, and scoped examples from astronomy and forestry. No third-party SDK, network access, inferred identity from-name similarity, or graph/repository user-data writes. The reference does not silently import into the user's graph. Exact/explicit aliases and a bounded shared query grammar select the subject and property. Unsupported or unrelated questions continue through normal routing; missing properties do not become false statements. New pack data use stable IDs and common SK/EN semantics. Sources are OpenStax, NASA Science, USDA Forest Service and Wolfram MathWorld, with exact URLs; descriptions are independently worded.
+
+A geometric body and a plane figure are not identical merely because their outline looks similar. `approximate_shape` (Moon), `apparent_shape` (full Moon) and `often_approximate_crown_shape` (young tree) are distinct from `is_a`. General tree crown geometry varies by species/age/spacing; no all-tree cone assertion. No physical change of lunar shape during the phases. The separate dimension distinction requires two exact trusted reference premises (2D versus 3D); independent Auditor rejects missing, tampered, denied or contradictory premises. Classification uses typed paths and existing independent Auditor, with unique panel C/E identifiers. Active explicit contradictory typed local data and wrong aliases veto the reference rather than silently rewriting local knowledge. This is a bounded reference for geometry, not a guarantee of general-purpose understanding or arbitrary geometry calculation.
+
+## Verification
+Six new focused regression methods cover exact definitions and aliases, all numeric properties and formulas, classification with individually audited examples, both-language shape scope and identity, missing/tampered/denied evidence, local conflict, unrelated requests and persistence/no network. Geometry tests are imported by the existing Windows source-preview suite; workflow permissions/configuration remain unchanged.
+
+Final verification: 540/540 complete regressions including 6/6 geometry methods, 11/11 separate acceptance tests (106 distinct corpus entities SK 74 / EN 32). On a copy of the exact PR #110 deployment graph snapshot, 40/40 panel questions (20 per language) yielded audited references or qualified shape explanations, with C/E source details and no network request. Graph hashes and counts unchanged: SK 2022/836, EN 1706/840. 500/500 manifest entries verified; no live graph writes, publication and deployment separate.
+
+Publication adjustment: GitHub OAuth lacked workflow scope; the workflow is restored byte-for-byte, and the same six geometry tests run through the existing `test_source_preview.py` entrypoint. No production code change; repeated exact Windows source-preview suite: 67/67 (61 original + 6 geometry) passed.

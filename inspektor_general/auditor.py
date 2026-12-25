@@ -57,6 +57,9 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         return Verdict("rejected", reasons=("invalid_evidence_snapshot",))
     if request.aspect == DIRECT_RELATION:
         return inspect_direct_relation(request, evidence, draft, denials)
+
+    if request.aspect == ("check", "geometry_identity"):
+        return inspect_geometry_dimension(request, evidence, draft, denials)
     if request.aspect in COUNT_LABELS:
         def count_candidate(item):
             return (item.kind == "attribute" and item.language == request.language
@@ -224,6 +227,39 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
     if reasons:
         return Verdict("rejected", rejected=tuple(rejected), reasons=tuple(reasons))
     return Verdict("audited", claims=tuple(passed))
+
+def inspect_geometry_dimension(request, evidence, draft, denials):
+    """Different ambient spatial dimensions disprove exact geometric identity.
+
+    This is not a rule for appearance, projection, similarity, or subclassing
+    arbitrary non-geometric concepts. Both distinct, sourced dimensions are
+    required, and a negative/denied premise vetoes the conclusion.
+    """
+    from .direct_fact import traceable
+    if not request.condition or request.entity == request.condition or len(evidence) != 2 or len(draft.claims) != 1:
+        return Verdict("rejected",reasons=("invalid_contract",))
+    rows = {e.subject:e for e in evidence}
+    if set(rows) != {request.entity,request.condition}:
+        return Verdict("rejected",reasons=("wrong_topic_or_language",))
+    a,b=rows[request.entity],rows[request.condition]
+    if any(e.language!=request.language or e.kind!="attribute" or e.predicate!="dimension" or e.value not in {"2","3"}
+           or e.negative or not traceable(dict(e.sources)) for e in (a,b)):
+        return Verdict("rejected",reasons=("wrong_question_aspect",))
+    # Match the exact bundled reference rows (including the recorded source),
+    # not a caller-provided dimension or a substituted evidence identifier.
+    from .geometry_reference import load, snapshot
+    pack=load()
+    if pack is None:return Verdict("rejected",reasons=("missing_evidence",))
+    _,trusted=snapshot(pack,request.language)
+    if any(e not in trusted for e in (a,b)):
+        return Verdict("rejected",reasons=("unverified_relation_origin",))
+    if a.value==b.value:return Verdict("gap",reasons=("missing_evidence",))
+    expected=Claim("geometry_dimension_distinction",request.entity,"different_spatial_dimension",request.condition,(a.id,b.id))
+    if draft.claims!=(expected,):return Verdict("rejected",reasons=("claim_differs_from_evidence",))
+    if any(assertion(e.language,e.subject,e.predicate,e.value) in denials for e in (a,b)) or assertion(request.language,expected.subject,expected.predicate,expected.value) in denials:
+        return Verdict("rejected",reasons=("denied_by_anti_graph",))
+    return Verdict("audited",claims=(expected,))
+
 
 def inspect_direct_relation(request, evidence, draft, denials):
     """Independently verify direction, exact predicate family, polarity and provenance."""
