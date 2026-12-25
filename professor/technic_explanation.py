@@ -576,7 +576,7 @@ def _save_relationship_queue(language, processed, pending):
     # diagnostic fragments when the bounded review list fills up.
     def priority(item):
         return (bool(item["provenance"].get("source_url")),
-                item["reason"] == "unbound_target",
+                item["reason"] in {"unbound_target", "reference_target_ready"},
                 item["reason"] != "copula_needs_review")
     current = sorted(current,key=priority)
     new = {"schema": _QUEUE_SCHEMA, "items": other[-128:] + current[-128:]}
@@ -611,6 +611,7 @@ def relationship_queue_summary(language):
                 "Professor zatiaľ nemá čakajúce návrhy vzťahov.")
     reason_labels = {
         "unbound_target":("chýba alebo nie je jednoznačný cieľ", "target missing or ambiguous"),
+        "reference_target_ready":("nájdený doložený cieľ v lokálnych referenciách, čaká na kontrolu", "documented local reference target found; awaiting review"),
         "missing_source":("chýba doložený zdroj", "no documented source"),
         "missing_or_changed_source":("zdroj nie je doložený alebo sa zmenil","source missing or changed"),
         "conditional_needs_review":("podmienka vyžaduje kontrolu","condition needs review"),
@@ -637,7 +638,7 @@ def _pending_preference(item):
                         "denied_by_anti_graph", "quarantined_assertion",
                         "conflicting_record", "membership_cycle"}
     documented = all(item["provenance"].get(k) for k in ("origin", "article_title", "source_url"))
-    return (strong, documented, reason == "unbound_target",
+    return (strong, documented, reason in {"unbound_target", "reference_target_ready"},
             reason != "copula_needs_review")
 
 
@@ -657,6 +658,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
     from pathlib import Path
     from tempfile import NamedTemporaryFile
     from inspektor_general.auditor import audit_professor_relationship
+    from inspektor_general.professor_reference import discover, reference_catalog
     from runtime5.TECHNIC import ALIASES, _attributes, _edges, _node
     from runtime5.diagnostics import professor_decision
     from runtime5.kg_export_import_5 import KGExportImport5
@@ -699,6 +701,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
     from sirius_paths import DATA_ROOT
     pending_ready = set()
     candidate_cache = {}
+    catalog = None
     def candidates_for(subject):
         if subject not in candidate_cache:
             candidate_cache[subject] = relationship_proposals(subject,_attributes(kg.entities[subject]),language)
@@ -711,7 +714,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
         graph_edges = _edges(kg)
         for item in queue["items"]:
             subject=item["source"]
-            if (item["language"] != language or item["reason"] != "unbound_target"
+            if (item["language"] != language or item["reason"] not in {"unbound_target", "reference_target_ready"}
                     or subject not in waiting_subjects):
                 continue
             if item["target"] in current_names:
@@ -780,6 +783,14 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                     else:
                         professor_decision(language,subject,"relationship_proposed",proposal=proposal)
                     reason, edge = audit_professor_relationship(kg,language,proposal)
+                    ready_target = None
+                    if reason == "unbound_target":
+                        if catalog is None:
+                            catalog = reference_catalog(language)
+                        candidate = discover(kg,language,proposal,catalog=catalog)
+                        if candidate:
+                            ready_target = candidate[0]
+                            reason = "reference_target_ready"
                     counts[reason] += 1
                     if not edge:
                         if reason == "already_stored":
@@ -788,7 +799,7 @@ def relationship_batch(owner, kg, language, graph_path, foreground_pending):
                         else:
                             item = {**{k: proposal[k] for k in
                                 ("language","source","relation","target","evidence","provenance")},
-                                **({"target":proposal["literal_target"]} if reason=="unbound_target" else {}),
+                                **({"target":ready_target or proposal["literal_target"]} if reason in {"unbound_target", "reference_target_ready"} else {}),
                                 "reason":reason}
                             if ident not in review or _pending_preference(item) > _pending_preference(review[ident]):
                                 review[ident] = item

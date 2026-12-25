@@ -13,6 +13,7 @@ from unittest.mock import patch
 from professor.technic_explanation import idle_topic_priority, is_incomplete_target
 from runtime5 import TECHNIC
 from professor_relationship_cases import ProfessorRelationshipTests
+from professor_reference_cases import ProfessorReferenceTests
 
 
 def fact(subject, target, relation="has use", **metadata):
