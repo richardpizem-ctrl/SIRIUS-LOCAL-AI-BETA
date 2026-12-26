@@ -891,7 +891,13 @@ class RuntimeCore:
                 for fact in new_facts:
                     if not self.kg.add_relation(*fact):
                         raise ValueError("The graph rejected the relation")
-                    self.kg.find_relation(*fact)["origin"] = "user" if is_en else "používateľ"
+                    stored = self.kg.find_relation(*fact)
+                    stored["origin"] = "user" if is_en else "používateľ"
+                    from inspektor_general.user_definition import copula_language, METHOD, UNVERIFIED
+                    language = "EN" if is_en else "SK"
+                    if copula_language(fact[1]) == language:
+                        stored.update(learning_method=METHOD, learned_language=language,
+                                      verification_status=UNVERIFIED)
                 with NamedTemporaryFile(dir=os.path.dirname(graph_path), delete=False) as stream:
                     temporary_path = stream.name
                 result = KGExportImport5(self.kg).export_to_file(temporary_path)
@@ -926,7 +932,10 @@ class RuntimeCore:
         edges = _edges(self.kg)
         self._alias_dict_cache = None  # The graph may have changed since preview.
         bound = []
+        from inspektor_general.user_definition import copula_language
         for source, relation, target in facts:
+            if copula_language(relation) not in {None, language}:
+                return None
             requested = surface(source, language)
             candidate = self._resolve_alias(requested)
             matches = resolve_topic(requested, self.kg.entities, edges, language)
@@ -1163,6 +1172,14 @@ class RuntimeCore:
                 status, message = "OK", "Cancelled." if is_en else "Zrušené."
             return {"status": status, "entity": pending[0][0][0],
                     "message": f"SIRIUS: {message}", "response": f"SIRIUS: {message}"}
+
+        from inspektor_general.user_definition import foreign_copular_declaration
+        if foreign := foreign_copular_declaration(raw_input, "EN" if is_en else "SK"):
+            self._awaiting_envoy_confirmation = False
+            message = (f"SIRIUS: Switch to {foreign} to save this statement. Nothing was saved."
+                       if is_en else f"SIRIUS: Na uloženie tejto vety prepni do {foreign}. Nič som neuložil.")
+            return {"status": "NEEDS_CLARIFICATION", "message": message, "response": message,
+                    "resolution_reason": "wrong_learning_language"}
 
         if parsed_preview_early.get("intent") == "kg.learn_use_link":
             self._awaiting_envoy_confirmation = False

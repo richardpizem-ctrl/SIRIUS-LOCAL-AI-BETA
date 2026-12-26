@@ -859,8 +859,15 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         if partial_source_list:
             message += ("\nThe recorded source lists additional materials not yet linked in this answer." if en else
                         "\nUložený zdroj uvádza aj ďalšie suroviny, ktoré v tejto odpovedi ešte nie sú prepojené.")
-    return {**base, "status": "OK", "entity": entity, "evidence": trace["evidence"], "audit_trace": trace,
-            "knowledge_gap": not bool(lines) or partial_source_list, "message": "SIRIUS: " + message,
+    from .user_definition import USER_DESCRIPTION
+    partial_user_description = bool(lines and trace["claims"] and all(
+        c["rule_id"] == USER_DESCRIPTION for c in trace["claims"]))
+    if partial_user_description:
+        message += ("\nThis is a user-provided description, not a complete definition." if en else
+                    "\nJe to používateľský opis, nie úplná definícia.")
+    return {**base, "status": "PARTIAL" if partial_user_description else "OK",
+            "entity": entity, "evidence": trace["evidence"], "audit_trace": trace,
+            "knowledge_gap": not bool(lines) or partial_source_list or partial_user_description, "message": "SIRIUS: " + message,
             "response": "SIRIUS: " + message}
 
 def _collect_evidence(request, entities, edges):
@@ -1015,8 +1022,20 @@ def _collect_evidence(request, entities, edges):
                 and e["source"] != entity and taxonomy_relation(e["relation"])))]
     elif aspect == ("what", "definition") and not rows:
         from .explanation_contract import definition_relation
+        from .user_definition import copula_language, record_sources, user_marker
         selected = [e for e in edges if final_record(e) and e["source"] == entity
-                    and definition_relation(e["relation"], e["target"], request.language)]
+                    and definition_relation(e["relation"], e["target"], request.language)
+                    and not (copula_language(e["relation"]) and user_marker(e))]
+        if not selected:
+            # One original relation is the evidence. Professor's cached
+            # explanations never supply a missing or altered premise.
+            for edge in edges:
+                if edge["source"] != entity or not final_record(edge):
+                    continue
+                sources = record_sources(edge, request.language)
+                if sources is not None:
+                    add(entity, "relation", edge["relation"], edge["target"], sources,
+                        voted_negative(edge) or edge.get("negative") is True)
     elif aspect in types.REVERSE_ASPECTS:
         selected = [e for e in edges if final_record(e) and normalize(e["target"]) == normalize(entity)
                     and normalize(e["relation"]).replace("_", " ") in set(RELATIONS[aspect]) | types.NEGATIVE_RELATIONS.get(aspect, set())
