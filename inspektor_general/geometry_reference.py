@@ -68,7 +68,10 @@ def load():
         return None
 
 
-def _name(term,index,language):
+def _name(term,index,language,*,role=None,labels=None,graph=None):
+    if role:
+        from .grammar_forms import resolve_index_form
+        return resolve_index_form(index,term,language,role,labels=labels,graph=graph)
     term=key(term)
     if language=="EN": term=re.sub(r"^(?:a|an|the) ","",term)
     return index.get(term)
@@ -139,20 +142,21 @@ _OPEN = {
 _SHAPE_POLAR={"SK":r"ma (.+?) tvar (.+)","EN":r"does (.+?) have (?:the |a )?shape of (.+)"}
 
 
-def _parse(body,lang,index,wrapped):
+def _parse(body,lang,index,wrapped,*,labels=None,graph=None):
+    from .topic_resolution import original_term
     norm=key(body.strip().rstrip("?.! "))
     if not wrapped:
         # Specific forms before broad definition; exact matched names only.
         for pattern,aspect in reversed(_OPEN[lang]):
             if m:=re.fullmatch(pattern,norm):
-                if n:=_name(m[1],index,lang): return n,aspect,None,False
+                if n:=_name(original_term(body,m[1]),index,lang,role="definition" if aspect=="definition" else "overview" if aspect=="overview" else None,labels=labels,graph=graph): return n,aspect,None,False
     if not wrapped and (m:=re.fullmatch(_SHAPE_POLAR[lang],norm)):
         a,b=(_name(x,index,lang) for x in m.groups())
         if a and b: return a,"shape",b,False
     if not wrapped and lang=="EN" and (m:=re.fullmatch(r"is (.+?) (cone|sphere|cylinder|cube|disk|circle)[ -]shaped",norm)):
         a,b=(_name(x,index,lang) for x in m.groups())
         if a and b:return a,"shape",b,False
-    if pair:=_pair(body,lang,index,wrapped):
+    if pair:=_pair(body,lang,index,wrapped,labels=labels,graph=graph):
         a,b,neg,_=pair;return a,"taxonomy",b,neg
     if not wrapped:
         for pattern in ((r"(?:uved )?priklady (.+)|ake (.+) poznas|ktore (.+) poznas",) if lang=="SK" else (r"(?:list|give) examples of (.+)|which (.+) do you know",)):
@@ -219,7 +223,7 @@ def reply(graph,language,body,*,wrapped=False):
     data=load()
     if data is None:return None
     _,_,_,aliases=data; index=aliases[language]
-    parsed=_parse(body,language,index,wrapped)
+    parsed=_parse(body,language,index,wrapped,labels={n:v[language][0] for n,v in data[0].items()},graph=graph)
     if parsed is None:return None
     a,aspect,b,neg=parsed; requested_shape=aspect=="shape"; labels,evidence=snapshot(data,language); subject=labels[a]; en=language=="EN"
     own=tuple(e for e in evidence if e.subject==subject)

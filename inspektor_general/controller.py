@@ -725,6 +725,13 @@ class InspectorGeneral:
                     if plain_definition and not has_parentheses:
                         matches, guessed = find_question_topics(topic, entities, edges, language)
                         known_alias = has_alias_edge(topic, edges, language)
+                        # Before the legacy Envoy fallback, recognize a unique
+                        # forward grammatical form of a real local label.
+                        if (not matches or guessed) and not known_alias:
+                            from .grammar_forms import graph_form_matches
+                            form_hits = graph_form_matches(topic,entities,edges,language,"definition")
+                            if form_hits:
+                                matches, guessed = list(form_hits), False
                         if (not matches or guessed) and not known_alias:
                             choices = qualified_candidates(topic, entities, language)
                             if choices:

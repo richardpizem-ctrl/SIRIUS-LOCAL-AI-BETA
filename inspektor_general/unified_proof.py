@@ -115,7 +115,7 @@ def analyze(index, subject, predicate, target):
 def query(index, text, *, wrapped=False):
     """Recognize a bounded operator and exactly two unambiguous endpoints."""
     from .direct_fact import candidates, clean, clean_endpoint
-    from .grammar_forms import literal_matches
+    from .grammar_forms import resolve_entity_form
     lang=index.language
     raw=clean(text)
     if not raw or len(raw)>240:return None
@@ -133,21 +133,27 @@ def query(index, text, *, wrapped=False):
                  else r"is (.+?) (not )?present in (.+)")
         match=re.fullmatch(pattern,raw,re.I)
         if match:rows.append((match[1],'presence',match[3],bool(match[2])))
+    from functools import lru_cache
+    labels=None
+    @lru_cache(maxsize=256)
     def resolve(term,role=None):
+        nonlocal labels
         token=clean_endpoint(term,lang)
         if not token:return None
         raw_term=term.strip()
         if re.fullmatch(r'[A-Za-z0-9]{1,3}',raw_term) and raw_term!=raw_term.lower():return None
         names=set(index.names(token))
-        if role and lang=='SK':
-            labels={r.subject for r in index.records}|{r.value for r in index.records if r.kind=='relation'}
-            for label in labels:
-                if index.resolve(label)==label and literal_matches(token,label,lang,role):
-                    names.add(label)
-        return next(iter(names)) if len(names)==1 else None
+        if names or not role:
+            return next(iter(names)) if len(names)==1 else None
+        if labels is None:
+            labels={n:n for values in index._aliases.values() for n in values}
+        _,hits=resolve_entity_form(term,lang,labels,role=role,include_exact=False)
+        return hits[0] if len(hits)==1 else None
     for a,f,b,neg in rows:
         predicate={'type':'is_a','membership':'is_a','taxonomy':'is_a','component':'contains','presence':'present_in'}.get(f)
         if predicate is None:continue
-        left=resolve(a);right=resolve(b,{'membership':'patrí medzi','taxonomy':'is_a','component':'obsahuje','presence':'žije v'}.get(f))
+        left=resolve(a,"membership" if predicate=="is_a" else None)
+        right=resolve(b,"membership" if predicate=="is_a" else
+                      {'component':'obsahuje','presence':'žije v'}.get(f))
         if left and right and left!=right:opts.add((left,predicate,right,neg,f=='type'))
     return next(iter(opts)) if len(opts)==1 else None

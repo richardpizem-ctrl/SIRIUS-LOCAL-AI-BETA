@@ -124,7 +124,7 @@ def compare(graph, pair, language, *, common_only=False):
         rows, entities, eligible = [], [], True
         for term in pair:
             row = answer_question(graph, {"topic": term, "kind": "what", "aspect": "definition"},
-                                  language, raw_text=term, strict_topic=True)
+                                  language, raw_text=term, strict_topic=True, comparison_operand=True)
             label = row.get("entity") or term
             entities.append(row.get("entity"))
             trace = row.get("audit_trace") or {}

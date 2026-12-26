@@ -79,13 +79,16 @@ def _load():
         return None
 
 
-def _node(index, term, language):
+def _node(index, term, language, *, role=None, labels=None, graph=None):
     if language == "EN":
         term = re.sub(r"^(?:an?|the) ", "", term)
+    if role:
+        from .grammar_forms import resolve_index_form
+        return resolve_index_form(index,term,language,role,labels=labels,graph=graph)
     return index.get(term)
 
 
-def _pair(body, language, index, wrapped):
+def _pair(body, language, index, wrapped, *, labels=None, graph=None):
     """Match only known curated names. Leave unrelated questions untouched."""
     norm = key(body.strip().rstrip("?.! "))
     candidates = []
@@ -113,9 +116,11 @@ def _pair(body, language, index, wrapped):
         words = (left + " " + right).split()
         candidates.extend((" ".join(words[:i]), " ".join(words[i:]), False, bool(why))
                           for i in range(1, len(words)))
+    from .topic_resolution import original_term
     matches = {
         (a, b, negated, why) for left, right, negated, why in candidates
-        if (a := _node(index, left, language)) and (b := _node(index, right, language)) and a != b
+        if (a := _node(index, original_term(body,left), language,role="membership",labels=labels,graph=graph))
+        and (b := _node(index, original_term(body,right), language,role="membership",labels=labels,graph=graph)) and a != b
     }
     return next(iter(matches)) if len(matches) == 1 else None
 
@@ -162,7 +167,7 @@ def reply(graph, language, body, *, wrapped=False):
     data = _load()
     if not data or len(body) > 180:
         return None
-    _, _, _, info, aliases = data
+    nodes, _, _, info, aliases = data
     norm = key(body.strip().rstrip("?.! "))
     overview = bool(not wrapped and _OVERVIEW[language].fullmatch(norm))
     analogy = None
@@ -172,7 +177,7 @@ def reply(graph, language, body, *, wrapped=False):
     examples_of = None
     if not overview and not wrapped and (match := _EXAMPLES[language].fullmatch(norm)):
         examples_of = _node(aliases[language], next(x for x in match.groups() if x), language)
-    pair = None if overview or examples_of else _pair(body, language, aliases[language], wrapped)
+    pair = None if overview or examples_of else _pair(body, language, aliases[language], wrapped, labels={n:v[language][0] for n,v in nodes.items()}, graph=graph)
     # Dietary classes are a separate semantic axis, never taxonomic ranks.
     diets = info.get("logic", {}).get("diet_groups", ())
     if pair and any(node in diets for node in pair[:2]):

@@ -147,3 +147,238 @@ def known_matches(literal,entities,edges,language,relation):
                 and exact_label_matches(label,entities,edges,language)==[node]):
             matches.add(node)
     return sorted(matches)
+
+
+# Shared form resolver for read-only question paths.
+# These are bounded productive patterns, not a dictionary or a stemmer.
+# Generate from existing labels, never from a truncated user token.
+_FORM_ROLES = {"membership", "definition", "comparison", "overview"}
+_SOFT = "c\u010d\u010f\u013e\u0148\u0155\u0161\u0165\u017ej"
+_CONSONANTS = "bc\u010dd\u010ffghjkl\u013a\u013emn\u0148pqr\u0155s\u0161t\u0165vwxz\u017e"
+_INACTIVE = {"pending", "proposed", "quarantined", "draft", "rejected"}
+
+
+def _before_e_or_i(stem):
+    # Slovak orthography omits the palatal accent before e/i.
+    return stem[:-1]+stem[-1].translate(str.maketrans("\u013e\u0148\u0165\u010f","lntd"))
+
+
+def _nominal_patterns(word):
+    """Return bounded (noun, adjective suffix, gender) forms."""
+    if len(word) < 3:
+        return ()
+    last = word[-1]
+    result = []
+    if word.endswith("ista") and len(word)>=6:
+        result += [(word[:-1]+"i", "\u00ed", "m", "plural"),
+                   (word[:-1]+"om", "\u00fdm", "m", "instrumental")]
+    elif word.endswith("ia"):
+        stem = word[:-2]
+        result += [(stem+"ie", "\u00e9", "f", "plural"),
+                   (stem+"iou", "ou", "f", "instrumental")]
+    elif last == "a":
+        # These endings include irregular neuter/animate paradigms; do
+        # not generate an alleged feminine plural from spelling alone.
+        if word.endswith(("\u010da","\u0165a","iera")):
+            return ()
+        stem=word[:-1]
+        plural = "e" if stem[-1] in _SOFT else "y"
+        plural_stem=_before_e_or_i(stem) if plural=="e" else stem
+        result += [(plural_stem+plural, "\u00e9", "f", "plural"),
+                   (stem+"ou", "ou", "f", "instrumental"),
+                   (stem+"ami", "\u00fdmi", "f", "instrumental"),
+                   (_before_e_or_i(stem)+("i" if stem[-1] in _SOFT else "e"), "ej", "f", "locative")]
+    elif last == "o":
+        stem=word[:-1]
+        result += [(stem+"\u00e1", "\u00e9", "n", "plural"),
+                   (stem+"om", "\u00fdm", "n", "instrumental"),
+                   (stem+"ami", "\u00fdmi", "n", "instrumental"),
+                   (stem+"e", "om", "n", "locative")]
+    elif word.endswith("ie"):
+        stem=word[:-2]
+        result += [(stem+"ia", "\u00e9", "n", "plural"),
+                   (stem+"\u00edm", "\u00fdm", "n", "instrumental"),
+                   (stem+"i", "om", "n", "locative")]
+    elif last in _CONSONANTS:
+        # Movable e in productive -ec, only after a consonantal stem.
+        stem = word[:-2]+"c" if (len(word)>=5 and word.endswith("ec")
+                                  and word[-3] in _CONSONANTS) else word
+        soft = stem[-1] in _SOFT
+        # The plural of an indiscriminately chosen animate noun cannot be
+        # deduced from spelling. Do not invent animate-specific alternatives.
+        plural_stem=_before_e_or_i(stem) if soft else stem
+        result += [(plural_stem+("e" if soft else "y"), "\u00e9", "m", "plural"),
+                   (stem+"om", "\u00fdm", "m", "instrumental"),
+                   (stem+"mi", "\u00fdmi", "m", "instrumental"),
+                   (stem+"och", "\u00fdch", "m", "locative"),
+                   (stem+"ov", "\u00fdch", "m", "genitive")]
+        # Feminine consonantal noun (e.g. oceľ): keep alternatives bounded.
+        if last in "\u013e\u0165\u010f\u0148":
+            result.append((word+"ou", "ou", "f", "instrumental"))
+    return tuple(result)
+
+
+@lru_cache(maxsize=16384)
+def entity_forms(label, language, role):
+    """Only case/number candidates for the selected language and role."""
+    name=exact(label)
+    words=name.split()
+    # Without a reviewed morphology record, a capitalized proper name or
+    # acronym is not a productive common noun. Exact aliases still work.
+    if role in _FORM_ROLES and any(w[:1].isupper() for w in label.split()):
+        return frozenset((name,))
+    if not 1<=len(words)<=5 or not all(w.isalpha() for w in words):
+        return frozenset((name,))
+    if role not in _FORM_ROLES:
+        return grammatical_forms(label, language, role)
+    if language=="EN":
+        last=words[-1]
+        if len(last)<3:
+            return frozenset((name,))
+        if last.endswith("z") and not last.endswith("zz") and last[-2] in "aeiou":
+            plural=last+"zes"
+        elif last.endswith(("ss","x","z","ch","sh")):
+            plural=last+"es"
+        elif last.endswith("y") and last[-2] not in "aeiou":
+            plural=last[:-1]+"ies"
+        elif last.endswith("s"):
+            return frozenset((name,))
+        else:
+            plural=last+"s"
+        return frozenset((name," ".join([*words[:-1],plural])))
+    if language!="SK":
+        return frozenset((name,))
+    cases={"membership":{"plural"}, "definition":{"plural"},
+           "comparison":{"instrumental","plural"},
+           "overview":{"locative","genitive","plural"}}[role]
+    result={name}
+    # Restrict multiword forms to adjective + noun with agreement.
+    # No independent suffix guessing on arbitrary words in longer clauses.
+    head=words[-1]
+    for noun,suffix,gender,case in _nominal_patterns(head):
+        if case not in cases or (case=="plural" and len(head)<4):
+            continue
+        base={"m":"\u00fd","f":"\u00e1","n":"\u00e9"}[gender]
+        if not all(len(w)>=4 and w.endswith(base) for w in words[:-1]):
+            continue
+        result.add(" ".join([*(w[:-1]+suffix for w in words[:-1]),noun]))
+    return frozenset(result)
+
+
+@lru_cache(maxsize=32768)
+def _label_keys(label):
+    from .explanation_contract import key
+    return exact(label),key(label)
+
+
+@lru_cache(maxsize=16384)
+def _form_keys(label,language,role):
+    forms=tuple(_label_keys(f) for f in entity_forms(label,language,role))
+    return frozenset(f[0] for f in forms),frozenset(f[1] for f in forms)
+
+
+def _matches_keys(asked,label):
+    direct,normalized=_label_keys(label)
+    return asked[0]==direct or (asked[0]==asked[1] and asked[1]==normalized)
+
+
+def _matches_forms(asked,label,language,role):
+    direct,normalized=_form_keys(label,language,role)
+    return asked[0] in direct or (asked[0]==asked[1] and asked[1] in normalized)
+
+
+def entity_form_matches(token, label, language, role):
+    return _matches_forms(_label_keys(token),label,language,role)
+
+
+def resolve_entity_form(token, language, known_entities, aliases=None, *, role="definition",
+                        include_exact=True, strict_collision=False):
+    """Return (tier, candidates); never pick an ambiguous generated form.
+
+    known_entities maps canonical identity to its actual stored label.
+    aliases maps reviewed spelling to one or more canonical identities.
+    The caller supplies only the active language inventory. Exact names and
+    reviewed aliases precede generated forms; evidence audit remains separate.
+    """
+    from .topic_resolution import surface
+    from .explanation_contract import key
+    if language not in {"SK","EN"} or not isinstance(token,str) or not token.strip():
+        return "missing", ()
+    raw=token.strip()
+    # Do not let generic number/case inference reinterpret notation.
+    if any(c.isdigit() for c in raw) or (re.fullmatch(r"[A-Za-z]{1,3}",raw) and raw!=raw.lower()):
+        return "missing", ()
+    asked=surface(token,language)
+    if not asked or len(asked)>96:
+        return "missing", ()
+    asked_keys=_label_keys(asked)
+    exact_hits=set()
+    if include_exact:
+        exact_hits={n for n,label in known_entities.items()
+                    if asked_keys[0]==_label_keys(label)[0] or asked_keys[0]==_label_keys(n)[0]}
+        if not exact_hits or (language=="SK" and asked_keys[0]==asked_keys[1]):
+            exact_hits={n for n,label in known_entities.items()
+                        if _matches_keys(asked_keys,label) or _matches_keys(asked_keys,n)}
+    alias_hits=set()
+    if aliases and include_exact:
+        for name,ids in aliases.items():
+            if _matches_keys(asked_keys,name):
+                hits=(ids,) if isinstance(ids,str) else ids
+                alias_hits.update(n for n in hits if n in known_entities)
+    def finish(tier,hits):
+        return (tier if len(hits)==1 else "ambiguous",tuple(sorted(hits)))
+    if include_exact and not strict_collision:
+        if exact_hits:return finish("exact",exact_hits)
+        if alias_hits:return finish("alias",alias_hits)
+    forms={n for n,label in known_entities.items()
+           if _matches_forms(asked_keys,label,language,role)}
+    if strict_collision and include_exact:
+        forms |= exact_hits | alias_hits
+    if forms:return finish("form",forms)
+    return "missing", ()
+
+
+def graph_form_matches(token, entities, edges, language, role):
+    """Existing real labels only; unreviewed alias edges cannot grant identity."""
+    from runtime5.TECHNIC import _attributes, ALIASES, _node
+    from .explanation_contract import key
+    blocked={key(e["source"]) for e in edges if _node(e["relation"]) in ALIASES}
+    if key(token) in blocked:return ()
+    labels={}
+    for name,row in entities.items():
+        if not isinstance(name,str):continue
+        attrs=_attributes(row)
+        if attrs.get("type")=="alias" or attrs.get("status") in _INACTIVE or key(name) in blocked:
+            continue
+        label=attrs.get("nazov") or attrs.get("name") or name
+        labels[name]=label if isinstance(label,str) and spelling_equivalent(name,label) else name
+    return resolve_entity_form(token,language,labels,role=role)[1]
+
+
+def resolve_index_form(index, term, language, role, *, labels=None, graph=None):
+    """Adapter for reviewed pack aliases; new forms also check local collisions."""
+    from .explanation_contract import key
+    from .topic_resolution import surface
+    from runtime5.TECHNIC import _edges
+    asked=surface(term,language)
+    # Index already validates exact reviewed aliases. Preserve existing behavior.
+    direct=index.get(key(asked))
+    if direct:
+        return direct
+    if labels is None:
+        labels={}
+        for alias,identity in index.items():
+            labels.setdefault(identity,identity if key(identity) in index else alias)
+    tier,hits=resolve_entity_form(asked,language,labels,role=role)
+    if len(hits)!=1:
+        return None
+    result=hits[0]
+    if graph is not None:
+        from .topic_resolution import has_alias_edge
+        edges=_edges(graph)
+        if has_alias_edge(asked,edges,language):
+            return None
+        local=graph_form_matches(asked,getattr(graph,"entities",{}),edges,language,role)
+        if len(local)>1 or any(key(n)!=key(labels[result]) for n in local):
+            return None
+    return result
