@@ -3,10 +3,13 @@ from pathlib import Path
 from . import analyst, auditor
 from .explanation_contract import RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, PRESENCE_CHAIN, Claim, definition_relation, taxonomy_relation
 from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS_OF, MILK_TYPE, USE, INGREDIENTS, COUNT_LABELS, TYPICAL_ROAD_WHEEL_COUNT
+from .user_definition import USER_DEFINITION, USER_DESCRIPTION
 
 MAX_RETRIES = 1
 
 RULE_NAMES = {
+    USER_DEFINITION: ("lokálne uložená používateľská definícia (neoverená)", "locally stored user definition (unverified)"),
+    USER_DESCRIPTION: ("lokálne uložený používateľský opis (neoverený)", "locally stored user description (unverified)"),
     "direct": ("uložený typovaný vzťah", "stored typed relation"),
     "explicit_negative": ("uložený záporný vzťah", "stored negative relation"),
     "membership_chain": ("odvodené z doložených väzieb", "derived from sourced links"),
@@ -30,6 +33,9 @@ RULE_NAMES = {
 }
 
 REASON_NAMES = {
+    "ambiguous_user_definition": ("viac rôznych používateľských definícií; treba spresniť", "multiple distinct user definitions; clarification needed"),
+    "existing_definition_has_priority": ("existujúca definícia má prednosť", "the existing definition takes priority"),
+    "invalid_user_definition": ("neplatný podklad používateľskej definície", "invalid user definition premise"),
     "alias_topic_mismatch": ("presmerovanie na iný pojem nie je podložené", "the redirection to a different topic is not supported"),
     "missing_mixture_component": ("chýba väzba látka → zmes", "missing constituent → mixture evidence"),
     "missing_mixture_location": ("chýba väzba zmes → miesto", "missing mixture → location evidence"),
@@ -91,6 +97,12 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
             text = f"{c.subject} — {'is present in' if en else 'nachádza sa v'} → {c.value}."
         elif c.rule == RELATED_DESCRIPTION:
             text = f"{c.subject}: {c.value}"
+        elif c.rule in {USER_DEFINITION, USER_DESCRIPTION}:
+            subject = c.subject[:1].upper() + c.subject[1:]
+            predicate = "sú" if not en and c.predicate=="su" else c.predicate
+            label = ("From your saved knowledge (unverified): " if en else
+                     "Podľa tvojho uloženého poznatku (neoverené): ")
+            text = f"{label}{subject} {predicate} {c.value}."
         elif (request.aspect == ("what", "definition") and c.rule == RELATION
               and definition_relation(c.predicate, c.value, request.language) and not taxonomy_relation(c.predicate)):
             subject = c.subject[:1].upper() + c.subject[1:]
@@ -114,7 +126,7 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
             text = items[0].text()
         compact = request.aspect in {("what", "overview"), CONDITIONAL_CAUSE}
         sources = list(dict.fromkeys(value for item in items for name, value in item.sources
-                                     if name not in {"evidence", "verification_status", "source_list_size", "alias_name", "alias_evidence", "alias_binding"}
+                                     if name not in {"evidence", "verification_status", "learned_language", "learning_method", "source_list_size", "alias_name", "alias_evidence", "alias_binding"}
                                      and (not compact or "url" not in name)))
         sources = ["unknown source" if en and s == "neznámy" else s for s in sources]
         if request.aspect == ("what", "overview") and c.predicate not in {"overview_intro", "zhrnutie", "overview", "definition", "definition_brief", "text"}:
@@ -269,7 +281,7 @@ def explain_trace(trace, language):
             provenance = evidence["provenance"]
             sources = ["unknown source" if en and s == "neznámy" else s
                        for s in dict.fromkeys(v for k,v in provenance.items()
-                                             if k not in {"evidence","verification_status","source_list_size","alias_name","alias_evidence","alias_binding"})]
+                                             if k not in {"evidence","verification_status","learned_language","learning_method","source_list_size","alias_name","alias_evidence","alias_binding"})]
             lines.append(f"  {eid}: {evidence['text']} [{', '.join(sources)}]")
             if provenance.get("verification_status") == "supported_by_stored_source" and provenance.get("evidence"):
                 label = "Excerpt from stored source" if en else "Veta z uloženého zdroja"

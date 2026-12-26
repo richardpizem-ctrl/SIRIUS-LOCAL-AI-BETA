@@ -72,6 +72,21 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             return Verdict("rejected", rejected=draft.claims, reasons=("contradictory_evidence",))
     if not draft.claims:
         return Verdict("gap", reasons=("missing_evidence",))
+    from .user_definition import USER_DEFINITION, USER_DESCRIPTION, explicit_definition, valid_evidence
+    user_rules = {USER_DEFINITION, USER_DESCRIPTION}
+    if request.aspect == ("what", "definition") and any(c.rule in user_rules for c in draft.claims if isinstance(c,Claim)):
+        definitions = {(key(e.predicate),key(e.value)) for e in evidence
+                       if not e.negative and e.subject == request.entity
+                       and valid_evidence(e, request.language)
+                       and explicit_definition(e.predicate,e.value,request.language)}
+        if len(definitions)>1:
+            return Verdict("rejected", rejected=draft.claims, reasons=("ambiguous_user_definition",))
+        if any(not e.negative and e.subject == request.entity and
+               ((e.kind=="attribute" and key(e.predicate) in attribute_keys)
+                or (e.kind=="relation" and definition_relation(e.predicate,e.value,request.language)
+                    and not valid_evidence(e,request.language))) for e in evidence):
+            return Verdict("rejected", rejected=draft.claims, reasons=("existing_definition_has_priority",))
+
     def audit_identity(identity):
         language, subject, predicate, value = identity
         if (request.aspect == CONDITIONAL_CAUSE and language == request.language
@@ -116,6 +131,19 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 return "denied_by_anti_graph"
             if ident in blocked:
                 return "contradictory_evidence"
+        if claim.rule in user_rules:
+            if request.aspect != ("what", "definition") or len(premises)!=1:
+                return "wrong_question_aspect"
+            p=premises[0]
+            if (not valid_evidence(p, request.language) or p.subject != request.entity
+                    or (claim.subject,claim.predicate,claim.value)!=(p.subject,p.predicate,p.value)):
+                return "invalid_user_definition"
+            expected_rule=USER_DEFINITION if explicit_definition(p.predicate,p.value,request.language) else USER_DESCRIPTION
+            if claim.rule!=expected_rule:
+                return "invalid_user_definition"
+            if claim.rule==USER_DESCRIPTION and definitions:
+                return "existing_definition_has_priority"
+            return None
         if request.aspect == PRESENCE or claim.rule == PRESENCE_CHAIN:
             if (request.aspect != PRESENCE or claim.rule != PRESENCE_CHAIN
                     or claim.predicate != PRESENT or claim.value != request.condition or len(premises) != 2):
@@ -171,6 +199,8 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 if p.kind != "relation" or not taxonomy_relation(p.predicate):
                     return "wrong_question_aspect"
             elif request.aspect in {("what", "definition"), ("what", "overview")} and p.kind == "relation":
+                if request.aspect == ("what","definition") and valid_evidence(p,request.language):
+                    return "invalid_user_definition"
                 typed_overview = (request.aspect == ("what", "overview") and not inverse_type
                                   and overview_relation(p.predicate, request.language))
                 if not definition_relation(p.predicate, p.value, request.language) and not typed_overview:
