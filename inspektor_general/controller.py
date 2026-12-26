@@ -520,6 +520,9 @@ class InspectorGeneral:
             from .geometry_reference import reply as geometry_reply
             local_check = geometry_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
+            from .material_classification import reply as material_reply
+            local_check = material_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None:
             from .element_classification import reply as element_reply
             local_check = element_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
