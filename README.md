@@ -4,6 +4,14 @@
 
 [Release v6.3.0](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/releases/tag/v6.3.0) · [What is new / Čo je nové (EN/SK)](docs/RELEASE-v6.3.0.md) · [Installation](INSTALLATION.md)
 
+**Public download:** SIRIUS LOCAL AI BETA is publicly available on GitHub. No registration, account, invitation, beta access code, activation key or e-mail address is required to download or run the Windows Source Preview.
+
+**Verejné stiahnutie:** SIRIUS LOCAL AI BETA je verejne dostupný na GitHube. Na stiahnutie ani spustenie ukážky pre Windows netreba registráciu, účet, pozvánku, beta kód, aktivačný kľúč ani e-mailovú adresu.
+
+IPC means local inter-process or module communication; it is not an e-mail inbox or a beta access system. Optional ENVOY online retrieval still requires explicit user approval.
+
+IPC označuje lokálnu komunikáciu procesov alebo modulov, nie e-mailovú schránku ani systém prístupu. Voliteľné online vyhľadávanie ENVOY naďalej vyžaduje výslovný súhlas.
+
 The five coordinated changes introduce a shared read-only knowledge index, grounded Professor relationship discovery, typed multi-step TECHNIC reasoning, independent audit and consented Envoy search for missing evidence. The graphs remain separate by language. No external language model is required for supported offline answers.
 
 **Slovensky:** SIRIUS prepája doložené fakty pomocou všeobecných pravidiel, ukazuje podklady a prizná chýbajúci dôkaz. Na internet ide iba s príslušným súhlasom. Naďalej je to BETA, nie univerzálna inteligencia.

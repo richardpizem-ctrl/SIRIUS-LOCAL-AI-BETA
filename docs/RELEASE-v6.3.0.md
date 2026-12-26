@@ -4,6 +4,16 @@
 
 This version packages the current source tree with the five unified-knowledge changes ([#115](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/115)–[#119](https://github.com/richardpizem-ctrl/SIRIUS-LOCAL-AI-BETA/pull/119)), plus the intervening improvements since v6.2.0. It is an offline-first symbolic system, not an AGI claim or a new standalone EXE.
 
+## Public access / Verejný prístup
+
+**Public download:** SIRIUS LOCAL AI BETA is publicly available on GitHub. No registration, account, invitation, beta access code, activation key or e-mail address is required to download or run the Windows Source Preview.
+
+**Verejné stiahnutie:** SIRIUS LOCAL AI BETA je verejne dostupný na GitHube. Na stiahnutie ani spustenie ukážky pre Windows netreba registráciu, účet, pozvánku, beta kód, aktivačný kľúč ani e-mailovú adresu.
+
+IPC means local inter-process or module communication; it is not an e-mail inbox or a beta access system. Optional ENVOY online retrieval still requires explicit user approval.
+
+IPC označuje lokálnu komunikáciu procesov alebo modulov, nie e-mailovú schránku ani systém prístupu. Voliteľné online vyhľadávanie ENVOY naďalej vyžaduje výslovný súhlas.
+
 ## EN — What's new
 
 1. **Unified knowledge index:** read-only access to separate SK/EN graphs and curated local knowledge packs; evidence retains its original source. No automatic cross-language merging.
