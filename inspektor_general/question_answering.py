@@ -481,7 +481,12 @@ def find_question_topics(topic, entities, edges, language):
     return matches, bool(matches)
 
 
-def answer_question(graph, question, language, *, context_entity=None, raw_text=None, strict_topic=False):
+def _question_form_matches(token,entities,edges,language,role):
+    from .grammar_forms import graph_form_matches
+    return graph_form_matches(token,entities,edges,language,role)
+
+
+def answer_question(graph, question, language, *, context_entity=None, raw_text=None, strict_topic=False, comparison_operand=False):
     from runtime5.TECHNIC import _edges
     from .topic_resolution import build_resolution, has_alias_edge, nearby_graph_alias, original_term
     from .explanation_contract import CONDITIONAL_CAUSE, Request
@@ -645,6 +650,9 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             from runtime5.chemistry_reference import reference_lookup
             route = "reference"
             matches = reference_lookup(topic, en)
+        elif aspect in {("what","definition"),("what","overview")} and not resolve_topic(requested_name,entities,edges,language) and not has_alias_edge(requested_name,edges,language) and (form_hits := _question_form_matches(requested_name,entities,edges,language, "comparison" if comparison_operand else "overview" if aspect==("what","overview") else "definition")):
+            matches=list(form_hits)
+            route="entity_form_"+("comparison" if comparison_operand else "overview" if aspect==("what","overview") else "definition")
         elif strict_topic or aspect in types.NEW_ASPECTS:
             matches = resolve_topic(topic, entities, edges, language)
             if not matches and not en:
@@ -703,7 +711,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     resolution = build_resolution(requested, entity, language,
                                   graph_alias=indirect_alias or bool(topic and route != "reference"
                                                    and has_alias_edge(requested, edges, language) and not direct_label),
-                                  route=route, stored_label=_label(entity, entities) if direct_label else None)
+                                  route=route, stored_label=_label(entity, entities) if direct_label or route.startswith("entity_form_") else None)
     request = Request(language, entity, aspect, resolution, condition, condition_auxiliary)
     from .auditor import check_topic
     if check_topic(request):

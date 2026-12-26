@@ -137,7 +137,7 @@ def build_resolution(requested, entity, language, *, graph_alias=False, route="n
         mode = "alias"
     else:
         mode = "normalized"
-    return TopicResolution(requested, entity, mode, route)
+    return TopicResolution(requested, entity, mode, route, stored_label if route.startswith("entity_form_") else None)
 
 
 def narrower_alias_candidate(requested, target, language):
@@ -180,6 +180,13 @@ def check_topic(request):
         if info.route == "stored_label":
             allowed = (isinstance(info.matched_label, str) and exact(info.matched_label) == asked
                        and spelling_equivalent(target, info.matched_label))
+        if not allowed and info.route in {"entity_form_definition","entity_form_overview","entity_form_comparison"}:
+            from .grammar_forms import entity_form_matches
+            label=info.matched_label or info.resolved_entity
+            role=info.route.removeprefix("entity_form_")
+            allowed=(spelling_equivalent(info.resolved_entity,label)
+                     and request.aspect in {("what","definition"),("what","overview")}
+                     and entity_form_matches(asked,label,request.language,role))
         if not allowed and info.route == "typo":
             from .question_answering import _one_edit
             allowed = _one_edit(key(asked), key(target))

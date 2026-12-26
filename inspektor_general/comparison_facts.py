@@ -43,6 +43,13 @@ def _taxonomy(graph, pair, language, common_only):
         asked=key(surface(term,language))
         if node:=pack._node(index,asked,language):
             return node
+        from .grammar_forms import resolve_entity_form, resolve_index_form
+        labels={n:v[language][0] for n,v in nodes.items()}
+        _,hits=resolve_entity_form(term,language,labels,role="comparison")
+        if hits:
+            # Do not let a legacy fallback turn a rejected collision into
+            # an apparently unambiguous comparison.
+            return resolve_index_form(index,term,language,"comparison",labels=labels,graph=graph)
         if language=="SK":
             from .question_types import inflected_topic
             matches=set(inflected_topic(asked,index,key))
@@ -148,7 +155,7 @@ def _material_endpoint(graph, term, language):
     documented_candidate=bool(documented and documented.match=="formula" and documented.canonical in known)
     if not documented_candidate and not any(key(plain)==key(n) for n in known) and (en or not inflected_topic(key(plain),known,key)):
         return None
-    row=answer_question(graph,{"topic":term,"kind":"what","aspect":"definition"},language,raw_text=term,strict_topic=True)
+    row=answer_question(graph,{"topic":term,"kind":"what","aspect":"definition"},language,raw_text=term,strict_topic=True,comparison_operand=True)
     trace=row.get("audit_trace") or {}
     if row.get("status")!="OK" or trace.get("verdict")!="audited" or trace.get("retries") or row.get("entity") not in known:
         return None
