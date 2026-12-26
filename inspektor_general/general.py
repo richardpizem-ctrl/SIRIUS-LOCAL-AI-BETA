@@ -252,6 +252,9 @@ def explain_trace(trace, language):
         value = claim["value"]
         if rule_id == "geometry_dimension_distinction":
             value = f"{claim['subject']} ≠ {value}"
+        if trace.get("aspect") == ["check", "material_classification"]:
+            verb = ("is not a" if en else "nepatr\u00ed do skupiny") if claim["predicate"] == "not_is_a" else ("is a" if en else "patr\u00ed do skupiny")
+            value = f"{claim['subject']} {verb} {value}"
         if trace.get("aspect") == ["what", "geometry_reference"]:
             from .geometry_reference import _LABELS
             value = f"{claim['subject']} — {_LABELS[claim['predicate']][int(en)]}: {value}"

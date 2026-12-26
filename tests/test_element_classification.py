@@ -62,7 +62,7 @@ class ElementClassification(unittest.TestCase):
             ("EN", "Does gold belong among the chemical elements?", "gold", None, True),
             ("EN", "Is aluminium one of the chemical elements?", "aluminum", None, True),
             ("EN", "Is it true that gold is not a chemical element?", "gold", "contradicted", True),
-            ("EN", "Is water a chemical element?", "water", None, False),
+            ("EN", "Is water a chemical element?", "water", "contradicted", True),
         )
         for lang, query, entity, claim_verdict, supported in rows:
             with self.subTest(query=query):
