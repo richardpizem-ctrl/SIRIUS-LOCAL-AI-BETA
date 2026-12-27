@@ -343,7 +343,7 @@ def inspect_quantified(request, evidence, draft, denials):
     def reject(reason):
         return Verdict("rejected", reasons=(reason,))
     if (not isinstance(draft,Draft) or draft.request != request or request.aspect != ("check", "quantifier")
-            or len(draft.claims) != 1 or len(evidence) > LIMIT or denials is None):
+            or len(draft.claims) != 1 or len(evidence) > 512 or denials is None):
         return reject("invalid_contract")
     claim = draft.claims[0]
     if (not isinstance(claim,Claim) or claim.rule != "quantified_membership" or claim.subject != request.entity
@@ -354,18 +354,19 @@ def inspect_quantified(request, evidence, draft, denials):
     if len(indexed) != len(evidence) or len(set(claim.evidence_ids)) != len(claim.evidence_ids):
         return reject("invalid_evidence_snapshot")
     used = [indexed.get(i) for i in claim.evidence_ids]
-    if not used or any(e is None for e in used):
+    if not used or len(used)>LIMIT or any(e is None for e in used):
         return reject("missing_premise")
     negative = {assertion(e.language,e.subject,e.predicate,e.value) for e in evidence if e.negative}
     blocked = negative | denials
     for e in used:
         src = dict(e.sources)
         url = urlsplit(src.get("source_url", ""))
-        if (e.language != request.language or e.kind != "relation" or e.negative
+        if (e.language != request.language or e.kind != "relation" or (e.negative and (claim.predicate != "not_all_members" or not taxonomy_relation(e.predicate)))
+                or key(src.get("verification_status","")) in {"user_asserted","unverified_input","unverified","unknown"}
                 or not src.get("origin") or not src.get("title") or url.scheme != "https"
                 or not url.hostname or url.username or url.password):
             return reject("unverified_relation_origin")
-        if assertion(e.language,e.subject,e.predicate,e.value) in blocked:
+        if assertion(e.language,e.subject,e.predicate,e.value) in (denials if e.negative else blocked):
             return reject("contradictory_evidence")
     if assertion(request.language,claim.subject,claim.predicate,claim.value) in denials:
         return reject("denied_by_anti_graph")
@@ -383,7 +384,7 @@ def inspect_quantified(request, evidence, draft, denials):
             node, ids, visited = frontier.pop()
             if len(ids) == 4: continue
             for e in used:
-                if e.subject != node or e.value in visited: continue
+                if e.negative or e.subject != node or e.value in visited: continue
                 if not taxonomy_relation(e.predicate) and not (diet and not ids and e.predicate == "diet_class" and e.value == finish):
                     continue
                 next_ids=ids | {e.id}
@@ -398,8 +399,15 @@ def inspect_quantified(request, evidence, draft, denials):
     elif claim.predicate == "some_members":
         valid=bool(w and w not in {a,b} and any(x|y==expected for x in paths(w,a) for y in paths(w,b,diet=True)))
     else:
+        if claim.predicate=="not_all_members" and w and w not in {a,b}:
+            for e in used:
+                if e.negative and taxonomy_relation(e.predicate) and (e.subject,e.value)==(w,b):
+                    if any(ids|{e.id}==expected for ids in paths(w,a)):valid=True
+                if not e.negative and e.predicate=="distinct_individual_from" and {e.subject,e.value}=={w,b}:
+                    if assertion(e.language,e.value,e.predicate,e.subject) in blocked:continue
+                    if any(x|y|{e.id}==expected for x in paths(w,a) for y in paths(b,a)):valid=True
         for e in used:
-            if e.predicate != "disjoint_with": continue
+            if e.negative or e.predicate != "disjoint_with": continue
             if assertion(e.language,e.value,e.predicate,e.subject) in blocked: continue
             for left,right in ((e.subject,e.value),(e.value,e.subject)):
                 if claim.predicate == "no_members":
@@ -417,6 +425,41 @@ def inspect_quantified(request, evidence, draft, denials):
         from runtime5.TECHNIC import taxonomy_path
         if taxonomy_path(w,b,evidence) or any(e.subject==w and e.value==b and not e.negative and e.predicate=="diet_class" for e in evidence):
             return reject("contradictory_evidence")
+    # Reject an explicitly incompatible positive path. Do not interpret
+    # unrelated categories or absent reverse edges as exclusion.
+    from runtime5.TECHNIC import taxonomy_path
+    from functools import lru_cache
+    @lru_cache(maxsize=4096)
+    def reaches(x,y):
+        return x==y or bool(taxonomy_path(x,y,evidence))
+    def belongs(x,y):
+        return reaches(x,y) or any(e.subject==x and e.predicate=="diet_class" and e.value==y and not e.negative for e in evidence)
+    for endpoint in {a,b,w} - {None}:
+        for e in evidence:
+            if e.negative and taxonomy_relation(e.predicate) and reaches(endpoint,e.subject) and reaches(endpoint,e.value):
+                return reject("contradictory_evidence")
+            if e.predicate=="disjoint_with" and not e.negative and belongs(endpoint,e.subject) and belongs(endpoint,e.value):
+                return reject("contradictory_evidence")
+    if claim.predicate=="all_members":
+        for e in evidence:
+            if e.predicate=="disjoint_with" and not e.negative and ((reaches(a,e.subject) and reaches(b,e.value)) or (reaches(a,e.value) and reaches(b,e.subject))):
+                return reject("contradictory_evidence")
+            # A descendant explicitly excluded from the target defeats a
+            # universal, not merely the search for that descendant's path.
+            if e.negative and taxonomy_relation(e.predicate) and reaches(e.subject,a) and reaches(b,e.value):
+                return reject("contradictory_evidence")
+            if e.predicate=="distinct_individual_from" and not e.negative and b in {e.subject,e.value}:
+                other=e.value if b==e.subject else e.subject
+                if reaches(other,a) and reaches(b,a):
+                    return reject("contradictory_evidence")
+        # A contrary descendant with a documented exclusion cannot be hidden
+        # by a newly asserted universal superclass edge.
+        for exclusion in (e for e in evidence if e.predicate=="disjoint_with" and not e.negative):
+            for left,right in ((exclusion.subject,exclusion.value),(exclusion.value,exclusion.subject)):
+                if not reaches(b,right):continue
+                for candidate in {e.subject for e in evidence if taxonomy_relation(e.predicate) and not e.negative}:
+                    if reaches(candidate,a) and reaches(candidate,left):
+                        return reject("contradictory_evidence")
     return Verdict("audited", claims=(claim,))
 
 

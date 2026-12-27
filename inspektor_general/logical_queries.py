@@ -11,12 +11,12 @@ from .explanation_contract import Evidence, Claim, Draft, Request, assertion, ke
 from runtime5.TECHNIC import _edges, taxonomy_path, ALIASES
 
 _QUANT = {
-    'SK': re.compile(r'(?:su|je|patria|patri) (nie vsetky|nie vsetci|vsetky|vsetci|vsetko|niektore|niektori|ziadne|ziadni) (.+)'),
-    'EN': re.compile(r'(?:are|is|do|does) (not all|all|some|any|no) (.+)'),
+    'SK': re.compile(r'(?:su|je|patria|patri) (nie vsetky|nie vsetci|vsetky|vsetci|vsetko|kazdy|kazda|kazde|niektore|niektori|ziadne|ziadni) (.+)'),
+    'EN': re.compile(r'(?:are|is|do|does) (not all|all|every|each|some|any|no) (.+)'),
 }
 _STATEMENT = {
-    'SK': re.compile(r'(nie vsetky|nie vsetci|vsetky|vsetci|niektore|niektori|ziadne|ziadni) (.+?) (?:su|patria medzi) (.+)'),
-    'EN': re.compile(r'(not all|all|some|any|no) (.+?) (?:are|belong to) (.+)'),
+    'SK': re.compile(r'(nie vsetky|nie vsetci|vsetky|vsetci|kazdy|kazda|kazde|niektore|niektori|ziadne|ziadni) (.+?) (?:su|patria medzi) (.+)'),
+    'EN': re.compile(r'(not all|all|every|each|some|any|no) (.+?) (?:are|belong to) (.+)'),
 }
 _CLUE = {
     'SK': re.compile(r'(?:kolko (noh|kolies|sedadiel) ma|ktory|ake) (zivocich|zviera|stroj|vozidlo|vec)(?:,)? ktore?y? (.+)'),
@@ -107,10 +107,12 @@ def _resolve(index,t,language):
     return index.get(t)
 
 
-def _pair(index, phrase, language):
-    phrase=phrase.replace(' belong to ',' ').replace(' patria medzi ',' ').replace(' patri medzi ',' ').replace(' medzi ',' ')
+def _pair(index, phrase, language, *, resolver=None):
+    phrase=phrase.replace(' belong to ',' ').replace(' belongs to ',' ').replace(' patria medzi ',' ').replace(' patri medzi ',' ').replace(' medzi ',' ')
+    if resolver and language=='EN':phrase=phrase.replace(' in ',' ')
     words=phrase.split()
-    hits={(a,b) for i in range(1,len(words)) if (a:=_resolve(index,' '.join(words[:i]),language)) and (b:=_resolve(index,' '.join(words[i:]),language)) and a!=b}
+    resolve=resolver or (lambda term:_resolve(index,term,language))
+    hits={(a,b) for i in range(1,len(words)) if (a:=resolve(' '.join(words[:i]))) and (b:=resolve(' '.join(words[i:]))) and a!=b}
     return next(iter(hits)) if len(hits)==1 else None
 
 
@@ -132,10 +134,13 @@ def _quantified(language,mode,a,b,evidence,disputed,denied,wrapped=False):
     # Strict membership, no generic inverse or dietary inheritance.
     def path(x,y,*,diet=False,reflexive=False):
         if x==y: return () if reflexive else None
-        p=taxonomy_path(x,y,evidence)
-        if p:
-            t=pack._audit(x,y,language,evidence,denied,disputed)
-            if t['verdict']=='audited': return p
+        # Only traceable positive paths are candidates. Independent audit
+        # below checks the actual premise IDs and the entire scoped snapshot.
+        usable=tuple(e for e in evidence if not e.negative and dict(e.sources).get('source_url')
+                     and dict(e.sources).get('origin') and dict(e.sources).get('title')
+                     and assertion(language,e.subject,e.predicate,e.value) not in denied)
+        p=taxonomy_path(x,y,usable)
+        if p: return p
         if diet:
             for e in evidence:
                 if (e.subject,e.predicate,e.value)==(x,'diet_class',y) and not e.negative:
@@ -163,6 +168,18 @@ def _quantified(language,mode,a,b,evidence,disputed,denied,wrapped=False):
         # A contradictory raw path must not be used as evidence of absence.
         if taxonomy_path(w,b,evidence) or any(e.subject==w and e.value==b and e.predicate=='diet_class' and not e.negative for e in evidence):
             continue
+        # A specific negative membership is a counterexample only with a
+        # positive membership witness. A distinct named individual also
+        # requires documented membership of the other individual in A.
+        for e in evidence:
+            if e.negative and taxonomy_relation(e.predicate) and (e.subject,e.value)==(w,b):
+                t=_proof(language,a,b,'not_all_members',evidence,disputed,denied,w,wa+(e.id,))
+                if t: negatives.append((w,t))
+            if not e.negative and e.predicate=='distinct_individual_from' and {e.subject,e.value}=={w,b}:
+                ba=path(b,a)
+                if ba:
+                    t=_proof(language,a,b,'not_all_members',evidence,disputed,denied,w,wa+ba+(e.id,))
+                    if t: negatives.append((w,t))
         for e in excl:
             for left,right in ((e.subject,e.value),(e.value,e.subject)):
                 wl,br=path(w,left,diet=True,reflexive=True),path(b,right,reflexive=True)
@@ -185,11 +202,11 @@ def _quantified(language,mode,a,b,evidence,disputed,denied,wrapped=False):
     if trace is None:
         return _response(language, 'I cannot establish this quantified statement from my local evidence. Missing links are not negative evidence.' if en else 'Toto kvantifikované tvrdenie z lokálnych podkladov neviem potvrdiť ani vyvrátiť. Chýbajúca väzba nie je záporný dôkaz.')
     pref=('Yes. ' if yes else 'No. ') if en else ('Áno. ' if yes else 'Nie. ')
-    words={'all_members':('Všetky','All'),'not_all_members':('Nie všetky','Not all'),'some_members':('Niektoré','Some'),'no_members':('Žiadne','No')}
     predicate=trace['claims'][0]['predicate']
-    verb='are' if en else 'nie sú' if predicate=='no_members' else 'sú'
-    message=pref+f"{words[predicate][int(en)]} {a} {verb} {b}."
-    if witness: message+=(' Documented example: ' if en else ' Doložený príklad: ')+witness+'.'
+    message=pref+general.quantified_sentence(language,predicate,a,b)+"."
+    if witness:
+        label=("Documented counterexample: " if en else "Doložený protipríklad: ") if predicate=="not_all_members" else ("Documented example: " if en else "Doložený príklad: ")
+        message+=" "+label+witness+"."
     return _response(language,message,status='OK',trace=trace,verdict='supported' if yes else 'contradicted',entity=a)
 
 
@@ -293,6 +310,9 @@ def reply(graph,language,text,*,wrapped=False,selection=None):
     if len(text)>220: return None
     norm=key(text.strip().rstrip('?! .'))
     match=_QUANT[language].fullmatch(norm)
+    # Do/does may express action quantifiers, not class membership.
+    if match and language=='EN' and norm.startswith(('do ','does ')) and not re.search(r'\bbelongs? to\b',norm):
+        match=None
     statement=_STATEMENT[language].fullmatch(norm) if wrapped or text.rstrip().endswith('?') else None
     if language=='SK' and (wrapped or text.rstrip().endswith('?')):
         statement=re.fullmatch(r'(ziadne|ziadni) (.+?) nie su (.+)',norm) or statement
@@ -304,18 +324,22 @@ def reply(graph,language,text,*,wrapped=False,selection=None):
     family=pack._SAME_FAMILY[language].fullmatch(norm) if not wrapped else None
     if not (match or statement or clue or inv or family): return None
     try:
+        if match or statement:
+            if statement: operator,left,right=statement.groups(); phrase=left+' '+right
+            else: operator,phrase=match.groups()
+            from .quantifier_inventory import snapshot
+            with getattr(graph,'write_lock',nullcontext()):
+                pair,evidence,disputed,denied=snapshot(graph,language,phrase)
+            if not pair:
+                return _response(language,'Please specify the two categories in the quantified statement.' if language=='EN' else 'Spresni, prosím, obe skupiny v kvantifikovanom tvrdení.',status='NEEDS_CLARIFICATION')
+            mode='not_all' if operator in {'not all','nie vsetky','nie vsetci'} else 'all' if operator in {'all','every','each','vsetky','vsetci','vsetko','kazdy','kazda','kazde'} else 'no' if operator in {'no','ziadne','ziadni'} else 'some'
+            return _quantified(language,mode,*pair,evidence,disputed,denied,wrapped)
         with getattr(graph,'write_lock',nullcontext()):
             index,evidence,disputed,denied=_snapshot(graph,language)
         if clue: return _clue_reply(graph,language,clue,index,evidence,disputed,denied,selection)
         if family: return _family_reply(language,family,index,evidence,disputed,denied)
         if inv: return _inverse_reply(language,inv,index,evidence,disputed,denied)
-        if statement: operator,left,right=statement.groups(); phrase=left+' '+right
-        else: operator,phrase=match.groups()
-        pair=_pair(index,phrase,language)
-        if not pair:
-            return _response(language,'Please specify the two categories in the quantified statement.' if language=='EN' else 'Spresni, prosím, obe skupiny v kvantifikovanom tvrdení.',status='NEEDS_CLARIFICATION')
-        mode='not_all' if operator in {'not all','nie vsetky','nie vsetci'} else 'all' if operator in {'all','vsetky','vsetci','vsetko'} else 'no' if operator in {'no','ziadne','ziadni'} else 'some'
-        return _quantified(language,mode,*pair,evidence,disputed,denied,wrapped)
+        return None
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         return _response(language,'The local logical evidence could not be checked safely.' if language=='EN' else 'Lokálne logické podklady sa nedajú bezpečne skontrolovať.')
 

@@ -37,3 +37,5 @@ jobs:
       - run: python -B -m unittest discover -s tests -p test_audit_presentation.py -v
       - run: python -B -m unittest discover -s tests -p test_cookbook_panel.py -v
       - run: python -B -m unittest discover -s tests -p test_envoy_definitions.py -v
+      - run: python -B -m unittest discover -s tests -p test_typed_logic.py -v
+      - run: python -B -m unittest discover -s tests -p test_quantifier_inventory.py -v

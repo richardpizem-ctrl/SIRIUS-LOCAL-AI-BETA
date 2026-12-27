@@ -135,6 +135,15 @@ def build(graph,language):
         nodes,_,_,_=data;labels,rows=geometry_reference.snapshot(data,language)
         for n,v in nodes.items():register(labels[n],*v[language])
         for e in rows:add('geometry',e.subject,e.predicate,e.value,e.kind,e.sources,e.negative)
+    from . import quantifier_reference
+    data=quantifier_reference.load()
+    if data:
+        nodes,sources,facts=data
+        labels={n:v[language][0] for n,v in nodes.items()}
+        for n,v in nodes.items():register(labels[n],*v[language])
+        for a,p,b,source,negative,note in facts:
+            src=tuple(zip(('origin','title','source_url'),sources[source]))+(('evidence',note),)
+            add('quantifier_reference',labels[a],p,labels[b],'relation',src,negative)
     from runtime5 import chemistry_reference
     for row in chemistry_reference._elements().values():
         label=row['nazov' if language=='SK' else 'name_en']; label=label.lower();register(label)
