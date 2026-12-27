@@ -1,0 +1,141 @@
+{
+  "schema": "sirius.quantifier-witnesses.v1",
+  "nodes": {
+    "rectangle": {
+      "SK": [
+        "obdĺžnik"
+      ],
+      "EN": [
+        "rectangle"
+      ]
+    },
+    "square": {
+      "SK": [
+        "štvorec"
+      ],
+      "EN": [
+        "square"
+      ]
+    },
+    "example_rectangle": {
+      "SK": [
+        "obdĺžnik so stranami 2 a 3"
+      ],
+      "EN": [
+        "rectangle with sides 2 and 3"
+      ]
+    },
+    "star": {
+      "SK": [
+        "hviezda",
+        "hviezdy"
+      ],
+      "EN": [
+        "star",
+        "stars"
+      ]
+    },
+    "sun": {
+      "SK": [
+        "slnko",
+        "slnkom"
+      ],
+      "EN": [
+        "sun"
+      ]
+    },
+    "proxima": {
+      "SK": [
+        "proxima centauri"
+      ],
+      "EN": [
+        "proxima centauri"
+      ]
+    },
+    "example_square": {
+      "SK": [
+        "štvorec so stranou 5"
+      ],
+      "EN": [
+        "square with side 5"
+      ]
+    }
+  },
+  "sources": {
+    "rectangle": [
+      "OpenStax",
+      "Elementary Algebra 2e, 3.4 – Geometry applications (2 by 3 rectangular rug)",
+      "https://openstax.org/books/elementary-algebra-2e/pages/3-4-solve-geometry-applications-triangles-rectangles-and-the-pythagorean-theorem"
+    ],
+    "square": [
+      "OpenStax",
+      "Contemporary Mathematics, 10.4 – Polygons (square properties)",
+      "https://openstax.org/books/contemporary-mathematics/pages/10-4-polygons-perimeter-and-circumference"
+    ],
+    "sun": [
+      "NASA",
+      "Sun: Facts",
+      "https://science.nasa.gov/sun/facts/"
+    ],
+    "proxima": [
+      "NASA",
+      "Sun: Facts – nearest stellar neighbor",
+      "https://science.nasa.gov/sun/facts/"
+    ],
+    "square_example": [
+      "OpenStax",
+      "Contemporary Mathematics, 10.6 – Area of a Square, Figure 10.106",
+      "https://openstax.org/books/contemporary-mathematics/pages/10-6-area"
+    ]
+  },
+  "facts": [
+    [
+      "example_rectangle",
+      "is_a",
+      "rectangle",
+      "rectangle",
+      false,
+      "Constructed rectangle: unequal adjacent sides 2 and 3 as in the source's worked example."
+    ],
+    [
+      "example_rectangle",
+      "is_a",
+      "square",
+      "square",
+      true,
+      "The sourced example has unequal adjacent sides; a square has four equal sides."
+    ],
+    [
+      "sun",
+      "is_a",
+      "star",
+      "sun",
+      false,
+      "The Sun is a star."
+    ],
+    [
+      "proxima",
+      "is_a",
+      "star",
+      "proxima",
+      false,
+      "Proxima Centauri is a red dwarf star, the Sun's nearest stellar neighbor."
+    ],
+    [
+      "proxima",
+      "distinct_individual_from",
+      "sun",
+      "proxima",
+      false,
+      "Proxima Centauri is a separate star about 4.24 light-years from the Sun."
+    ],
+    [
+      "example_square",
+      "is_a",
+      "square",
+      "square_example",
+      false,
+      "Figure 10.106 is a square with side length five inches."
+    ]
+  ]
+}

@@ -206,6 +206,16 @@ def describe_response(result, language):
             "Pri tejto odpovedi nemám uvedený zdroj.")
 
 
+def quantified_sentence(language, predicate, subject, target):
+    """Use exact audited names without inventing their grammatical forms."""
+    if language=="EN":
+        start={"all_members":"Every", "not_all_members":"Not every", "some_members":"At least one", "no_members":"No"}[predicate]
+        return f'{start} member of "{subject}" is a member of "{target}"'
+    start={"all_members":"Každý", "not_all_members":"Nie každý", "some_members":"Aspoň jeden", "no_members":"Žiadny"}[predicate]
+    verb="nepatrí" if predicate=="no_members" else "patrí"
+    return f'{start} člen skupiny „{subject}“ {verb} do skupiny „{target}“'
+
+
 def explain_trace(trace, language):
     en = language == "EN"
     if trace["verdict"] != "audited":
@@ -271,10 +281,7 @@ def explain_trace(trace, language):
             }[claim["predicate"]][int(en)]
             value=f"{claim['subject']} — {label}: {value}"
         if rule_id == "quantified_membership":
-            words = {"all_members": ("Všetky", "All"), "not_all_members": ("Nie všetky", "Not all"),
-                     "some_members": ("Niektoré", "Some"), "no_members": ("Žiadne", "No")}
-            verb = 'are' if en else 'nie sú' if claim['predicate'] == 'no_members' else 'sú'
-            value = f"{words[claim['predicate']][int(en)]} {claim['subject']} {verb} {value}"
+            value = quantified_sentence(language,claim["predicate"],claim["subject"],value)
         if rule_id == PRESENCE_CHAIN:
             verb = "is present in" if en else "nachádza sa v"
             value = f"{claim['subject']} — {verb} → {value}"
