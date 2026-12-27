@@ -311,7 +311,8 @@
           "aliases": [
             "fyzikálnych zákonoch",
             "zákony fyziky",
-            "zákonoch fyziky"
+            "zákonoch fyziky",
+            "fyzikálny zákon"
           ],
           "overview_intro": {
             "text": "Fyzikálne zákony opisujú pravidelnosti v prírode. Napríklad v mechanike sa používajú na predpovedanie pohybu telies.",
@@ -715,7 +716,8 @@
         "attributes": {
           "aliases": [
             "laws of physics",
-            "physics laws"
+            "physics laws",
+            "physical law"
           ],
           "overview_intro": {
             "text": "Physical laws describe regularities in nature. In mechanics, for example, they help predict how objects move.",

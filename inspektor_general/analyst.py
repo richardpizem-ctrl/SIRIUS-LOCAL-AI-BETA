@@ -27,15 +27,44 @@ def propose(request, evidence, *, excluded=(), direct_only=False):
 
     if request.aspect == ("what", "definition"):
         from .user_definition import USER_DEFINITION, USER_DESCRIPTION, explicit_definition, valid_evidence
+        from .definition_context import SHARED_FIELDS, classify, SUMMARY_DEFINITION, LEGACY_CONTEXT
         local = [item for item in direct if valid_evidence(item, request.language)]
         definitions = [item for item in local if explicit_definition(item.predicate,item.value,request.language)]
-        if local:
+        shared=[(item,classified) for item in direct if (classified:=classify(item,request.entity,request.language))]
+        explicit=[item for item in direct if item not in local and item.predicate not in SHARED_FIELDS]
+        sourced=[(item,classified) for item,classified in shared if classified[0]==SUMMARY_DEFINITION]
+        # An explicit audited definition/typed relation takes precedence.
+        # Keep a labelled historic context beside a type fact when available.
+        if sourced:
+            from .direct_fact import traceable
+            verified=[item for item in explicit if item.kind=="attribute" or
+                      (traceable(dict(item.sources)) and key(dict(item.sources).get("origin","")) not in {"user","pouzivatel"}
+                       and dict(item.sources).get("verification_status") not in {"user_asserted","unverified_input","unverified"})]
+            explicit=verified
+        if explicit:
+            for item in explicit:
+                add(Claim(ATTRIBUTE if item.kind=="attribute" else RELATION,item.subject,item.predicate,item.value,(item.id,)))
+            for item,classified in shared:
+                if classified[0]==LEGACY_CONTEXT:
+                    add(Claim(classified[0],item.subject,item.predicate,classified[1],(item.id,)))
+        elif sourced:
+            for item,classified in sourced:
+                add(Claim(classified[0],item.subject,item.predicate,classified[1],(item.id,)))
+        elif local:
             for item in definitions or local:
                 add(Claim(USER_DEFINITION if definitions else USER_DESCRIPTION,
                           item.subject,item.predicate,item.value,(item.id,)))
-            return Draft(request,tuple(claims),() if claims else ("missing_evidence",))
+        else:
+            for item,classified in shared:
+                add(Claim(classified[0],item.subject,item.predicate,classified[1],(item.id,)))
+        return Draft(request,tuple(claims),() if claims else ("missing_evidence",))
 
     for item in direct:
+        if request.aspect==("what","overview"):
+            from .user_definition import USER_DEFINITION, USER_DESCRIPTION, explicit_definition, valid_evidence
+            if valid_evidence(item,request.language):
+                add(Claim(USER_DEFINITION if explicit_definition(item.predicate,item.value,request.language) else USER_DESCRIPTION,item.subject,item.predicate,item.value,(item.id,)))
+                continue
         if request.aspect != CLASSIFICATION or (item.kind == "relation" and taxonomy_relation(item.predicate)):
             add(Claim(ATTRIBUTE if item.kind == "attribute" else RELATION,
                       item.subject, item.predicate, item.value, (item.id,)))

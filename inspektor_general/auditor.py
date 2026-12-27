@@ -73,6 +73,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
     if not draft.claims:
         return Verdict("gap", reasons=("missing_evidence",))
     from .user_definition import USER_DEFINITION, USER_DESCRIPTION, explicit_definition, valid_evidence
+    from .definition_context import SHARED_FIELDS, RULES, classify, SUMMARY_DEFINITION
     user_rules = {USER_DEFINITION, USER_DESCRIPTION}
     if request.aspect == ("what", "definition") and any(c.rule in user_rules for c in draft.claims if isinstance(c,Claim)):
         definitions = {(key(e.predicate),key(e.value)) for e in evidence
@@ -82,7 +83,8 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         if len(definitions)>1:
             return Verdict("rejected", rejected=draft.claims, reasons=("ambiguous_user_definition",))
         if any(not e.negative and e.subject == request.entity and
-               ((e.kind=="attribute" and key(e.predicate) in attribute_keys)
+               ((e.kind=="attribute" and key(e.predicate) in attribute_keys
+                  and (e.predicate not in SHARED_FIELDS or (classify(e,request.entity,request.language) or (None,))[0]==SUMMARY_DEFINITION))
                 or (e.kind=="relation" and definition_relation(e.predicate,e.value,request.language)
                     and not valid_evidence(e,request.language))) for e in evidence):
             return Verdict("rejected", rejected=draft.claims, reasons=("existing_definition_has_priority",))
@@ -131,8 +133,16 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 return "denied_by_anti_graph"
             if ident in blocked:
                 return "contradictory_evidence"
+        if claim.rule in RULES:
+            if request.aspect!=("what","definition") or len(premises)!=1:
+                return "wrong_question_aspect"
+            p=premises[0]
+            accepted=classify(p,request.entity,request.language)
+            if not accepted or (claim.rule,claim.value)!=accepted or (claim.subject,claim.predicate)!=(p.subject,p.predicate):
+                return "invalid_definition_context"
+            return None
         if claim.rule in user_rules:
-            if request.aspect != ("what", "definition") or len(premises)!=1:
+            if request.aspect not in {("what", "definition"),("what","overview")} or len(premises)!=1:
                 return "wrong_question_aspect"
             p=premises[0]
             if (not valid_evidence(p, request.language) or p.subject != request.entity
@@ -141,7 +151,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             expected_rule=USER_DEFINITION if explicit_definition(p.predicate,p.value,request.language) else USER_DESCRIPTION
             if claim.rule!=expected_rule:
                 return "invalid_user_definition"
-            if claim.rule==USER_DESCRIPTION and definitions:
+            if claim.rule==USER_DESCRIPTION and request.aspect==("what","definition") and definitions:
                 return "existing_definition_has_priority"
             return None
         if request.aspect == PRESENCE or claim.rule == PRESENCE_CHAIN:
@@ -183,6 +193,9 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             if len(premises) != 1:
                 return "wrong_number_of_premises"
             p = premises[0]
+            if request.aspect==("what","definition") and p.kind=="attribute" and key(p.predicate) in SHARED_FIELDS:
+                # A forged stored_attribute claim may not bypass relevance.
+                return "invalid_definition_context"
             if request.aspect in COUNT_LABELS and not count_candidate(p):
                 return "wrong_question_aspect"
             if ((claim.subject, claim.predicate, claim.value) != (p.subject, p.predicate, p.value)

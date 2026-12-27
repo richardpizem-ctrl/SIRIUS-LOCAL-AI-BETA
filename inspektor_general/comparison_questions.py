@@ -128,7 +128,9 @@ def compare(graph, pair, language, *, common_only=False):
             label = row.get("entity") or term
             entities.append(row.get("entity"))
             trace = row.get("audit_trace") or {}
-            eligible &= row["status"] == "OK" and trace.get("verdict") in {"audited", "gap"}
+            # Partial descriptions cannot establish comparison facts; a
+            # separately audited profile/typed scope may still do so.
+            eligible &= row["status"] in {"OK","PARTIAL"} and trace.get("verdict") in {"audited", "gap"}
             eligible &= not trace.get("retries")
             if row["status"] == "OK" and not row.get("knowledge_gap"):
                 rows.append(row["message"].removeprefix("SIRIUS: "))

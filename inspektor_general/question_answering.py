@@ -14,6 +14,30 @@ def knowledge_view(graph, language, *, include_causes=False, include_counts=Fals
     return aspect_view(graph, language, include_causes=include_causes, include_counts=include_counts)
 
 
+def reference_topic_view(entities, graph, language, reference_topic):
+    """Add an exact sourced reference identity only to this request's view."""
+    if reference_topic:
+        from .topic_resolution import surface,has_alias_edge,qualified_candidates
+        from runtime5.TECHNIC import _edges
+        term=surface(reference_topic,language)
+        edges=_edges(graph)
+        if (term and not resolve_topic(term,entities,edges,language)
+                and not has_alias_edge(term,edges,language)
+                and not qualified_candidates(term,entities,language)):
+            from .knowledge_index import build
+            from .explanation_contract import taxonomy_relation
+            from types import SimpleNamespace
+            inventory=build(SimpleNamespace(entities={},relations=[]),language)
+            name=inventory.resolve(term)
+            # Exact reference identity only; no global alias or new graph entry.
+            if name and normalize(term)==normalize(name) and any(
+                rec.layer!="chemistry" and rec.subject==name and rec.kind=="relation" and taxonomy_relation(rec.predicate)
+                and rec.traceable and not rec.scope and not rec.negative
+                for rec in inventory.for_topic(name)):
+                entities={**entities,name:{"attributes":{}}}
+    return entities
+
+
 def normalize(text):
     return " ".join("".join(c for c in unicodedata.normalize("NFKD", text.casefold())
                            if not unicodedata.combining(c)).split()).rstrip("?!. ")
@@ -367,8 +391,8 @@ OVERVIEW_MAX_DETAILS = 6
 
 # Attribute names are explicit contracts, not keywords searched in a summary.
 ATTRIBUTES = {
-    ('what', 'definition'): {'definition_brief', 'definition', 'zhrnutie', 'text'},
-    OVERVIEW: {'zhrnutie', 'overview', 'definition', 'definition_brief', 'text', 'overview_intro', *OVERVIEW_DETAILS},
+    ('what', 'definition'): {'definition_brief', 'definition', 'zhrnutie', 'text', 'summary', 'overview', 'overview_intro'},
+    OVERVIEW: {'zhrnutie', 'overview', 'definition', 'definition_brief', 'text', 'summary', 'overview_intro', *OVERVIEW_DETAILS},
     ('what', 'examples'): {'examples', 'example', 'priklad'},
     ('what', 'simple'): {'simple_explanation'},
     ('what', 'products'): {'products', 'produces', 'produkty', 'vytvara'},
@@ -489,7 +513,7 @@ def _question_form_matches(token,entities,edges,language,role):
 def answer_question(graph, question, language, *, context_entity=None, raw_text=None, strict_topic=False, comparison_operand=False):
     from runtime5.TECHNIC import _edges
     from .topic_resolution import build_resolution, has_alias_edge, nearby_graph_alias, original_term
-    from .explanation_contract import CONDITIONAL_CAUSE, Request
+    from .explanation_contract import CONDITIONAL_CAUSE, Request, taxonomy_relation
     from .documented_names import lookup, resolve as resolve_documented
 
     en = language == "EN"
@@ -501,7 +525,8 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         elif (question["kind"], question["aspect"]) in types.COUNT_LABELS:
             entities = knowledge_view(graph, language, include_counts=True)
         else:
-            entities = knowledge_view(graph, language)
+            ref_topic=original_term(raw_text,topic).strip(_QUOTES).strip() if topic and (question["kind"],question["aspect"]) in {("what","definition"),OVERVIEW} else None
+            entities = reference_topic_view(knowledge_view(graph, language),graph,language,ref_topic)
         edges = _edges(graph)
     except (OSError, ValueError, TypeError, AttributeError):
         message = ("SIRIUS: The local evidence could not be read safely." if en else
@@ -688,6 +713,17 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
                 if guessed:
                     route = "typo"
                     indirect_alias = nearby_graph_alias(topic, edges, language)
+    if len(matches)==1 and topic and (question["kind"],question["aspect"]) in {("what","definition"),OVERVIEW}:
+        # An empty placeholder must not shadow a documented equivalent term.
+        # Only the reviewed pack alias may supply this route, not a local guess.
+        from .topic_resolution import _bundled_aliases, key, surface
+        from runtime5.TECHNIC import _attributes
+        old=matches[0]
+        if not _attributes(entities.get(old,{})) and not any(e["source"]==old for e in edges):
+            alias_hits=[n for n in entities if (language,key(surface(topic,language)),key(n)) in _bundled_aliases() and n!=old]
+            if len(alias_hits)==1:
+                matches=alias_hits
+                route="name"
     if len(matches) != 1:
         if matches:
             message = ("Ambiguous name. Please specify: " if en else "Nejednoznačný názov. Spresni: ") + ", ".join(matches) + "."
@@ -762,6 +798,36 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         return {**base, "status": "NEEDS_CLARIFICATION", "knowledge_gap": True,
                 "message": message, "response": message}
     snapshot = _collect_evidence(request, entities, edges)
+    if aspect in {("what","definition"), OVERVIEW}:
+        from .definition_context import SHARED_FIELDS, classify, SUMMARY_DEFINITION
+        explicit=any(e.kind=="attribute" and e.predicate not in SHARED_FIELDS for e in snapshot)
+        if not explicit or aspect==OVERVIEW:
+            from .knowledge_index import build
+            try:
+                # The local typed edges were already read from the resolved
+                # graph snapshot. For reference adapters only, use a small
+                # view of the exact selected entity to avoid copying the
+                # entire graph on every definition or overview.
+                from types import SimpleNamespace
+                scoped=SimpleNamespace(entities={entity:entities[entity]},relations=[])
+                inventory=build(scoped,language)
+                if inventory.resolve(entity)==entity:
+                    extra=[]
+                    seen={(e.subject,e.predicate,e.value,e.negative) for e in snapshot}
+                    for rec in inventory.for_topic(entity):
+                        ident=(rec.subject,rec.predicate,rec.value,rec.negative)
+                        if (ident not in seen and rec.subject==entity and rec.kind=="relation"
+                                and taxonomy_relation(rec.predicate) and rec.traceable and not rec.scope
+                                and dict(rec.sources).get("verification_status") not in {"user_asserted","unverified_input","unknown","unverified"}
+                                and normalize(dict(rec.sources).get("origin","")) not in {"user","pouzivatel","unknown","neznamy"}):
+                            extra.append(rec.evidence(f"E{len(snapshot)+len(extra)+1}"))
+                            seen.add(ident)
+                    if len(extra)+len(snapshot)<=64:
+                        snapshot+=tuple(extra)
+            except (OSError,ValueError,TypeError,AttributeError,KeyError):
+                # If the shared inventory cannot safely be read, do not
+                # manufacture a reference claim. Existing local evidence stays.
+                pass
     if consumer is not None:
         snapshot = tuple(item for item in snapshot if item.subject == consumer)
     lines, trace = general.run(request, snapshot, attribute_keys=ATTRIBUTES.get(aspect, ()),
@@ -865,9 +931,15 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     if partial_user_description:
         message += ("\nThis is a user-provided description, not a complete definition." if en else
                     "\nJe to používateľský opis, nie úplná definícia.")
-    return {**base, "status": "PARTIAL" if partial_user_description else "OK",
+    from .definition_context import partial
+    partial_definition_context=bool(aspect==("what","definition") and lines and trace["claims"] and all(
+        partial(c["rule_id"]) for c in trace["claims"]))
+    if partial_definition_context:
+        message += ("\nA complete sourced definition is not available; this is only stored context." if en else
+                    "\nÚplnú doloženú definíciu nemám; toto je iba uložený kontext.")
+    return {**base, "status": "PARTIAL" if partial_user_description or partial_definition_context else "OK",
             "entity": entity, "evidence": trace["evidence"], "audit_trace": trace,
-            "knowledge_gap": not bool(lines) or partial_source_list or partial_user_description, "message": "SIRIUS: " + message,
+            "knowledge_gap": not bool(lines) or partial_source_list or partial_user_description or partial_definition_context, "message": "SIRIUS: " + message,
             "response": "SIRIUS: " + message}
 
 def _collect_evidence(request, entities, edges):
@@ -929,8 +1001,8 @@ def _collect_evidence(request, entities, edges):
                         _provenance(record, {}), voted_negative(record))
         return tuple(rows)
     priorities = {
-        ("what", "definition"): ("definition_brief", "definition", "zhrnutie", "text", "envoy_aspect_definition"),
-        OVERVIEW: ("zhrnutie", "overview", "definition_brief", "definition", "text", "overview_intro"),
+        ("what", "definition"): ("definition_brief", "definition", "envoy_aspect_definition", "zhrnutie", "summary", "text", "overview", "overview_intro"),
+        OVERVIEW: ("definition_brief", "definition", "zhrnutie", "summary", "overview", "text", "overview_intro"),
         ("how", "formation"): ("formation_process", "proces_vzniku", "formation", "vznik", "envoy_aspect_formation_process"),
     }
     preferred = next((name for name in priorities.get(aspect, ()) if attrs.get(name)), None)
@@ -945,10 +1017,16 @@ def _collect_evidence(request, entities, edges):
         preferred = None
     for label, value in fields:
         if aspect == ("what", "definition") and rows:
-            break
+            from .definition_context import SHARED_FIELDS, classify, SUMMARY_DEFINITION
+            if any(e.predicate not in SHARED_FIELDS or (classify(e,entity,request.language) or (None,))[0]==SUMMARY_DEFINITION for e in rows):
+                break
         name = normalize(label)
         extra = aspect == OVERVIEW and name in OVERVIEW_DETAILS
-        if (preferred is not None and label != preferred and not extra) or name not in ATTRIBUTES.get(aspect, ()):
+        # A legacy preferred text may coexist with a better sourced summary.
+        # Read both through the same inventory; keep the additional source
+        # only if the independent definition relevance classifier accepts it.
+        shared_secondary=aspect==OVERVIEW and name in {"zhrnutie","overview","summary","overview_intro","text"} and label!=preferred
+        if (preferred is not None and label != preferred and not extra and not shared_secondary) or name not in ATTRIBUTES.get(aspect, ()):
             continue
         for item in value if isinstance(value, list) else [value]:
             record = item if isinstance(item, dict) else {"text": item}
@@ -985,12 +1063,38 @@ def _collect_evidence(request, entities, edges):
                     provenance = {"origin": ("Stored via Envoy (article not recorded)"
                                              if request.language == "EN" else
                                              "Uložené cez Envoy (článok nezaznamenaný)")}
-            negative = voted_negative(record)
+            if label in {"zhrnutie","summary","overview","overview_intro","text"}:
+                provenance={**provenance,**{k:v for k,v in record.items() if isinstance(v,str) and k in {"origin","title","article_title","source_url","verification_status"}}}
+                stored = attrs.get(label+"_provenance")
+                if isinstance(stored,dict):
+                    if not final_record(stored):
+                        continue
+                    provenance={**provenance,**{k:v for k,v in stored.items() if isinstance(v,str) and k in {"origin","title","article_title","source_url","verification_status"}}}
+                if label=="zhrnutie" and attrs.get("stav")=="obohatené_cez_envoy":
+                    provenance["legacy_acquisition"]="stored_envoy"
+                if aspect == ("what","definition") or shared_secondary:
+                    from .definition_context import classify,LEGACY_CONTEXT
+                    candidate=Evidence("candidate",request.language,entity,"attribute",label,text.strip(),tuple(provenance.items()),voted_negative(record))
+                    classified=classify(candidate,entity,request.language)
+                    if classified is None or (shared_secondary and classified[0]==LEGACY_CONTEXT):
+                        continue
+            negative = voted_negative(record) or (isinstance(attrs.get(label+"_provenance"),dict) and voted_negative(attrs[label+"_provenance"]))
             if extra and not negative:
                 if detail_count >= OVERVIEW_MAX_DETAILS:
                     continue
                 detail_count += 1
             add(entity, "attribute", label, text.strip(), provenance, negative)
+
+    if aspect==OVERVIEW:
+        from .definition_context import SHARED_FIELDS,classify,LEGACY_CONTEXT
+        def priority(item):
+            if item.predicate in {"definition_brief","definition"}:return 0
+            found=classify(item,entity,request.language) if item.predicate in SHARED_FIELDS else None
+            if found and found[0]!=LEGACY_CONTEXT:return 1
+            if item.predicate in SHARED_FIELDS:return 2
+            return 3
+        from dataclasses import replace
+        rows=[replace(item,id=f"E{i}") for i,item in enumerate(sorted(rows,key=priority),1)]
 
     # An empty/rejected historical preferred field must not hide a later
     # audited, explicitly typed Envoy record for the same topic.
@@ -1020,7 +1124,7 @@ def _collect_evidence(request, entities, edges):
                   or (e["target"] in entities and overview_relation(e["relation"], request.language))))
             or (e["target"] == entity and e["source"] in entities
                 and e["source"] != entity and taxonomy_relation(e["relation"])))]
-    elif aspect == ("what", "definition") and not rows:
+    elif aspect == ("what", "definition") and (not rows or all(e.predicate in {"overview_intro","overview","zhrnutie","summary","text"} for e in rows)):
         from .explanation_contract import definition_relation
         from .user_definition import copula_language, record_sources, user_marker
         selected = [e for e in edges if final_record(e) and e["source"] == entity
@@ -1064,6 +1168,14 @@ def _collect_evidence(request, entities, edges):
     for edge in selected:
         add(edge["source"], "relation", edge["relation"], edge["target"], _provenance(edge, entities),
             voted_negative(edge))
+    if aspect == ("what", "overview") and not rows:
+        from .user_definition import record_sources
+        for edge in edges:
+            if edge["source"]!=entity or not final_record(edge):continue
+            sources=record_sources(edge,request.language)
+            if sources is not None:
+                add(entity,"relation",edge["relation"],edge["target"],sources,
+                    voted_negative(edge) or edge.get("negative") is True)
     if aspect == ("what", "overview"):
         children = sorted({e["source"] for e in selected if e["target"] == entity
                            and taxonomy_relation(e["relation"]) and not voted_negative(e)})[:3]
