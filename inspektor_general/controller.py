@@ -707,6 +707,9 @@ class InspectorGeneral:
             if has_parentheses or plain_definition:
                 try:
                     entities, edges = knowledge_view(graph, language), _edges(graph)
+                    if plain_definition:
+                        from .question_answering import reference_topic_view
+                        entities=reference_topic_view(entities,graph,language,topic)
                     if has_parentheses and not balanced_parentheses(topic):
                         closed = topic + ")"
                         exact_candidates = [entity for entity in entities

@@ -20,6 +20,9 @@ RULE_NAMES = {
     "documented_phase": ("doložený vzťah skupenstva", "documented phase relation"),
     "geometry_dimension_distinction": ("rozlíšenie priestorových rozmerov", "distinction by spatial dimensions"),
     "structured_reference": ("odvodenie z doložených štruktúrovaných údajov", "structured reference proof"),
+    "sourced_summary_definition": ("definičná veta z doloženého zhrnutia","defining sentence from sourced summary"),
+    "sourced_overview_context": ("čiastočné vysvetlenie, nie úplná definícia","partial explanation, not a complete definition"),
+    "legacy_overview_context": ("starší uložený opis, zdroj neúplný","legacy stored description, source incomplete"),
     "quantified_membership": ("kvantifikovaný logický dôkaz", "quantified logical proof"),
     "documented_chemical_identity_comparison": ("porovnanie doloženej chemickej identity", "comparison of documented chemical identities"),
     "sourced_cuisine_membership": ("zaradenie podľa uloženého článku", "membership from a stored article"),
@@ -97,6 +100,11 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
             text = f"{c.subject} — {'is present in' if en else 'nachádza sa v'} → {c.value}."
         elif c.rule == RELATED_DESCRIPTION:
             text = f"{c.subject}: {c.value}"
+        elif c.rule in {"sourced_summary_definition","sourced_overview_context","legacy_overview_context"}:
+            labels={"sourced_summary_definition":("Definícia z doloženého zhrnutia: ","Definition from a sourced summary: "),
+                    "sourced_overview_context":("Čiastočné vysvetlenie: ","Partial explanation: "),
+                    "legacy_overview_context":("Starší uložený opis (zdroj nie je úplne doložený): ","Legacy stored description (source not fully documented): ")}
+            text=labels[c.rule][int(en)]+c.value
         elif c.rule in {USER_DEFINITION, USER_DESCRIPTION}:
             subject = c.subject[:1].upper() + c.subject[1:]
             predicate = "sú" if not en and c.predicate=="su" else c.predicate
@@ -126,7 +134,7 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
             text = items[0].text()
         compact = request.aspect in {("what", "overview"), CONDITIONAL_CAUSE}
         sources = list(dict.fromkeys(value for item in items for name, value in item.sources
-                                     if name not in {"evidence", "verification_status", "learned_language", "learning_method", "source_list_size", "alias_name", "alias_evidence", "alias_binding"}
+                                     if name not in {"evidence", "verification_status", "learned_language", "learning_method", "source_list_size", "alias_name", "alias_evidence", "alias_binding", "legacy_acquisition"}
                                      and (not compact or "url" not in name)))
         sources = ["unknown source" if en and s == "neznámy" else s for s in sources]
         if request.aspect == ("what", "overview") and c.predicate not in {"overview_intro", "zhrnutie", "overview", "definition", "definition_brief", "text"}:

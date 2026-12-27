@@ -21,7 +21,7 @@ class NarrowerAliasTests(unittest.TestCase):
         ):
             with self.subTest(lang=lang):
                 graph = self.fx.app.kg_sk if lang == "sk" else self.fx.app.kg_en
-                graph.add_entity(specific, {"zhrnutie": definition, "summary": definition})
+                graph.add_entity(specific, {"zhrnutie": {"text": definition, "origin": "fixture", "source_url": "https://example.invalid/fixture"}, "summary": definition})
                 for alias in aliases:
                     graph.add_entity(alias, {"type": "alias"})
                     graph.add_relation(alias, "alias", specific)
