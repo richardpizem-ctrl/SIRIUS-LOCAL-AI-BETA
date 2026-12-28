@@ -222,6 +222,9 @@ class EnvoyExecutionLayer5:
                 titles = data[1] if len(data) > 1 else []
 
                 if titles:
+                    from .envoy_meanings import competing_titles
+                    options=competing_titles(search_term,titles)
+                    if options:return search_term,options
                     # 1. Presná zhoda bez ohľadu na diakritiku
                     for title in titles:
                         t_low = title.lower()
@@ -565,9 +568,12 @@ class EnvoyExecutionLayer5:
 
         if is_internal_query:
             if not qualification:
-                resolved_title, _ = self._resolve_wikipedia_title(
+                resolved_title, alternatives = self._resolve_wikipedia_title(
                     entity_name, headers, wiki_lang=wiki_lang, approved_url=approved_url
                 )
+                if alternatives and not (formation_query or habitat_query):
+                    return {"status":"envoy-ambiguous","envoy_choices":alternatives,
+                            "error":"Choose a specific article." if is_en else "Vyber konkrétny článok."}
             if not resolved_title:
                 resolved_title = entity_name
             if qualification:
@@ -634,6 +640,11 @@ class EnvoyExecutionLayer5:
 
                             s_data = r_search.json()
                             s_titles = s_data[1] if len(s_data) > 1 else []
+                            from .envoy_meanings import competing_titles
+                            alternatives=competing_titles(entity_name or resolved_title,s_titles)
+                            if alternatives and not (formation_query or habitat_query):
+                                return {"status":"envoy-ambiguous","envoy_choices":alternatives,
+                                        "error":"Choose a specific article." if is_en else "Vyber konkrétny článok."}
                             eligible = list(dict.fromkeys(
                                 title for title in s_titles
                                 if self._is_safe_title_match(entity_name or resolved_title, title)
@@ -804,8 +815,10 @@ class EnvoyExecutionLayer5:
                         if not excerpt or not provenance:
                             return {
                                 "status": "envoy-incomplete",
-                                "error": ("No complete text or recorded article URL; nothing was saved." if is_en else
-                                          "Chýba úplný text alebo presný odkaz na článok; nič som neuložil."),
+                                "error": (("No recorded article URL; nothing was saved." if is_en else
+                                           "Chýba presný odkaz na článok; nič som neuložil.") if not provenance else
+                                          ("No complete text; nothing was saved." if is_en else
+                                           "Chýba úplný text; nič som neuložil.")),
                             }
                 except Exception as e:
                     log5(f"[EnvoyExecutionLayer5] Failed to parse Wikipedia JSON: {e}")
@@ -860,12 +873,17 @@ class EnvoyExecutionLayer5:
             if is_internal_query:
                 # The generic HTML normalizer can write semantic nodes before
                 # Runtime validates a definition. Keep article ingestion read-only here.
+                # Reuse documented spelling forms; the write gate independently
+                # checks their exact shape and provenance, never an open fuzzy
+                # similarity. Redirects alone do not authorize any alias.
+                forms=self.PHONETIC_AND_ACCENT_MAP_EN if is_en else self.PHONETIC_AND_ACCENT_MAP_SK
+                known_form=forms.get(entity_name.casefold()) or forms.get(self._strip_accents(entity_name.casefold()))
+                documented=bool(known_form and self._strip_accents(known_form.casefold())==
+                                self._strip_accents(final_title.casefold()) and entity_name.casefold()!=final_title.casefold())
                 normalized = {
                     "title": final_title, "summary": excerpt, "provenance": provenance,
-                    "scoped": qualification is not None or confirmed_redirect or (
-                        not is_en and entity_name.casefold() == "poranenie meniskusu"
-                        and final_title.casefold() == "poranenie menisku"
-                    ),
+                    "scope_kind": ("qualified" if qualification else "documented_form" if documented
+                                   else "redirect" if confirmed_redirect else "exact"),
                 }
             else:
                 normalized = self.normalizer.normalize(raw_data)

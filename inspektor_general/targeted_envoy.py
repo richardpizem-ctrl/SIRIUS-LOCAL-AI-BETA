@@ -1,5 +1,6 @@
 """Session-scoped use of approved, typed Envoy evidence."""
 from dataclasses import dataclass
+from copy import deepcopy
 import os
 import re
 from pathlib import Path
@@ -156,7 +157,7 @@ def offer(runtime, graph, result, question, raw_text):
     return Offer(result["entity"], dict(question), raw_text, monotonic() + 120)
 
 
-def _save_candidate(runtime, graph, language, overlay, entity):
+def _save_candidate(runtime, graph, language, overlay, entity, *, alias=None):
     """Make disk publication precede the in-memory update under the caller's lock."""
     from runtime5.kg_export_import_5 import KGExportImport5
     path = Path(runtime.en_file if language == "EN" else runtime.sk_file).resolve()
@@ -168,6 +169,10 @@ def _save_candidate(runtime, graph, language, overlay, entity):
             return False
         os.replace(temporary, path)
         graph.entities[entity] = overlay.entities[entity]
+        if alias:
+            graph.entities[alias] = overlay.entities[alias]
+            graph.relations = overlay.relations
+            graph.relation_index = overlay.relation_index
         return True
     except OSError:
         return False
@@ -178,6 +183,67 @@ def _save_candidate(runtime, graph, language, overlay, entity):
             except OSError:
                 pass
 
+
+@dataclass(frozen=True)
+class AspectWrite:
+    offer: Offer
+    source: tuple
+    excerpt: str
+    aspect: str
+    language: str
+    expires: float
+
+def _aspect_result(runtime, candidate, language, *, save=False):
+    from .envoy_write_guard import _source_valid
+    graph=runtime.kg_en if language=="EN" else runtime.kg_sk
+    en=language=="EN"
+    entity=candidate.offer.entity
+    def failure(sk,english,status="NOT_FOUND"):
+        text="SIRIUS [Envoy]: "+(english if en else sk)
+        return dict(entity=entity,status=status,message=text,response=text)
+    if candidate.language!=language or monotonic()>=candidate.expires:
+        return failure("Ponuka uloženia vypršala. Nič som neuložil.","The save offer expired. Nothing was saved.","EXPIRED")
+    source=dict(candidate.source)
+    if not exact_source(source,entity,language) or not _source_valid(source,source.get("article_title"),language):
+        return failure("Zdroj nezodpovedá pojmu.","The source does not match the topic.")
+    from runtime5.envoy_normalizer_5 import complete_article_excerpt
+    if complete_article_excerpt(candidate.excerpt,len(candidate.excerpt))!=candidate.excerpt:
+        return failure("Neúplný podklad.","Incomplete evidence.")
+    if candidate.aspect=="definition":
+        # In a known topic, reject an unrelated defining sentence, as in the
+        # shared definition gate. The source title alone is not evidence.
+        from .envoy_write_guard import make_sense
+        if make_sense(entity,{"title":source["article_title"],"summary":candidate.excerpt,
+                             "provenance":source,"scope_kind":"exact"},language) is None:
+            return failure("Definícia nezodpovedá pojmu.","The definition does not match the topic.")
+    def answer(snapshot):
+        return answer_question(snapshot,candidate.offer.question,language,
+                               context_entity=entity,raw_text=candidate.offer.raw_text)
+    with graph.write_lock:
+        current=answer(graph)
+        if current.get("entity")!=entity or not missing_aspect(current):
+            return current
+        record=graph.entities.get(entity)
+        if not isinstance(record,dict) or not isinstance(record.get("attributes"),dict):
+            return failure("Pojem sa nedá bezpečne uložiť.","The topic cannot be saved safely.","ERROR")
+        key="envoy_aspect_"+candidate.aspect
+        if key in record["attributes"]:
+            return failure("Existujúci záznam som neprepísal.","The existing record was left unchanged.","ERROR")
+        attrs={**record["attributes"],key:{"text":candidate.excerpt,**source}}
+        overlay=SimpleNamespace(entities={**graph.entities,entity:{**record,"attributes":attrs}},
+            relations=graph.relations,quality_quarantine=getattr(graph,"quality_quarantine",[]))
+        grounded=answer(overlay)
+        trace=grounded.get("audit_trace") or {}
+        if trace.get("verdict")!="audited" or not trace["claims"] or not any(c["predicate"]==key for c in trace["claims"]):
+            return failure("Podklad neprešiel kontrolou. Nič som neuložil.","The evidence did not pass the audit. Nothing was saved.")
+        if save:
+            if not _save_candidate(runtime,graph,language,overlay,entity):
+                return failure("Podklad sa nepodarilo uložiť. Graf som nezmenil.","The evidence could not be saved. The graph was not changed.","ERROR")
+            return grounded
+        question=(f"Is this the intended meaning of '{entity}'? Save this evidence from '{source['article_title']}'? [YES/NO]"
+                  if en else f"Je toto význam pojmu „{entity}“, ktorý myslíš? Uložiť podklad z článku „{source['article_title']}“? [ÁNO/NIE]")
+        msg=grounded["message"]+"\n"+("Nothing has been saved. " if en else "Nič som neuložil. ")+question
+        return {**grounded,"status":"pending_confirmation","message":msg,"response":msg,"envoy_write_candidate":candidate}
 
 def approved_lookup(runtime, pending, language):
     graph = runtime.kg_en if language == "EN" else runtime.kg_sk
@@ -213,22 +279,8 @@ def approved_lookup(runtime, pending, language):
             or not isinstance(excerpt, str) or not excerpt.strip() or len(excerpt) > 450):
         return failure("Pre požadovaný údaj som nenašiel použiteľný podklad. Nič som neuložil.",
                        "No usable evidence for that specific question. Nothing was saved.")
-    record = graph.entities.get(entity)
-    if not isinstance(record, dict) or not isinstance(record.get("attributes"), dict):
-        return failure("Pojem sa nedá bezpečne uložiť.", "The topic cannot be saved safely.", "ERROR")
-    key = "envoy_aspect_" + aspect
-    if key in record["attributes"]:
-        return failure("Existujúci záznam som neprepísal.", "The existing record was left unchanged.", "ERROR")
-    attrs = {**record["attributes"], key: {"text": excerpt, **source}}
-    overlay = SimpleNamespace(entities={**graph.entities, entity: {**record, "attributes": attrs}},
-                              relations=graph.relations, quality_quarantine=getattr(graph, "quality_quarantine", []))
-    grounded = answer(overlay)
-    trace = grounded.get("audit_trace") or {}
-    if (trace.get("verdict") != "audited" or not trace["claims"]
-            or not any(c["predicate"] == key for c in trace["claims"])):
-        return failure("Podklad neprešiel kontrolou. Nič som neuložil.",
-                       "The evidence did not pass the audit. Nothing was saved.")
-    if not _save_candidate(runtime, graph, language, overlay, entity):
-        return failure("Podklad sa nepodarilo uložiť. Graf som nezmenil.",
-                       "The evidence could not be saved. The graph was not changed.", "ERROR")
-    return grounded
+    candidate=AspectWrite(deepcopy(pending),tuple(source.items()),excerpt,aspect,language,monotonic()+120)
+    return _aspect_result(runtime,candidate,language)
+
+def commit_aspect(runtime,candidate,language):
+    return _aspect_result(runtime,candidate,language,save=True)

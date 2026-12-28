@@ -32,7 +32,8 @@ _ABBREVIATION = re.compile(
 
 def disambiguation_intro(text):
     return bool(re.match(
-        r"(?is)^\s*[^.!?\n:]{1,120}\s(?:môže\s+(?:byť|označovať)|may\s+(?:refer to|mean))\s*:",
+        r"(?is)^\s*(?:[^.!?\n:]{1,120}\s(?:môže\s+(?:byť|označovať)|may\s+(?:refer to|mean))\s*(?::|\b)|"
+        r"[^.!?\n]{0,160}\b(?:rozlišovacia stránka|disambiguation page)\b)",
         text,
     ))
 
@@ -685,8 +686,9 @@ class EnvoyNormalizer5:
         full_text = re.sub(r"\s+", " ", full_text).strip()
         full_text = self.cleaner.clean_text(full_text)
 
-        if title:
-            self._extract_and_store_semantic_nodes(title, full_text)
+        # Normalization is strictly read-only. Arbitrary HTML is not a
+        # reviewed graph premise; never create semantic nodes or attributes
+        # as a side effect of extracting text.
 
         summary = self._clean_and_truncate_summary(full_text, max_chars=450) if full_text else ""
         content = full_text[:MAX_CONTENT] if full_text else ""

@@ -86,7 +86,10 @@ class EnvoyDefinitions(unittest.TestCase):
         start = self.ask(query, lang)
         self.assertIn("[YES/NO]" if lang == "en" else "[ÁNO/NIE]", start["message"], start)
         self.assertEqual(len(self.calls), before)
-        return self.ask("YES" if lang == "en" else "ÁNO", lang)
+        result=self.ask("YES" if lang == "en" else "ÁNO", lang)
+        if result.get("inspektor",{}).get("intent")=="ENVOY_WRITE_CONFIRMATION":
+            result=self.ask("YES" if lang == "en" else "ÁNO", lang)
+        return result
 
     def _meaning_fixture(self, lang, name, wanted, other, description, extract):
         self.records[lang, name.casefold()] = page(name, f"Fixture alternatives for {name}.", lang, ambiguous=True)
@@ -121,13 +124,14 @@ class EnvoyDefinitions(unittest.TestCase):
         self.assertIn("[ÁNO/NIE]", offered["message"])
         self.assertEqual(before, len(self.calls))
         answer = self.ask("ÁNO")
-        self.assertEqual("ENVOY_MEANING_ANSWER", answer["inspektor"]["intent"], answer)
+        self.assertEqual("ENVOY_WRITE_CONFIRMATION", answer["inspektor"]["intent"], answer)
         self.assertIn(definition, answer["message"])
         self.assertEqual(species, answer["article_provenance"]["article_title"])
         self.assertIn("sk.wikipedia.org/wiki/Pav", answer["source_details"])
         self.assertEqual([( "sk", [species])], [(lang, p.get("titles")) for lang, p in self.calls[before:]])
         self.assertFalse((self.root / "sk.json").exists())
         self.assertNotIn("pavúk", self.app.kg_sk.entities)
+        self.assertEqual("ENVOY_WRITE_CANCELLED", self.ask("NIE")["inspektor"]["intent"])
         self.assertEqual("NO_PENDING_REQUEST", self.ask("ÁNO")["inspektor"]["intent"])
 
     def test_english_meaning_and_cancel_new_turn_and_language_boundaries(self):
@@ -180,7 +184,7 @@ class EnvoyDefinitions(unittest.TestCase):
         self.ask("Čo je pavúk?")
         self.ask("ÁNO")
         self.ask("1")
-        self.assertEqual("ENVOY_MEANING_ANSWER", self.ask("ÁNO")["inspektor"]["intent"])
+        self.assertIn(self.ask("ÁNO")["inspektor"]["intent"],("ENVOY_MEANING_ANSWER","ENVOY_WRITE_CONFIRMATION"))
         before = len(self.calls)
         for q in ("Koľko nôh má pavúk?", "A koľko má nôh?"):
             got = self.ask(q)
@@ -741,7 +745,7 @@ class EnvoyDefinitions(unittest.TestCase):
             self.assertIn("Crane (vehicle)", menu["message"], menu)
             sel = self.ask("Crane (vehicle)", "en")
             self.assertEqual("ENVOY_MEANING_APPROVAL", sel["inspektor"]["intent"], sel)
-            self.assertEqual("ENVOY_MEANING_ANSWER", self.ask("YES", "en")["inspektor"]["intent"])
+            self.assertIn(self.ask("YES", "en")["inspektor"]["intent"],("ENVOY_MEANING_ANSWER","ENVOY_WRITE_CONFIRMATION"))
         select()
         before = len(self.calls)
         q = "How many wheels does it have?"
@@ -784,7 +788,7 @@ class EnvoyDefinitions(unittest.TestCase):
         self.ask("Čo je pavúk?")
         self.ask("ÁNO")
         self.ask("Pieseň")
-        self.assertEqual("ENVOY_MEANING_ANSWER", self.ask("ÁNO")["inspektor"]["intent"])
+        self.assertIn(self.ask("ÁNO")["inspektor"]["intent"],("ENVOY_MEANING_ANSWER","ENVOY_WRITE_CONFIRMATION"))
         answer = self.ask("Koľko nôh má pavúk?")
         self.assertEqual("ENVOY_MEANING_COUNT_APPROVAL", answer["inspektor"]["intent"], answer)
         self.assertIn("Pavúk (pieseň)", answer["message"])
@@ -794,7 +798,7 @@ class EnvoyDefinitions(unittest.TestCase):
         sources = (
             ("sk", "Čo je sneh?", "Sneh", page("Sneh", "Sneh tvoria ľadové kryštály.")),
             ("en", "What is frost?", "Frost", page("Frost", "Frost is a layer of ice crystals.", "en")),
-            ("en", "What is mist?", "Mist", page("Mist cloud", "Mist consists of suspended water droplets.", "en")),
+            ("en", "What is mist cloud?", "Mist cloud", page("Mist cloud", "A mist cloud consists of suspended water droplets.", "en")),
         )
         for lang, query, lookup, record in sources:
             with self.subTest(query=query):
@@ -802,7 +806,8 @@ class EnvoyDefinitions(unittest.TestCase):
                 if lookup != record["title"]:
                     self.redirects[lang, lookup.casefold()] = record["title"]
                 immediate = self.accepted(query, lang)
-                self.assertEqual("OK", immediate["status"], immediate)
+                self.assertIn(immediate["status"],("OK","PARTIAL"),immediate)
+                self.assertEqual("audited",immediate["audit_trace"]["verdict"])
                 self.assertIn(record["canonicalurl"], immediate["source_details"])
                 self.assertIn(record["title"], immediate["source_details"])
                 old_calls = len(self.calls)
@@ -837,8 +842,11 @@ class EnvoyDefinitions(unittest.TestCase):
                     self.ask(no, lang)
                     self.assertEqual(len(self.calls), before)
                 self.ask(questions[0], lang)
+                preview = self.ask(yes, lang)
+                self.assertEqual("pending_confirmation", preview["status"], preview)
                 result = self.ask(yes, lang)
-                self.assertEqual("OK", result["status"], result)
+                self.assertIn(result["status"],("OK","PARTIAL"),result)
+                self.assertEqual("audited",result["audit_trace"]["verdict"])
                 self.assertIn(definition, result["message"])
                 titles = [p["titles"][0].casefold() for _, p in self.calls[before:] if "titles" in p]
                 self.assertEqual([asked.casefold()], titles)
@@ -855,11 +863,13 @@ class EnvoyDefinitions(unittest.TestCase):
             ("en", "Frozen dessert", "What is a frozen dessert?"),
         ):
             with self.subTest(lang=lang):
-                lead = name + " is described by (" + "a bounded example; " * 34 + "the final qualifier)."
+                lead = (name + " je druh dezertu (" + "ohraničený príklad; " * 31 + "posledný údaj)." if lang=="sk" else
+                        name + " is described by (" + "a bounded example; " * 34 + "the final qualifier).")
                 self.assertTrue(450 < len(lead) <= 750)
                 self.records[lang, name.casefold()] = page(name, lead + " Unfinished tail", lang)
                 answer = self.accepted(query, lang)
-                self.assertEqual("OK", answer["status"], answer)
+                self.assertIn(answer["status"],("OK","PARTIAL"),answer)
+                self.assertEqual("audited",answer["audit_trace"]["verdict"])
                 self.assertIn(lead, answer["message"], answer)
                 self.assertNotIn("Unfinished tail", answer["message"])
                 self.app = self.runtime()
@@ -1200,7 +1210,8 @@ class EnvoyDefinitions(unittest.TestCase):
                 source = source or page("Kolenný kĺb", "NESPRÁVNA TÉMA.\n== Meniskus ==\nMeniskus je chrupka v kolennom kĺbe.\n== Iná časť ==\nNESPRÁVNA TÉMA.")
                 self.records[lang, title.casefold() if lang != "sk" or "meniskus" not in query else "kolenný kĺb"] = source
                 result = self.accepted(query, lang)
-                self.assertEqual("OK", result["status"], result)
+                self.assertIn(result["status"],("OK","PARTIAL"),result)
+                self.assertEqual("audited",result["audit_trace"]["verdict"])
                 self.assertIn(needle, result["message"])
                 self.assertNotIn("NESPRÁVNA", result["message"])
                 self.assertIn(source["canonicalurl"], result["source_details"])

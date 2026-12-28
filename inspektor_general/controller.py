@@ -21,6 +21,7 @@ class ConversationSession:
     pending_directory: str | None = None
     pending_self: bool = False
     pending_envoy_aspect: object = None
+    pending_envoy_write: object = None
     unverified_claim: object = None
     pending_claim_sources: object = None
     pending_topic_clarification: dict | None = None
@@ -205,6 +206,12 @@ class InspectorGeneral:
             session = self.sessions.setdefault(key, ConversationSession())
             self._load(session)
             try:
+                # A write decision is session/channel/language-scoped and consumed
+                # on every turn, even an invalid/expired confirmation.
+                pending_write, session.pending_envoy_write = session.pending_envoy_write, None
+                for other_key, other in self.sessions.items():
+                    if other_key[:2] == key[:2] and other_key != key:
+                        other.pending_envoy_write = None
                 # A non-confirmation turn (including greetings and provenance
                 # requests handled above the legacy router) ends the old offer.
                 consent_words = {"yes", "no"} if en else {"áno", "ano", "nie"}
@@ -274,7 +281,21 @@ class InspectorGeneral:
                         "V tejto relácii ešte nemám predchádzajúcu odpoveď.")
                     extra = {"audit_trace": deepcopy(session.last_source_trace)} if session.last_source_trace else {}
                     return self.reply(message, language, "PROVENANCE", source_details=message, answer_state="source_only", **extra)
-                result = self._process({**data, "input": text}, text, norm, language, session, social_turn=social_turn, original_input=original_text)
+                if pending_write is not None and "logical_confirmation" not in data and original_text.casefold() in consent_words:
+                    self._clear_pending()
+                    if original_text.casefold() == ("no" if en else "nie"):
+                        result = self.reply("Nothing was saved." if en else "Nič som neuložil.",language,"ENVOY_WRITE_CANCELLED")
+                    else:
+                        from .envoy_write_guard import commit
+                        result = commit(self.runtime,pending_write,language)
+                        result["inspektor"] = {"intent":"ENVOY_WRITE_RESULT","language":language}
+                else:
+                    result = self._process({**data, "input": text}, text, norm, language, session, social_turn=social_turn, original_input=original_text)
+                if isinstance(result,dict):
+                    write = result.pop("envoy_write_candidate",None)
+                    if write is not None:
+                        session.pending_envoy_write=write
+                        result["inspektor"]={"intent":"ENVOY_WRITE_CONFIRMATION","language":language}
                 if text != original_text and isinstance(result, dict):
                     result["question_surface"] = {"original": original_text, "interpreted": text}
                 if isinstance(result, dict):
@@ -883,6 +904,14 @@ class InspectorGeneral:
                 if (result.get("status") == "envoy-success" and isinstance(excerpt, str)
                         and excerpt.strip() and exact_source(source, row["title"], language)):
                     session.selected_envoy_meaning = (topic, row["title"], now + 300)
+                    # Preserve the selected meaning for dialogue/counts. A
+                    # distinct, precise article may be saved via another YES.
+                    from .envoy_write_guard import make_sense, _result
+                    if normalize(topic)!=normalize(row["title"]):
+                        candidate=make_sense(topic,{"title":row["title"],"summary":excerpt,
+                            "provenance":source,"scope_kind":"selected"},language)
+                        if candidate is not None:
+                            return _result(candidate,language)
                     return self.reply(excerpt, language, "ENVOY_MEANING_ANSWER",
                                       entity=row["title"].casefold(), response_source="wikipedia_envoy",
                                       article_provenance=source)

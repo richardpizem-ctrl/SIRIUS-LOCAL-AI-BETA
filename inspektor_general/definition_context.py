@@ -25,7 +25,7 @@ def _first_sentence(value,limit=500):
         if s.endswith(("!","?")):return ""
     return ""
 
-def _topic_predicate(sentence,entity,language):
+def _topic_predicate(sentence,entity,language,allow_alternate=False):
     # Same shared grammatical forms as the question resolver, not substrings.
     # Parenthetical qualifiers may follow the exact subject; do not strip an
     # arbitrary narrower name or a first mention of a different subject.
@@ -38,6 +38,13 @@ def _topic_predicate(sentence,entity,language):
     for name in sorted(variants,key=lambda t:(-len(t),t)):
         match=re.match(re.escape(name)+r"(?: \([^()]{0,150}\))? (.+)",normalized)
         if match:return match[1]
+        if allow_alternate:
+            # Explicit, delimited alternate name in a sourced article. Never
+            # strip an unrestricted comma clause as though it were a subject.
+            indicator=(r"also known as|also called" if language=="EN" else
+                       r"znamy aj ako|znama aj ako|zname aj ako|nazyvany aj|nazyvana aj|nazyvane aj|tiez nazyvany|tiez nazyvana")
+            alias=re.match(re.escape(name)+r", (?:"+indicator+r") [^,]{1,100}, (.+)",normalized)
+            if alias:return alias[1]
     return ""
 
 def _definition(tail,language):
@@ -122,9 +129,16 @@ def classify(e,entity,language):
                 if not any(k in params for k in ("curid","oldid","title")):return None
                 if "title" in params and key(params["title"][0].replace("_"," "))!=key(title):return None
             else:return None
+    # An explicitly qualified article title is a scoped identity; its
+    # opening sentence often uses the bare label within that article.
+    if stored_envoy and traceable and key(source.get("article_title",""))==key(entity):
+        match=re.fullmatch(r"(.+) \([^()]+\)",entity)
+        if match:
+            topic_label=match[1]
+            historical_scope=True
     first=_first_sentence(e.value,750 if stored_envoy else 500)
     if not first:return None
-    tail=_topic_predicate(first,topic_label,language)
+    tail=_topic_predicate(first,topic_label,language,allow_alternate=stored_envoy and traceable)
     if traceable:
         if not historical_scope and _definition(tail,language):return SUMMARY_DEFINITION,first
         if _intro(tail,language):return PARTIAL_CONTEXT,first
@@ -134,7 +148,7 @@ def classify(e,entity,language):
         # into a reliable definition or typed graph edge.
         if stored_envoy and tail and not re.match(
                 r"^(?:is measured|are measured|is located|are located|sa meria|sa nachadza|je v kapitole|je kapitola|is a chapter|is a note|je poznamka|is not|are not|nie je|nie su|je nie)\b",tail):
-            if re.match(r"^(?:je|su|is|are|tvori|tvoria|meni|menia|consists? of|denotes?|represents?|describes?) ",tail):
+            if re.match(r"^(?:je|su|is|are|tvori|tvoria|meni|menia|obsahuje|zahrna|pouziva|patri medzi|includes?|contains?|uses?|belongs? to|consists? of|denotes?|represents?|describes?) ",tail):
                 return PARTIAL_CONTEXT,first
         return None
     # The previously imported local/Envoy summary may be displayed as
