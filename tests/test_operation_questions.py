@@ -130,8 +130,8 @@ class OperationTests(unittest.TestCase):
     def test_relation_must_be_explicit_and_keep_provenance(self):
         self.sk.entities['model'] = {}
         self.sk.relations = [
-            {'source':'model', 'relation':'funguje pomocou', 'target':'mechanizmu', 'source_url':'test-mechanizmus'},
-            {'source':'model', 'relation':'funguje vďaka', 'target':'podmienke', 'source_url':'test-podmienka'},
+            {'source':'model', 'relation':'funguje pomocou', 'target':'mechanizmu', 'source_url':'https://example.invalid/test-mechanizmus'},
+            {'source':'model', 'relation':'funguje vďaka', 'target':'podmienke', 'source_url':'https://example.invalid/test-podmienka'},
             {'source':'model', 'relation':'súvisí s', 'target':'nesúvisiace-s-vysvetlením'}]
         self.assertIn('test-mechanizmus', self.ask('Ako funguje model?')['message'])
         r = self.ask('Prečo funguje model?')

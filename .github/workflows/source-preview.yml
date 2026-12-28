@@ -40,3 +40,4 @@ jobs:
       - run: python -B -m unittest discover -s tests -p test_typed_logic.py -v
       - run: python -B -m unittest discover -s tests -p test_quantifier_inventory.py -v
       - run: python -B -m unittest discover -s tests -p test_shared_definition_context.py -v
+      - run: python -B -m unittest discover -s tests -p test_legacy_audit_gate.py -v

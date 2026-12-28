@@ -471,9 +471,9 @@ class SharedRouting(unittest.TestCase):
                 graph = SimpleNamespace(entities={root: {"definition": "Root description."},
                     child: {"definition": desc}, noise: {"definition": "Unlinked description."},
                     blocked: {"definition": "Rejected description."}}, relations=[
-                        {"source": child, "relation": relation, "target": root},
-                        {"source": blocked, "relation": relation, "target": root},
-                        {"source": blocked, "relation": relation, "target": root, "negated": True},
+                        {"source": child, "relation": relation, "target": root, "source_url": "https://example.invalid/child"},
+                        {"source": blocked, "relation": relation, "target": root, "source_url": "https://example.invalid/conflict"},
+                        {"source": blocked, "relation": relation, "target": root, "negated": True, "source_url": "https://example.invalid/conflict"},
                     ])
                 before = deepcopy(graph)
                 app = self.app(**{lang.lower(): graph})
@@ -549,7 +549,7 @@ class SharedRouting(unittest.TestCase):
                 graph = SimpleNamespace(entities={topic: {"definition": "A stored definition.",
                     "operation_mechanism": {"text": "Stored mechanism.", "origin": "Fixture"}},
                     target: {}}, relations=[
-                        {"source": topic, "relation": rel, "target": target},
+                        {"source": topic, "relation": rel, "target": target, "source_url": "https://example.invalid/explicit"},
                         {"source": topic, "relation": rel, "target": "unknown fragment"},
                         {"source": topic, "relation": "related to", "target": target},
                         {"source": "other", "relation": rel, "target": topic},
@@ -907,8 +907,8 @@ class SharedRouting(unittest.TestCase):
     def test_material_direction_and_slovak_inflection(self):
         g = SimpleNamespace(entities={"drevo":{"definition":"Materiál."},"stolička":{"definition":"Nábytok."},
                                       "lepidlo":{}},
-                            relations=[{"source":"stolička","relation":"vyraba_sa_z","target":"drevo"},
-                                       {"source":"drevo","relation":"vyraba_sa_z","target":"lepidlo"}])
+                            relations=[{"source":"stolička","relation":"vyraba_sa_z","target":"drevo","source_url":"https://example.invalid/chair"},
+                                       {"source":"drevo","relation":"vyraba_sa_z","target":"lepidlo","source_url":"https://example.invalid/wood"}])
         app = self.app(sk=g)
         result = self.ask(app,"Čo sa vyrába z dreva?")
         self.assert_answer(result,"drevo","products_from","drevo")
@@ -918,7 +918,7 @@ class SharedRouting(unittest.TestCase):
 
     def test_followup_with_and_without_context(self):
         g = SimpleNamespace(entities={"drevo":{"definition":"Materiál."},"stolička":{}},
-                            relations=[{"source":"stolička","relation":"vyraba_sa_z","target":"drevo"}])
+                            relations=[{"source":"stolička","relation":"vyraba_sa_z","target":"drevo","source_url":"https://example.invalid/chair"}])
         app = self.app(sk=g)
         self.ask(app,"Čo je drevo?")
         follow = self.ask(app,"Čo sa z nich vyrába?")
@@ -937,7 +937,7 @@ class SharedRouting(unittest.TestCase):
         result = self.ask(app,query)
         self.assertEqual("gap",result["audit_trace"]["verdict"])
         self.assertNotIn("Mliečny výrobok",result["message"])
-        g.relations.append({"source":"syr","relation":"vyraba_sa_z","target":"kravské mlieko"})
+        g.relations.append({"source":"syr","relation":"vyraba_sa_z","target":"kravské mlieko","source_url":"https://example.invalid/cheese"})
         self.assert_answer(self.ask(app,query),"syr","milk_type","kravské mlieko")
         self.assertEqual([],self.legacy)
 
@@ -966,7 +966,7 @@ class SharedRouting(unittest.TestCase):
     def test_english_material_use_composition_and_relation_direction(self):
         g = SimpleNamespace(entities={"violin":{"definition":"A musical instrument.","composition":"body and strings",
                                                "purpose":"making music"},"wood":{"definition":"A material."}},
-                            relations=[{"source":"violin","relation":"made of","target":"wood"}])
+                            relations=[{"source":"violin","relation":"made of","target":"wood","source_url":"https://example.invalid/violin"}])
         app = self.app(en=g)
         for q, name, aspect, value in [
             ("What is a violin made of?", "violin", "material", "wood"),
@@ -979,7 +979,7 @@ class SharedRouting(unittest.TestCase):
         self.assertEqual([],self.legacy)
 
     def test_reverse_denied_relation_does_not_get_rendered(self):
-        row={"source":"violin","relation":"made of","target":"wood"}
+        row={"source":"violin","relation":"made of","target":"wood","source_url":"https://example.invalid/violin"}
         g = SimpleNamespace(entities={"violin":{},"wood":{"definition":"A material."}}, relations=[row,dict(row,negated=True)])
         app = self.app(en=g)
         r=self.ask(app,"What is made from wood?","EN")
