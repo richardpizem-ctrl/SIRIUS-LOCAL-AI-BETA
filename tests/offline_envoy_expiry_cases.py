@@ -168,7 +168,11 @@ class LegacyEnvoyExpiryTests(TestCase):
             }) as workflow:
                 result=app._process_legacy({"input":"Zorunavexonlyfixture","language":lang})
                 workflow.assert_called_once()
-                self.assertEqual("OK",result["status"],result)
+                # A forged unaudited workflow message is now withheld as well
+                # as being unable to create consent.
+                self.assertEqual("NOT_FOUND",result["status"],result)
+                self.assertEqual("gap",result["audit_trace"]["verdict"])
+                self.assertNotIn("Fixture text",result["message"])
                 self.assertFalse(app._awaiting_envoy_confirmation)
         self.assertFalse(self.fx.calls)
 

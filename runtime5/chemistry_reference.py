@@ -93,7 +93,7 @@ def element_facts(entity, english=False, *, reference_name=None):
     origin = "Local periodic table (IUPAC)" if english else "Lokálna periodická tabuľka (IUPAC)"
     facts = [
         {"source": entity, "relation": relation, "target": row[attribute],
-         "provenance": {"origin": origin}}
+         "provenance": {"origin": origin, "source_url": "https://iupac.org/what-we-do/periodic-table-of-elements/"}}
         for attribute, relation in zip(("znacka", "protonove_cislo"), labels)
     ]
     if pair := _LATIN_NAMES.get(row["znacka"]):

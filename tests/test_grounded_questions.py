@@ -109,7 +109,7 @@ class GroundedQuestionsTests(unittest.TestCase):
                               ('EN', 'Why do ice crystals form?', 'ice crystals')]:
             g = SimpleNamespace(entities={name: {'source_url': 'fixture'}}, relations=[
                 {'source': name, 'relation': 'is formed because of' if lang == 'EN' else 'vzniká v dôsledku',
-                 'target': 'CAUSAL_EVIDENCE', 'source_url': 'edge-source'},
+                 'target': 'CAUSAL_EVIDENCE', 'source_url': 'https://example.invalid/edge-source'},
                 {'source': name, 'relation': 'súvisí s', 'target': 'ASSOCIATION_ONLY'}])
             before = deepcopy(g.__dict__)
             result = answer_question(g, parse_question(q, lang), lang)
@@ -158,7 +158,9 @@ with patch.object(socket.socket, 'connect', side_effect=AssertionError('No netwo
     for name in ('sparrow fixture', 'bird fixture', 'animal fixture'):
         runtime.kg_en.add_entity(name, {})
     runtime.kg_en.add_relation('sparrow fixture', 'is a type of', 'bird fixture')
+    runtime.kg_en.relations[-1]['source_url'] = 'https://example.invalid/bird'
     runtime.kg_en.add_relation('bird fixture', 'is a type of', 'animal fixture')
+    runtime.kg_en.relations[-1]['source_url'] = 'https://example.invalid/animal'
     runtime.kg = runtime.kg_sk
     before = json.dumps([runtime.kg_sk.entities, runtime.kg_sk.relations, runtime.kg_en.entities, runtime.kg_en.relations], sort_keys=True)
     baseline = runtime._process_legacy({'input': 'Prečo vznikajú sopky?', 'language': 'SK'})

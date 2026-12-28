@@ -443,6 +443,9 @@ class RuntimeCore:
                     step_obj.kg = self.kg
 
     def _color_log(self, msg: str):
+        from inspektor_general.legacy_gate import DEFER_RENDER
+        if DEFER_RENDER.get():
+            return
         GREEN = "\033[92m"
         RESET = "\033[0m"
         print(f"{GREEN}[ODPOVEĎ PRE PANEL] >>> {msg}{RESET}")
@@ -1095,6 +1098,17 @@ class RuntimeCore:
         self.last_queried_attribute = None
 
     def _process_legacy(self, data: dict):
+        from inspektor_general.legacy_gate import DEFER_RENDER, read_request
+        token=DEFER_RENDER.set(True)
+        try:
+            result=read_request(self, data, self._process_legacy_unchecked(data))
+        finally:
+            DEFER_RENDER.reset(token)
+        if isinstance(result,dict) and result.get("message"):
+            self._color_log(result["message"])
+        return result
+
+    def _process_legacy_unchecked(self, data: dict):
         raw_input = data.get("input", "")
         language = data.get("language", "SK")
         is_en = str(language).upper().startswith("EN")

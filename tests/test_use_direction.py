@@ -22,8 +22,8 @@ class UseDirectionTests(TestCase):
                 graph = self.app.kg_sk if lang == "sk" else self.app.kg_en
                 graph.add_relation(first, relation, tool)
                 graph.add_relation(second, relation, tool)
-                # Factual polar checks require traceable provenance; the inverse
-                # inventory remains usable for discovery even without a source.
+                # Both factual routes now require provenance. A discovery
+                # candidate may remain stored, but is not an audited claim.
                 graph.find_relation(first, relation, tool)["origin"] = "user"
                 graph.add_relation(tool, relation, "force")
                 graph.add_relation("fixture", "related to", tool)
@@ -31,8 +31,12 @@ class UseDirectionTests(TestCase):
                     inverse = self.ask(which, lang)
                     self.assertEqual("OK", inverse["status"], inverse)
                     claims = inverse["audit_trace"]["claims"]
-                    self.assertEqual({first, second}, {c["subject"] for c in claims})
+                    self.assertEqual({first}, {c["subject"] for c in claims})
                     self.assertEqual({tool}, {c["value"] for c in claims})
+                    # The exact same edge becomes usable only with provenance.
+                    graph.find_relation(second, relation, tool)["source_url"] = "https://example.invalid/inverse"
+                    proved = self.ask(which, lang)
+                    self.assertEqual({first, second}, {c["subject"] for c in proved["audit_trace"]["claims"]})
                     single = self.ask(polar, lang)
                     self.assertEqual("OK", single["status"], single)
                     self.assertEqual([first], [c["subject"] for c in single["audit_trace"]["claims"]])

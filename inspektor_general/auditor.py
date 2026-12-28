@@ -133,6 +133,9 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
                 return "denied_by_anti_graph"
             if ident in blocked:
                 return "contradictory_evidence"
+        from .direct_fact import traceable
+        if claim.rule in {RELATION,TAXONOMY,RELATED_DESCRIPTION} and any(p.kind == "relation" and not traceable(dict(p.sources)) for p in premises):
+            return "unverified_relation_origin"
         if claim.rule in RULES:
             if request.aspect!=("what","definition") or len(premises)!=1:
                 return "wrong_question_aspect"

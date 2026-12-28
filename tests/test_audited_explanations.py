@@ -343,7 +343,7 @@ class InspectorAuditTests(unittest.TestCase):
     def test_real_graph_edge_polarity_causes_audit_rejection(self):
         g = self.runtime.kg_en
         g.entities.update({'fixture pump':{}, 'fixture mechanism':{}})
-        edge = {'source':'fixture pump','relation':'works by','target':'fixture mechanism'}
+        edge = {'source':'fixture pump','relation':'works by','target':'fixture mechanism','source_url':'https://example.invalid/mechanism'}
         g.relations.extend([edge, dict(edge, negated=True)])
         before = deepcopy(g.__dict__)
         result = self.ask('How does a fixture pump work?', 'EN')
@@ -362,8 +362,8 @@ class InspectorAuditTests(unittest.TestCase):
         g = self.runtime.kg_en
         g.entities.update({'sparrow':{},'bird':{},'animal':{}})
         g.relations = [
-            {'source':'sparrow','relation':'is a type of','target':'bird'},
-            {'source':'bird','relation':'is a type of','target':'animal'},
+            {'source':'sparrow','relation':'is a type of','target':'bird','source_url':'https://example.invalid/bird'},
+            {'source':'bird','relation':'is a type of','target':'animal','source_url':'https://example.invalid/animal'},
         ]
         before = deepcopy(g.__dict__)
         result = self.ask('What category does a sparrow belong to?', 'EN')

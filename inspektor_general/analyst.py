@@ -12,7 +12,9 @@ def propose(request, evidence, *, excluded=(), direct_only=False):
                      for item in evidence if item.kind == "relation"
                      and Claim(NEGATIVE_RELATION if item.negative else RELATION, item.subject, item.predicate, item.value, (item.id,)) not in blocked)
         return Draft(request, claims, () if claims else ("missing_evidence",))
-    positive = tuple(item for item in evidence if not item.negative)
+    from .direct_fact import traceable
+    positive = tuple(item for item in evidence if not item.negative and
+                     (item.kind != "relation" or traceable(dict(item.sources))))
     if request.aspect in REVERSE_ASPECTS:
         direct = [item for item in positive if item.kind == "relation" and key(item.value) == key(request.entity)]
     else:

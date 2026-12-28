@@ -1,7 +1,7 @@
 """Orchestrate one independent audit and at most one bounded direct-only repair."""
 from pathlib import Path
 from . import analyst, auditor
-from .explanation_contract import RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, PRESENCE_CHAIN, Claim, definition_relation, taxonomy_relation
+from .explanation_contract import RELATION, TAXONOMY, TAXONOMY_CHAIN, PACK_CLASSIFICATION, RELATED_DESCRIPTION, CONDITIONAL_CAUSE, LIMIT, PRESENCE_CHAIN, Claim, definition_relation, taxonomy_relation, key
 from .question_types import REFERENCE_PROPERTIES, MATERIAL, PRODUCTS_FROM, USERS_OF, MILK_TYPE, USE, INGREDIENTS, COUNT_LABELS, TYPICAL_ROAD_WHEEL_COUNT
 from .user_definition import USER_DEFINITION, USER_DESCRIPTION
 
@@ -112,7 +112,8 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
                      "Podľa tvojho uloženého poznatku (neoverené): ")
             text = f"{label}{subject} {predicate} {c.value}."
         elif (request.aspect == ("what", "definition") and c.rule == RELATION
-              and definition_relation(c.predicate, c.value, request.language) and not taxonomy_relation(c.predicate)):
+              and definition_relation(c.predicate, c.value, request.language)
+              and (not taxonomy_relation(c.predicate) or key(c.value) in {"chemical element", "a chemical element", "chemicky prvok"})):
             subject = c.subject[:1].upper() + c.subject[1:]
             text = f"{subject} is a chemical element." if en else f"{subject} je chemický prvok."
         elif request.aspect in COUNT_LABELS:
