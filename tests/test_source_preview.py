@@ -319,6 +319,16 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                                     c.request('POST','/',body=json.dumps({'text':'ÁNO' if language=='SK' else 'YES',
                                               'language':language}),headers={'Content-Type':'application/json'})
                                     response=c.getresponse(); proof=json.loads(response.read()); c.close()
+                                    preview=proof['dispatcher_result']['data']
+                                    assert response.status==200 and preview['status']=='pending_confirmation',proof
+                                    assert preview['audit_trace']['verdict']=='audited',proof
+                                    assert url in preview['source_details'] and evidence in preview['message'],proof
+                                    assert 'envoy_aspect_use' not in graph.entities[title]['attributes'],proof
+                                    # A distinct local YES may save the preview, but never repeats HTTP.
+                                    c=http.client.HTTPConnection('127.0.0.1',orch.httpd_server.server_port,timeout=25)
+                                    c.request('POST','/',body=json.dumps({'text':'ÁNO' if language=='SK' else 'YES',
+                                              'language':language}),headers={'Content-Type':'application/json'})
+                                    response=c.getresponse(); proof=json.loads(response.read()); c.close()
                                     approved=proof['dispatcher_result']['data']
                                     assert response.status==200 and approved['audit_trace']['verdict']=='audited',proof
                                     assert url in approved['source_details'] and evidence in approved['message'],proof

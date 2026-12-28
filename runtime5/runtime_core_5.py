@@ -1311,45 +1311,12 @@ class RuntimeCore:
             finally:
                 self._clear_legacy_envoy()
             normalized = envoy_result.get("normalized", {})
-            if target_attr == "formation":
-                self._awaiting_envoy_confirmation = False
-                self.last_queried_entity = self.last_queried_raw_input = self.last_queried_attribute = None
-                explanation = normalized.get("formation")
-                if envoy_result.get("status") == "envoy-success" and explanation:
-                    self.kg.set_attribute(ent_name, "formation", explanation)
-                    self.autosave_kg()
-                    source = "SOURCE: Wikipedia / Envoy" if is_en else "ZDROJ: Wikipédia / Envoy"
-                    message = f"SIRIUS [{source}]: {explanation}"
-                    status = "OK"
-                else:
-                    message = ("SIRIUS [Envoy]: I couldn't verify how it forms." if is_en else
-                               "SIRIUS [Envoy]: Nepodarilo sa mi overiť, ako jav vzniká.")
-                    status = "NOT_FOUND"
-                self._color_log(message)
-                return {"status": status, "entity": ent_name, "message": message, "response": message}
-            if target_attr == "vyskyt":
-                self._awaiting_envoy_confirmation = False
-                self.last_queried_entity = self.last_queried_raw_input = self.last_queried_attribute = None
-                habitat = normalized.get("vyskyt")
-                habitat_choices = normalized.get("habitat_choices")
-                if envoy_result.get("status") == "envoy-success" and isinstance(habitat, str) and habitat.strip():
-                    title = normalized.get("title") or ent_name
-                    key = title.casefold() if self._strip_accents(title.casefold()) == self._strip_accents(ent_name) else ent_name
-                    if ent_name in self.kg_sk.entities:
-                        key = ent_name
-                    self.kg_sk.set_attribute(key, "vyskyt", habitat.strip())
-                    self.autosave_kg(filename=self.sk_file, target_kg=self.kg_sk)
-                    message = f"SIRIUS [ZDROJ: Wikipédia / Envoy]: Výskyt ({key}): {habitat.strip().rstrip('.')}."
-                    status = "OK"
-                elif habitat_choices:
-                    labels = ", ".join(habitat_choices)
-                    message = f"SIRIUS: „{ent_name}“ má viac významov. Zadaj otázku s celým názvom. Možnosti: {labels}."
-                    status = "OK"
-                else:
-                    message = f"SIRIUS [Envoy]: Pre „{ent_name}“ sa nepodarilo overiť údaj o výskyte."
-                    status = "NOT_FOUND"
-                self._color_log(message)
-                return {"status": status, "entity": ent_name, "message": message, "response": message}
+            if target_attr in {"formation", "vyskyt"}:
+                # The older aspect response has neither a bound excerpt nor
+                # auditable typed provenance; it cannot grant a graph write.
+                message = ("SIRIUS [Envoy]: No audited evidence for this specific aspect; nothing was saved." if is_en else
+                           "SIRIUS [Envoy]: Pre tento konkrétny údaj nemám auditovaný podklad; nič som neuložil.")
+                return {"status":"NOT_FOUND","entity":ent_name,"message":message,"response":message}
             summary = strip_article_navigation(normalized.get("summary") or normalized.get("content") or "")
             if envoy_result.get("status") == "envoy-success" and (
                 not summary or complete_article_excerpt(summary, len(summary)) != summary
@@ -1359,63 +1326,16 @@ class RuntimeCore:
                     "Definícia je neúplná; nič som neuložil."
                 )}
             if envoy_result.get("status") == "envoy-success":
-                payload = envoy_result.get("normalized", {})
-                title = payload.get("title") or target_ent.capitalize()
-                canonical_node = ent_name if payload.get("scoped") else title.strip().lower()
-                text_content = summary
-                article = payload.get("provenance") or {}
-                provenance = {k: article[k] for k in ("origin", "article_title", "source_url")
-                              if isinstance(article.get(k), str) and article[k].strip()}
-
-                self.kg.set_attribute(canonical_node, "stav", "obohatené_cez_envoy")
-                self.kg.set_attribute(canonical_node, "nazov", canonical_node if payload.get("scoped") else title)
-                self.kg.set_attribute(canonical_node, "zhrnutie", text_content)
-                self.kg.set_attribute(canonical_node, "zhrnutie_provenance", provenance)
-
-                query_clean = ent_name.strip().lower()
-                if query_clean != canonical_node:
-                    self.kg.add_entity(query_clean, {"type": "alias"})
-                    self.kg.add_relation(query_clean, "alias", canonical_node)
-                if raw_req:
-                    raw_req_clean = self._strip_leading_articles(raw_req.strip().lower())
-                    if (raw_req_clean not in (canonical_node, query_clean)
-                        and self.parser.parse(raw_req).get("intent") != "kg.relations"):
-                        self.kg.add_entity(raw_req_clean, {"type": "alias"})
-                        self.kg.add_relation(raw_req_clean, "alias", canonical_node)
-
+                from inspektor_general.envoy_write_guard import preview
                 if target_attr:
-                    target_attr_clean = str(target_attr).lower().strip()
-                    excluded_attrs = ("vyskyt", "ucel", "je_sucastou", "material", "stavia_sa_z", "vyraba_sa_z", "je", "is", "co_je", "what_is")
-                    if target_attr_clean not in excluded_attrs:
-                        if target_attr_clean in text_content.lower():
-                            self.kg.add_relation(canonical_node, "is_a" if is_en else "je", target_attr_clean)
-                            log5(f"[RuntimeCore] Verified fact added: {canonical_node} -[je]-> {target_attr_clean}")
-
-                self.autosave_kg()
-                self._awaiting_envoy_confirmation = False
-                self.last_queried_entity = None
-                self.last_queried_raw_input = None
-                self.last_queried_attribute = None
-
-                if text_content:
-                    source_label = "SOURCE: Wikipedia / Envoy" if is_en else "ZDROJ: Wikipédia / Envoy"
-                    res_line = f"SIRIUS [{source_label}]: {text_content}"
-                else:
-                    if is_en:
-                        res_line = f"SIRIUS: Context for '{title}' retrieved and enriched into graph."
-                    else:
-                        res_line = f"SIRIUS [ZDROJ: Wikipédia / Envoy]: Kontext pre pojem '{title}' bol načítaný a obohatený do znalostného grafu."
-
-                self._color_log(res_line)
-                return {
-                    "status": "OK",
-                    "entity": canonical_node,
-                    "message": res_line,
-                    "response": res_line,
-                    "response_source": "wikipedia_envoy" if text_content else None,
-                    "article_provenance": provenance,
-                    "dispatcher_result": {"entity": canonical_node, "message": res_line}
-                }
+                    # A general article lead is not a typed answer to a
+                    # relation question. Do not persist it through this route.
+                    message=("SIRIUS [Envoy]: A general article cannot prove that relationship. Ask a precise definition separately. Nothing was saved." if is_en else
+                             "SIRIUS [Envoy]: Všeobecný článok nedokazuje tento vzťah. Opýtaj sa samostatne na presnú definíciu. Nič som neuložil.")
+                    return {"status":"NOT_FOUND","message":message,"response":message}
+                result = preview(ent_name, {**normalized, "summary": summary}, "EN" if is_en else "SK")
+                self._color_log(result["message"])
+                return result
             else:
                 self._awaiting_envoy_confirmation = False
                 self.last_queried_entity = None

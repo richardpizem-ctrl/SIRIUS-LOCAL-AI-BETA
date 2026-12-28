@@ -45,6 +45,19 @@ def _classify(title, description, language):
     return ""
 
 
+def competing_titles(original,titles):
+    """Exact stem, distinct explicitly named senses; no result ranking."""
+    base=_key(original)
+    if not base or "(" in base or not isinstance(titles,list):return []
+    options=[]; seen=set()
+    for title in titles:
+        if not suitable_topic(title):continue
+        label=_key(title)
+        if label in seen:continue
+        if label==base or re.fullmatch(re.escape(base)+r" \([^()]+\)",label):
+            seen.add(label);options.append({"title":title,"kind":""})
+    return options[:6] if len(options)>=2 else []
+
 def extract_options(html, original, language):
     if not isinstance(html, str) or not html or len(html) > 400000:
         return []

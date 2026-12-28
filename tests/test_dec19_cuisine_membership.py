@@ -18,7 +18,8 @@ class CuisineMembershipTests(unittest.TestCase):
     def store(self, title, lead, lang="sk"):
         self.fx.records[lang, title.casefold()] = fixture.page(title, lead, lang)
         started = self.fx.accepted(("Čo je " if lang == "sk" else "What is ") + title + "?", lang)
-        self.assertEqual(started["status"], "OK", started)
+        self.assertIn(started["status"],("OK","PARTIAL"),started)
+        self.assertEqual("audited",started["audit_trace"]["verdict"])
         self.assertTrue(self.fx.calls)
         return started
 
