@@ -211,6 +211,7 @@ def _nominal_patterns(word):
                    (stem+"om", "\u00fdm", "m", "instrumental"),
                    (stem+"mi", "\u00fdmi", "m", "instrumental"),
                    (stem+"och", "\u00fdch", "m", "locative"),
+                   (stem+"ovi", "om", "m", "locative"),
                    (stem+"ov", "\u00fdch", "m", "genitive")]
         # Feminine consonantal noun (e.g. oceľ): keep alternatives bounded.
         if last in "\u013e\u0165\u010f\u0148":

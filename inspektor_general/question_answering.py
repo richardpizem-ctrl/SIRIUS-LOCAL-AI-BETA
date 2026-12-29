@@ -14,28 +14,63 @@ def knowledge_view(graph, language, *, include_causes=False, include_counts=Fals
     return aspect_view(graph, language, include_causes=include_causes, include_counts=include_counts)
 
 
-def reference_topic_view(entities, graph, language, reference_topic):
-    """Add an exact sourced reference identity only to this request's view."""
-    if reference_topic:
-        from .topic_resolution import surface,has_alias_edge,qualified_candidates
-        from runtime5.TECHNIC import _edges
-        term=surface(reference_topic,language)
-        edges=_edges(graph)
-        if (term and not resolve_topic(term,entities,edges,language)
-                and not has_alias_edge(term,edges,language)
-                and not qualified_candidates(term,entities,language)):
-            from .knowledge_index import build
-            from .explanation_contract import taxonomy_relation
-            from types import SimpleNamespace
-            inventory=build(SimpleNamespace(entities={},relations=[]),language)
-            name=inventory.resolve(term)
-            # Exact reference identity only; no global alias or new graph entry.
-            if name and normalize(term)==normalize(name) and any(
-                rec.layer!="chemistry" and rec.subject==name and rec.kind=="relation" and taxonomy_relation(rec.predicate)
-                and rec.traceable and not rec.scope and not rec.negative
-                for rec in inventory.for_topic(name)):
-                entities={**entities,name:{"attributes":{}}}
-    return entities
+def reference_topic_view(entities, graph, language, reference_topic, *, role="definition"):
+    """Read-only identity candidates from sourced typed reference relations.
+
+    The same view is used before routing and inside the audited handler.
+    Exact local identities and unresolved local alias/qualifier conflicts
+    take precedence. Reviewed taxon forms are request-scoped only.
+    """
+    if not reference_topic:
+        return entities
+    from .topic_resolution import surface,has_alias_edge,qualified_candidates,reference_classification_forms,spelling_equivalent
+    from runtime5.TECHNIC import _edges,_attributes
+    from .grammar_forms import graph_form_matches
+    term=surface(reference_topic,language)
+    edges=_edges(graph)
+    if (not term or resolve_topic(term,entities,edges,language)
+            or has_alias_edge(term,edges,language)
+            or qualified_candidates(term,entities,language)
+            or graph_form_matches(reference_topic,entities,edges,language,role)):
+        return entities
+    from .knowledge_index import build
+    from .explanation_contract import taxonomy_relation
+    from types import SimpleNamespace
+    inventory=build(SimpleNamespace(entities={},relations=[]),language)
+    name=inventory.resolve(term)
+    reviewed=reference_classification_forms(reference_topic,language,role)
+    if name and spelling_equivalent(term,name):
+        candidates=(name,)
+    elif reviewed and set(inventory.names(term)).issubset(set(reviewed)):
+        candidates=reviewed
+    else:
+        candidates=()
+    # Do not silently interpret the known unqualified homonym Mercury as
+    # chemistry; the same limitation already exists for comparison.
+    if language=="EN" and term=="mercury":
+        return entities
+    result=dict(entities)
+    for name in candidates:
+        rows=inventory.for_topic(name)
+        if not any(rec.subject==name and rec.kind=="relation" and taxonomy_relation(rec.predicate)
+                   and rec.traceable and not rec.scope and not rec.negative
+                   and dict(rec.sources).get("verification_status") not in {"user_asserted","unverified_input","unknown","unverified"}
+                   for rec in rows):
+            continue
+        if has_alias_edge(name,edges,language):
+            continue
+        old=result.get(name,{})
+        attrs=dict(_attributes(old))
+        if attrs.get("type")=="alias" or attrs.get("status") in {"pending","proposed","quarantined","draft","rejected"}:
+            continue
+        if not spelling_equivalent(term,name):
+            # Scope a reviewed form to this temporary request view only.
+            existing=attrs.get("aliases",[])
+            attrs["aliases"]=[*(existing if isinstance(existing,list) else []),reference_topic,term]
+            result[name]={"attributes":attrs,"_reference_classification_binding":True}
+        else:
+            result.setdefault(name,{"attributes":{}})
+    return result
 
 
 def normalize(text):
@@ -526,7 +561,10 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             entities = knowledge_view(graph, language, include_counts=True)
         else:
             ref_topic=original_term(raw_text,topic).strip(_QUOTES).strip() if topic and (question["kind"],question["aspect"]) in {("what","definition"),OVERVIEW} else None
-            entities = reference_topic_view(knowledge_view(graph, language),graph,language,ref_topic)
+            if not topic and context_entity and (question["kind"],question["aspect"]) in {("what","definition"),OVERVIEW}:
+                ref_topic=context_entity
+            role="comparison" if comparison_operand else "overview" if (question["kind"],question["aspect"])==OVERVIEW else "definition"
+            entities = reference_topic_view(knowledge_view(graph, language),graph,language,ref_topic,role=role)
         edges = _edges(graph)
     except (OSError, ValueError, TypeError, AttributeError):
         message = ("SIRIUS: The local evidence could not be read safely." if en else
@@ -744,6 +782,10 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     from runtime5.TECHNIC import _label
     from .topic_resolution import exact_label_matches
     direct_label = entity in exact_label_matches(requested, entities, edges, language)
+    if (topic and aspect in {("what","definition"),OVERVIEW} and
+            entities.get(entity,{}).get("_reference_classification_binding")):
+        role="comparison" if comparison_operand else "overview" if aspect==OVERVIEW else "definition"
+        route="reference_classification_"+role
     resolution = build_resolution(requested, entity, language,
                                   graph_alias=indirect_alias or bool(topic and route != "reference"
                                                    and has_alias_edge(requested, edges, language) and not direct_label),
