@@ -148,7 +148,7 @@ def classify(e,entity,language):
         # into a reliable definition or typed graph edge.
         if stored_envoy and tail and not re.match(
                 r"^(?:is measured|are measured|is located|are located|sa meria|sa nachadza|je v kapitole|je kapitola|is a chapter|is a note|je poznamka|is not|are not|nie je|nie su|je nie)\b",tail):
-            if re.match(r"^(?:je|su|is|are|tvori|tvoria|meni|menia|obsahuje|zahrna|pouziva|patri medzi|includes?|contains?|uses?|belongs? to|consists? of|denotes?|represents?|describes?) ",tail):
+            if re.match(r"^(?:je|su|is|are|tvori|tvoria|meni|menia|obsahuje|zahrna|pouziva|patri medzi|patria medzi|includes?|contains?|uses?|belongs? to|consists? of|denotes?|represents?|describes?) ",tail):
                 return PARTIAL_CONTEXT,first
         return None
     # The previously imported local/Envoy summary may be displayed as

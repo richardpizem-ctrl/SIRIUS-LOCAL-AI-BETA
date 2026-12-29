@@ -38,6 +38,7 @@ jobs:
       - run: python -B -m unittest discover -s tests -p test_cookbook_panel.py -v
       - run: python -B -m unittest discover -s tests -p test_envoy_definitions.py -v
       - run: python -B -m unittest discover -s tests -p test_envoy_sense_gate.py -v
+      - run: python -B -m unittest discover -s tests -p test_envoy_meaning_retrieval.py -v
       - run: python -B -m unittest discover -s tests -p test_social_routing.py -v
       - run: python -B -m unittest discover -s tests -p test_molecular_composition.py -v
       - run: python -B -m unittest discover -s tests -p test_measurement_purpose.py -v

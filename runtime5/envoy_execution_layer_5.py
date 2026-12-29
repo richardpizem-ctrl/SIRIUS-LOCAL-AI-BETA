@@ -1,5 +1,6 @@
 # runtime5/envoy_execution_layer_5.py
 import difflib
+from time import monotonic
 import re
 import unicodedata
 import urllib.parse
@@ -89,24 +90,33 @@ class EnvoyExecutionLayer5:
         self.quarantine = runtime.quarantine
         self.permission = runtime.permission_layer
         self.normalizer = runtime.envoy_normalizer
-        self.failed_lookups: set[str] = set()
+        self.failed_lookups: dict[tuple[str,str],float] = {}
 
         log5(
             "[EnvoyExecutionLayer5] Initialized ENVOY Execution Layer 5.x (shared runtime)"
         )
 
-    def is_failed(self, entity_name: str) -> bool:
-        """Overí, či daná entita už v minulosti zlyhala pri hľadaní na webe."""
+    def _failure_key(self, entity_name, language):
+        return language.upper(), unicodedata.normalize("NFC", entity_name.strip()).casefold()
+
+    def is_failed(self, entity_name: str, language: str) -> bool:
         if not entity_name:
             return False
-        clean = self._strip_accents(entity_name).strip().lower()
-        return clean in self.failed_lookups
+        key = self._failure_key(entity_name, language)
+        expires = self.failed_lookups.get(key, 0)
+        if expires <= monotonic():
+            self.failed_lookups.pop(key, None)
+            return False
+        return True
 
-    def mark_failed(self, entity_name: str) -> None:
-        """Zaznamená entitu do pamäte neúspešných dopytov."""
+    def mark_failed(self, entity_name: str, language: str) -> None:
+        # Temporary negative lookup cache, scoped by exact spelling and language.
         if entity_name:
-            clean = self._strip_accents(entity_name).strip().lower()
-            self.failed_lookups.add(clean)
+            now = monotonic()
+            self.failed_lookups = {k:v for k,v in self.failed_lookups.items() if v>now}
+            if len(self.failed_lookups)>=256:
+                self.failed_lookups.pop(next(iter(self.failed_lookups)))
+            self.failed_lookups[self._failure_key(entity_name,language)] = now+120
 
     def _strip_accents(self, text: str) -> str:
         if not isinstance(text, str):
@@ -223,7 +233,7 @@ class EnvoyExecutionLayer5:
 
                 if titles:
                     from .envoy_meanings import competing_titles
-                    options=competing_titles(search_term,titles)
+                    options=competing_titles(search_term,titles,wiki_lang.upper(),data[2] if len(data)>2 else [])
                     if options:return search_term,options
                     # 1. Presná zhoda bez ohľadu na diakritiku
                     for title in titles:
@@ -422,7 +432,7 @@ class EnvoyExecutionLayer5:
                 entity_name = self._strip_leading_articles(entity_name)
             is_internal_query = True
 
-            if self.is_failed(entity_name):
+            if self.is_failed(entity_name, language):
                 log5(f"[EnvoyExecutionLayer5] Entity '{entity_name}' is in failed_lookups cache. Skipping network call.")
                 msg = (
                     f"Entity '{entity_name}' does not have any further online details."
@@ -566,6 +576,38 @@ class EnvoyExecutionLayer5:
                 "PENDING_UI_APPROVAL", "DENY", "DENIED", "BLOCK", "BLOCKED", "REJECT"
             }
 
+        candidate_rows = None
+
+        def search_context_options():
+            nonlocal candidate_rows
+            # Only the exact previously approved public topic is transmitted.
+            # Candidate titles never authorize downloads, aliasing or writes.
+            from .envoy_meanings import contextual_candidates, _qualifier
+            from inspektor_general.targeted_envoy import public_claim
+            if (not is_internal_query or formation_query or habitat_query or
+                    not public_claim(entity_name)):
+                return []
+            search_url = f"https://{wiki_lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
+                "action":"query","list":"search","srnamespace":0,"srsearch":entity_name,
+                "srlimit":8,"format":"json"})
+            if candidate_rows is None and not approved_url(search_url):
+                return []
+            try:
+                if candidate_rows is None:
+                    reply=requests.get(search_url,headers=headers,timeout=5,allow_redirects=False)
+                    if reply.status_code!=200 or len(reply.text)>500000:
+                        return []
+                    candidate_rows=reply.json().get("query",{}).get("search",[])
+                options=contextual_candidates(entity_name,candidate_rows,language)
+                log5(f"[EnvoyExecutionLayer5] Context candidate titles: {[x['title'] for x in options]}")
+                return options
+            except (requests.RequestException,ValueError,TypeError,AttributeError):
+                return []
+
+        def choice_result(options):
+            return {"status":"envoy-ambiguous","envoy_choices":options,
+                    "error":"Choose a specific article." if is_en else "Vyber konkrétny článok."}
+
         if is_internal_query:
             if not qualification:
                 resolved_title, alternatives = self._resolve_wikipedia_title(
@@ -586,7 +628,7 @@ class EnvoyExecutionLayer5:
             )
 
         def _exec():
-            nonlocal target_search_url, resolved_title, entity_name
+            nonlocal target_search_url, resolved_title, entity_name, candidate_rows
             log5(f"[EnvoyExecutionLayer5] Performing HTTP GET: {target_search_url}")
             if is_internal_query and not approved_url(target_search_url):
                 return {"status": "envoy-denied"}
@@ -594,7 +636,6 @@ class EnvoyExecutionLayer5:
             log5(f"[EnvoyExecutionLayer5] HTTP status: {response.status_code}")
 
             if is_internal_query and response.status_code == 403:
-                self.mark_failed(entity_name or resolved_title)
                 err_403 = (
                     "Encyclopedia access denied (403 Forbidden)."
                     if is_en
@@ -641,7 +682,7 @@ class EnvoyExecutionLayer5:
                             s_data = r_search.json()
                             s_titles = s_data[1] if len(s_data) > 1 else []
                             from .envoy_meanings import competing_titles
-                            alternatives=competing_titles(entity_name or resolved_title,s_titles)
+                            alternatives=competing_titles(entity_name or resolved_title,s_titles,language,s_data[2] if len(s_data)>2 else [])
                             if alternatives and not (formation_query or habitat_query):
                                 return {"status":"envoy-ambiguous","envoy_choices":alternatives,
                                         "error":"Choose a specific article." if is_en else "Vyber konkrétny článok."}
@@ -701,6 +742,7 @@ class EnvoyExecutionLayer5:
                         search_response = requests.get(search_url, headers=headers, timeout=5, allow_redirects=False) if approved_url(search_url) else None
                         if search_response is not None and search_response.status_code == 200:
                             results = search_response.json().get("query", {}).get("search", [])
+                            candidate_rows = results
                             related_titles = list(dict.fromkeys(
                                 row["title"] for row in results if row.get("title")
                             ))
@@ -722,8 +764,11 @@ class EnvoyExecutionLayer5:
                                         text_data = candidate_response.text
 
                     if not pages or "-1" in pages:
+                        options=search_context_options()
+                        if options:
+                            return choice_result(options)
                         display_name = (resolved_title or entity_name).capitalize()
-                        self.mark_failed(entity_name or resolved_title)
+                        self.mark_failed(entity_name or resolved_title, language)
                         log5(f"[EnvoyExecutionLayer5] No verified Wikipedia title for '{display_name}'. Rejecting addition to KG.")
                         err_summary = (
                             f"I couldn't find a matching Wikipedia article for '{display_name}'."
@@ -792,6 +837,8 @@ class EnvoyExecutionLayer5:
                                                 choices = extract_options(row.get("text"), final_title, language)
                                 except (requests.RequestException, ValueError, TypeError, AttributeError) as e:
                                     log5(f"[EnvoyExecutionLayer5] Meaning list unavailable: {e}")
+                        if not choices:
+                            choices=search_context_options()
                         return {
                             "status": "envoy-ambiguous",
                             "envoy_choices": choices,
@@ -822,7 +869,6 @@ class EnvoyExecutionLayer5:
                             }
                 except Exception as e:
                     log5(f"[EnvoyExecutionLayer5] Failed to parse Wikipedia JSON: {e}")
-                    self.mark_failed(entity_name or resolved_title)
                     return {
                         "status": "envoy-error",
                         "url": url,
@@ -885,6 +931,15 @@ class EnvoyExecutionLayer5:
                     "scope_kind": ("qualified" if qualification else "documented_form" if documented
                                    else "redirect" if confirmed_redirect else "exact"),
                 }
+                # A rejected meaning must not end the retrieval path when
+                # explicit context can yield other read-only suggestions.
+                from .envoy_meanings import _qualifier
+                if _qualifier(entity_name)[1] or final_title.casefold()!=entity_name.casefold():
+                    from inspektor_general.envoy_write_guard import make_sense
+                    if make_sense(entity_name,normalized,language) is None:
+                        options=search_context_options()
+                        if options:
+                            return choice_result(options)
             else:
                 normalized = self.normalizer.normalize(raw_data)
 
@@ -904,6 +959,6 @@ class EnvoyExecutionLayer5:
                 "degraded": HealthMonitor5.is_degraded(),
             },
         )
-        if res.get("status") in {"envoy-error", "envoy-not-found"}:
-            self.mark_failed(entity_name or resolved_title)
+        if res.get("status") == "envoy-not-found":
+            self.mark_failed(entity_name or resolved_title, language)
         return res

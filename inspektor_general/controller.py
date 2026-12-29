@@ -221,6 +221,14 @@ class InspectorGeneral:
                 # Do not revive a molecular subject after a language switch.
                 # Established per-language nonmolecular frames and provenance
                 # remain available to their own legacy, isolated routes.
+                # Meaning selections and their approval cannot survive a
+                # language switch, including switching back to the old one.
+                for k,old_session in self.sessions.items():
+                    if k[:2]==key[:2]:
+                        old_session.pending_envoy_meanings = None
+                        old_session.pending_envoy_meaning_lookup = None
+                        old_session.selected_envoy_meaning = None
+                        old_session.pending_envoy_meaning_count = None
                 session.molecular_context_valid = False
                 session.recent_comparison_subjects = ()
                 session.comparison_terms = None
@@ -919,6 +927,13 @@ class InspectorGeneral:
                 return self.reply(
                     ("Ambiguous name. Please specify: " if en else "Nejednoznačný názov. Spresni: ")
                     + ", ".join(matches) + ".", language, "GROUNDED_QUESTION", status="AMBIGUOUS")
+        if re.fullmatch(r"[0-9]+",text.strip()):
+            # A bare number without a live choice is not a request to learn
+            # or search the web. Keep invalid/stale selections fail-closed.
+            self._clear_pending()
+            return self.reply("No active numbered choice. Please ask a question." if en else
+                              "Žiadna aktívna číslovaná voľba. Zadaj otázku.",
+                              language,"NO_PENDING_REQUEST",status="NEEDS_CLARIFICATION")
         result = self.runtime._process_legacy({**data, "language": language})
         if isinstance(result, dict):
             result = dict(result)
@@ -966,18 +981,21 @@ class InspectorGeneral:
                 source, excerpt = payload.get("provenance"), payload.get("excerpt")
                 if (result.get("status") == "envoy-success" and isinstance(excerpt, str)
                         and excerpt.strip() and exact_source(source, row["title"], language)):
-                    session.selected_envoy_meaning = (topic, row["title"], now + 300)
-                    # Preserve the selected meaning for dialogue/counts. A
-                    # distinct, precise article may be saved via another YES.
-                    from .envoy_write_guard import make_sense, _result
-                    if normalize(topic)!=normalize(row["title"]):
-                        candidate=make_sense(topic,{"title":row["title"],"summary":excerpt,
+                    from .envoy_write_guard import make_sense, _result, _source_valid
+                    if _source_valid(source,row["title"],language):
+                        candidate=make_sense(row["title"],{"title":row["title"],"summary":excerpt,
                             "provenance":source,"scope_kind":"selected"},language)
                         if candidate is not None:
-                            return _result(candidate,language)
-                    return self.reply(excerpt, language, "ENVOY_MEANING_ANSWER",
-                                      entity=row["title"].casefold(), response_source="wikipedia_envoy",
-                                      article_provenance=source)
+                            session.selected_envoy_meaning = (topic, row["title"], now + 300)
+                            if normalize(topic)!=normalize(row["title"]):
+                                return _result(candidate,language)
+                            # Bare exact title among competing senses remains
+                            # a reviewed remote preview, never a graph write.
+                            note = ("Unverified article preview; nothing was saved.\n" if en else
+                                    "Neoverený náhľad článku; nič som neuložil.\n")
+                            return self.reply(note+excerpt, language, "ENVOY_MEANING_ANSWER",
+                                              entity=row["title"].casefold(), response_source="wikipedia_envoy",
+                                              article_provenance=source)
                 message = ("I could not verify a complete definition for the selected meaning."
                            if en else "Pre vybraný význam som nenašiel úplnú doloženú definíciu.")
                 return self.reply(message, language, "ENVOY_MEANING_NO_EVIDENCE", status="NOT_FOUND")
@@ -992,7 +1010,7 @@ class InspectorGeneral:
                 session.pending_envoy_meaning_lookup = (topic, choice, now + TTL)
                 return self.reply(prompt_lookup(topic, choice, language), language,
                                   "ENVOY_MEANING_APPROVAL", status="ENVOY_PROPOSAL")
-            if confirm or (len(text.split()) <= 3 and not re.search(r"[?:]", text)
+            if confirm or re.fullmatch(r"[0-9]+",text.strip()) or (len(text.split()) <= 3 and not re.search(r"[?:]", text)
                            and all(word.isalpha() for word in text.rstrip(".!").split())):
                 session.pending_envoy_meanings = (topic, options, expiry)
                 return self.reply(prompt_options(topic, options, language), language,
@@ -1082,6 +1100,26 @@ class InspectorGeneral:
 
         graph = self.runtime.kg_en if language == "EN" else self.runtime.kg_sk
         result = answer_question(graph, question, language, context_entity=context_entity, raw_text=text, strict_topic=strict_topic)
+        from runtime5.envoy_meanings import material_form_uncertain
+        from .targeted_envoy import public_claim
+        if (not contextual and not clarifying and not strict_topic
+                and (question.get("kind"),question.get("aspect"))==("what","definition")
+                and (uncertain:=material_form_uncertain(result,language))):
+            asked,known=uncertain
+            session.answer={}
+            # A different surface form must not silently become the known
+            # material. Explicit approval sends only the actual requested term.
+            message=(f"I have local evidence for the material '{known}', but cannot identify '{asked}' with it safely."
+                     if language=="EN" else f"Lokálne poznám materiál „{known}“, ale tvar „{asked}“ s ním neviem bezpečne stotožniť.")
+            if public_claim(asked):
+                self.runtime.last_queried_entity=asked
+                self.runtime.last_queried_raw_input=asked
+                self.runtime.last_queried_attribute=None
+                self.runtime._arm_legacy_envoy()
+                message += (f" Search the exact term '{asked}' via Envoy? [YES/NO]" if language=="EN" else
+                            f" Overiť presný pojem „{asked}“ cez Envoy? [ÁNO/NIE]")
+                return self.reply(message,language,"ENVOY_SURFACE_PROPOSAL",status="ENVOY_PROPOSAL")
+            return self.reply(message,language,"GROUNDED_QUESTION",status="NEEDS_CLARIFICATION")
         from .targeted_envoy import offer, ASPECTS
         pending = None if clarifying else offer(self.runtime, graph, result, question, text)
         if "alias_topic_mismatch" in ((result.get("audit_trace") or {}).get("gaps") or ()):

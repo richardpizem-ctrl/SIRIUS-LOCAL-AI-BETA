@@ -1653,6 +1653,16 @@ class RuntimeCore:
             disp_topic = self._get_display_name(resolved_topic, is_en=is_en)
 
             search_topic = resolved_topic
+            if not formation_match:
+                from inspektor_general.grammar_forms import entity_form_matches
+                from runtime5.envoy_aspects import suitable_topic
+                from inspektor_general.targeted_envoy import public_claim
+                surface_topic=self._strip_leading_articles(raw_target_topic)
+                if (surface_topic.casefold()!=resolved_topic.casefold()
+                        and suitable_topic(surface_topic) and public_claim(surface_topic)
+                        and entity_form_matches(surface_topic,resolved_topic,
+                            "EN" if is_en else "SK","definition")):
+                    search_topic=surface_topic
             if not is_en and len(raw_target_topic.split()) > 1 and resolved_topic == topic_clean:
                 search_topic = raw_target_topic
             target_ent = self._strip_leading_articles(search_topic)
