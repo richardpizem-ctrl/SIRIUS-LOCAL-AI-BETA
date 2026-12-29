@@ -132,6 +132,8 @@ def competing_titles(original, titles, language="EN", descriptions=()):
             continue
         if len(_words(original))>1 and not title_covers_query(original,title,language):
             continue
+        if _qualifier(original)[1] and len(_words(original))!=len(_words(title)):
+            continue
         identity = _identity(title)
         if identity in seen:
             continue
@@ -150,9 +152,44 @@ def competing_titles(original, titles, language="EN", descriptions=()):
     return []
 
 
+def _bound_context_hint(title, description, context, language, alternate=""):
+    """A complete context in a subject-bound defining clause is only a hint.
+    Different titles additionally require a literally delimited alternate name.
+    Never treat a search excerpt as verified identity or permission to write.
+    """
+    if not description or not context:
+        return False
+    first = re.split(r"[.!?;…]", _key(description), maxsplit=1)[0].strip()
+    name = _key(title)
+    if not first or not name:
+        return False
+    prefix = r"(?:a |an |the )?" if language == "EN" else ""
+    subject = re.escape(name)
+    if alternate:
+        indicator = (r"(?:also called|also known as)" if language == "EN" else
+                     r"(?:znamy aj ako|znama aj ako|zname aj ako|nazyvany aj|nazyvana aj|nazyvane aj|tiez nazyvany|tiez nazyvana|tiez nazyvane)")
+        alias = re.escape(_key(alternate))
+        subject += r"(?:,\s*"+indicator+r"\s+"+alias+r",|\s*\("+indicator+r"\s+"+alias+r"\))"
+    frame = (r"(?:is|are|denotes|refers to|is used for|are used for)" if language == "EN" else
+             r"(?:je|su|oznacuje|oznacuju|sluzi na|sluzia na)")
+    match = re.match(prefix + subject + r"\s+" + frame + r"\b(.*)", first)
+    if not match:
+        return False
+    # Reject negative/uncertain leads and definitions of an instance/brand,
+    # unless that category itself is explicitly what the user asked for.
+    if re.search(r"\b(?:not|never|may|might|nie|nikdy|mozno|moze)\b",match[1]):
+        return False
+    example = (r"(?:brand|company|manufacturer|model|product|example|person|surname)" if language=="EN" else
+               r"(?:znacka|spolocnost|firma|vyrobca|model|produkt|priklad|osoba|priezvisko)")
+    if re.match(r"\s*(?:a |an |the )?(?:[a-z]+ ){0,3}"+example+r"\b",match[1]) and not re.search(r"\b"+example+r"\b",_key(context)):
+        return False
+    phrase = _key(context)
+    return bool(phrase and re.search(r"(?<!\w)"+re.escape(phrase)+r"(?!\w)", first))
+
+
 def contextual_candidates(original, rows, language):
-    """Bounded, deterministic search suggestions; no selection or facts.
-    Use explicit context to order candidates, never to prove identity.
+    """Bounded, deterministic suggestions, not semantic equivalence.
+    Explicit scope must be covered by the title or a subject-bound lead.
     """
     stem, context = _qualifier(original)
     if not isinstance(rows,list):
@@ -173,24 +210,26 @@ def contextual_candidates(original, rows, language):
         if candidate is None:
             continue
         seen.add(_identity(title))
-        title_words=_words(title)
-        context_words=_words(context)
-        evidence_words=_words(desc)
-        # Compare whole words and explicit context overlap; never auto accept.
-        stem_words=_words(stem)
-        score=(len(context_words & title_words),len(context_words & evidence_words),
-               len(stem_words & title_words),len(stem_words & evidence_words),-i)
-        # An unqualified multiword term is not interchangeable with its
-        # broader head noun. Require every original lexical token in the
-        # candidate title/description before making it selectable.
-        if len(stem_words)>1 and not context and not title_covers_query(stem,title,language):
-            continue
-        # A broader parent title is not a candidate for a multiword subject,
-        # even when an explicit additional context or snippet is available.
-        if len(stem_words)>1 and stem_words&title_words and not title_covers_query(stem,title,language):
-            continue
-        if any(score[:-1]):
-            result.append((score,candidate))
+        stem_match=title_covers_query(stem,title,language)
+        title_match=title_covers_query(original,title,language)
+        if not context:
+            if not title_match:
+                continue
+            score=2
+        elif title_match and len(_words(original))==len(_words(title)):
+            score=3
+        elif stem_match:
+            # A modified title with a different qualifier must not be rescued
+            # by a snippet mentioning the requested words in passing.
+            if _key(title)!=_key(stem) or not _bound_context_hint(title,desc,context,language):
+                continue
+            score=2
+        else:
+            # Preserve the no-dropping-modifiers rule for a partial subject.
+            if _words(stem)&_words(title) or not _bound_context_hint(title,desc,context,language,alternate=stem):
+                continue
+            score=1
+        result.append(((score,-i),candidate))
     return [row for _,row in sorted(result,key=lambda pair:pair[0],reverse=True)[:6]]
 
 
