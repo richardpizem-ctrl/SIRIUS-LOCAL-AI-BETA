@@ -8,6 +8,10 @@ from .user_definition import USER_DEFINITION, USER_DESCRIPTION
 MAX_RETRIES = 1
 
 RULE_NAMES = {
+    "measurement_relation": ("doložený typovaný vzťah merania", "sourced measurement relation"),
+    "measurement_definition": ("odvodenie z doloženej definície", "derived from sourced definition"),
+    "measurement_purpose": ("odvodenie z doloženého účelu", "derived from sourced purpose"),
+    "measurement_inherited": ("odvodenie s doloženým rozsahom dedenia", "derived with evidenced inheritance scope"),
     USER_DEFINITION: ("lokálne uložená používateľská definícia (neoverená)", "locally stored user definition (unverified)"),
     USER_DESCRIPTION: ("lokálne uložený používateľský opis (neoverený)", "locally stored user description (unverified)"),
     "direct": ("uložený typovaný vzťah", "stored typed relation"),
@@ -299,6 +303,9 @@ def explain_trace(trace, language):
             value=f"{claim['subject']} — {label}: {value}"
         if rule_id == "quantified_membership":
             value = quantified_sentence(language,claim["predicate"],claim["subject"],value)
+        if rule_id.startswith("measurement_"):
+            verb = ("used to measure" if en else "slúži na meranie") if claim["predicate"]=="measurement_purpose" else ("measures" if en else "meria")
+            value = f"{claim['subject']} - {verb} → {value}"
         if rule_id == PRESENCE_CHAIN:
             verb = "is present in" if en else "nachádza sa v"
             value = f"{claim['subject']} — {verb} → {value}"
@@ -310,7 +317,8 @@ def explain_trace(trace, language):
                        for s in dict.fromkeys(v for k,v in provenance.items()
                                              if k not in {"evidence","verification_status","learned_language","learning_method","source_list_size","alias_name","alias_evidence","alias_binding"})]
             lines.append(f"  {eid}: {evidence['text']} [{', '.join(sources)}]")
-            if provenance.get("verification_status") == "supported_by_stored_source" and provenance.get("evidence"):
+            if (provenance.get("verification_status") == "supported_by_stored_source" or
+                    (rule_id == "measurement_inherited" and evidence.get("relation",{}).get("relation")=="measurement_scope_all_subtypes")) and provenance.get("evidence"):
                 label = "Excerpt from stored source" if en else "Veta z uloženého zdroja"
                 lines.append(f"    {label}: {provenance['evidence']}")
             if provenance.get("alias_binding") and provenance.get("alias_evidence"):

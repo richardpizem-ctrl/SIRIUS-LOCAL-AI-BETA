@@ -25,7 +25,7 @@ _CHECK_MODES = {
 def carried_aspects():
     from .question_answering import ATTRIBUTES, RELATIONS
     return (set(ATTRIBUTES) | set(RELATIONS) | set(types.REFERENCE_PROPERTIES)
-            | {("what","classification"),("what","planet_order_from_sun")})
+            | {("what","classification"),("what","planet_order_from_sun"),types.MEASURES})
 
 def capture(result, legacy_answer, norm, language, *, selected=None):
     """Derive a frame from the actual delivered, unambiguous resolution."""

@@ -7,6 +7,8 @@ MATERIAL = ("what", "material")
 PRODUCTS_FROM = ("what", "products_from")
 MILK_TYPE = ("what", "milk_type")
 USE = ("what", "use")
+MEASURES = ("what", "measures")
+MEASURED_BY = ("what", "measured_by")
 HABITAT = ("where", "habitat")
 DIET = ("what", "diet")
 REQUIREMENTS = ("what", "requirements")
@@ -138,6 +140,9 @@ _SK_PRONOUN = {"to", "neho", "nej", "toho", "nich", "nichto", "tie", "ony", "on"
 _EN_PRONOUN = {"it", "this", "that", "them", "they", "these", "those"}
 
 SK = (
+    (MEASURED_BY, r"(?:cim sa meria|cim meriame|aky pristroj meria|ktory pristroj meria) (.+)"),
+    (MEASURES, r"co (?:meria|meraju) (.+)"),
+    (MEASURES, r"co (.+?) (?:meria|meraju)"),
     (HABITAT, r"(?:kde zije|kde ziju|kde sa vyskytuje|kde sa vyskytuju) (.+)"),
     (DIET, r"(?:cim sa zivi|cim sa zivia|co zerie) (.+)"),
     (DIET, r"cim sa (.+?) (?:zivi|zivia)"),
@@ -172,6 +177,9 @@ SK = (
     (USE, r"k comu (?:sluzi(?:a)?|sa pouziva(?:ju)?) (.+)"),
 )
 EN = (
+    (MEASURED_BY, r"(?:what|which instruments?|which devices?) (?:measure|measures) (.+)"),
+    (MEASURED_BY, r"what (?:is|are) (.+?) measured with"),
+    (MEASURES, r"what (?:does|do) (.+?) measure"),
     (HABITAT, r"where (?:does|do) (.+?) live"),
     (DIET, r"what (?:does|do) (.+?) (?:eat|feed on)"),
     (REQUIREMENTS, r"what (?:does|do) (.+?) (?:need|require)"),    (LATIN_NAME, r"(?:what is (?:the )?)?latin name (?:of|for) (.+)"),
@@ -207,6 +215,8 @@ def parse(norm, language):
                 name = re.sub(r"^(?:an?|the) ", "", name)
             pronouns = _EN_PRONOUN if en else _SK_PRONOUN
             return {"topic": None if name in pronouns else name, "kind": kind, "aspect": aspect}
+    if norm in ({"what does it measure", "what do they measure"} if en else {"co meria", "co meraju"}):
+        return {"topic": None, "kind": "what", "aspect": "measures"}
     if norm in ({"what is it used for", "what are they used for"} if en else
                 {"na co sa pouziva", "na co sluzi", "na co to sluzi", "k comu sluzi"}):
         return {"topic": None, "kind": "what", "aspect": "use"}
