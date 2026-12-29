@@ -130,6 +130,34 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                 status,res=ask_app("ÁNO","SK","fixture-panel-token")
                 assert res["inspektor"]["intent"]=="NO_PENDING_REQUEST",res
                 spawn.assert_not_called()
+                # Courtesy is local, scoped, and not a grant. Run through
+                # the actual panel HTTP bridge, including after a restart.
+                for lang,q,prefix,thanks,unknown,yes,source in (
+                    ("SK","Akú značku má železo?","Ďakujem, a ","Ďakujem za odpoveď","Čo je xvzvorlem?","ÁNO","Ukáž zdroj"),
+                    ("EN","Is steel a chemical element?","Thanks, ","Thanks for your help","What is xvfugnis?","YES","Show source"),
+                ):
+                    graph=app.runtime.kg_en if lang=="EN" else app.runtime.kg_sk
+                    from copy import deepcopy
+                    before=(deepcopy(graph.entities),deepcopy(graph.relations))
+                    with patch("runtime5.envoy_execution_layer_5.requests.get",side_effect=AssertionError("unexpected network")) as http_mock:
+                        status,plain=ask_app(q,lang,"fixture-panel-token")
+                        assert status==200 and plain["audit_trace"]["verdict"]=="audited",plain
+                        status,mixed=ask_app(prefix+q,lang,"fixture-panel-token")
+                        assert status==200 and mixed["audit_trace"]==plain["audit_trace"],mixed
+                        assert mixed["message"]==plain["message"],mixed
+                        status,social=ask_app(thanks,lang,"fixture-panel-token")
+                        assert status==200 and social["status"]=="OK" and social["inspektor"]["intent"]=="SOCIAL_CHITCHAT",social
+                        assert "audit_trace" not in social,social
+                        status,proof=ask_app(source,lang,"fixture-panel-token")
+                        assert proof["audit_trace"]==plain["audit_trace"],proof
+                        status,pending=ask_app(unknown,lang,"fixture-panel-token")
+                        assert pending["status"] in ("ENVOY_PROPOSAL","pending_confirmation"),pending
+                        status,social=ask_app(thanks,lang,"fixture-panel-token")
+                        assert social["inspektor"]["intent"]=="SOCIAL_CHITCHAT",social
+                        status,res=ask_app(yes,lang,"fixture-panel-token")
+                        assert res["inspektor"]["intent"]=="NO_PENDING_REQUEST",res
+                        http_mock.assert_not_called()
+                    assert before==(graph.entities,graph.relations)
                 # The local Professor review list is a real panel route,
                 # not an unknown knowledge topic or a network action.
                 for lang,q in (("SK","Návrhy Professora"),("EN","Show professor proposals")):

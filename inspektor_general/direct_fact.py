@@ -76,7 +76,7 @@ def is_polar(text, language):
         return True
     # Do not intercept wh-questions, imperatives or ordinary learning.
     first=key(value).split()[:1]
-    openers={"co","kto","ako","aky","aka","ake","ktory","ktora","ktore","kolko","kde","kedy","preco","z","na","kam","odkial","vysvetli","porovnaj","povedz","preskumaj","daj","prosim","a","vies","mozes","viete","mozete",
+    openers={"co","kto","ako","aky","aka","ake","aku","akeho","akej","akemu","akym","akou","akych","akymi","ktory","ktora","ktore","ktoru","ktoreho","ktorej","ktoremu","ktorym","ktorou","ktorych","ktorymi","kolko","kde","kedy","preco","z","na","kam","odkial","vysvetli","porovnaj","povedz","preskumaj","daj","prosim","a","vies","mozes","viete","mozete",
              "what","which","who","where","when","why","how","compare","explain","tell","show","give","describe","please","and","can","could","would","should"}
     return bool(first and first[0] not in openers and "," not in value and text.rstrip().endswith("?") and re.fullmatch(_STATEMENT[language], value, re.I))
 

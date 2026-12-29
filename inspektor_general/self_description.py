@@ -1,5 +1,6 @@
 """Local, bilingual self-description. This is not a knowledge or tool lookup."""
 import re
+import unicodedata
 
 PROFILE = {
     "code": (
@@ -149,9 +150,52 @@ _GREETING = {
     "EN": r"hello|hi|hey|good morning|good afternoon|good evening",
 }
 _WELLBEING = {
-    "SK": r"(?:ako sa máš|ako sa mas|ako sa ti darí|ako sa ti dari)(?: dnes)?",
+    "SK": r"(?:ako sa (?:dnes )?(?:máš|mas)|ako sa ti (?:dnes )?(?:darí|dari))(?: dnes)?",
     "EN": r"(?:how are you|how are you doing|how's it going|how is it going)(?: today)?",
 }
+
+# Recognize only a bounded vocabulary of courtesy phrases, not arbitrary
+# strings containing "thanks". Normalize for matching, retain the original
+# spelling of any separated factual question.
+_COURTESY = {
+    "SK": {
+        "dakujem": r"(?:(?:velmi )?pekne dakujem|(?:dakujem|vdaka|dik|diky)(?: (?:ti|vam))?(?: (?:velmi pekne|pekne|velmi|moc|srdecne))?)(?: za (?:(?:tvoju|vasu|tu|to) )?(?:pomoc|odpoved|vysvetlenie|radu|informacie|cas|podporu|spolupracu))?(?:,? (?:to je vsetko|staci))?",
+        "dovidenia": r"(?:dovidenia|do videnia|dobru noc|maj sa(?: pekne)?|pekny den|prijemny vecer)",
+    },
+    "EN": {
+        "dakujem": r"(?:many thanks|(?:thanks|thank you|thx)(?: (?:very much|so much|a lot|kindly|indeed))?)(?: for (?:(?:your|the) )?(?:help|answer|explanation|advice|information|time|support|explaining))?(?:,? (?:that's all|that is all))?",
+        "dovidenia": r"(?:bye|goodbye|good night|see you(?: later| tomorrow)?|take care|have a nice day)",
+    },
+}
+
+def _courtesy_surface(text):
+    folded = unicodedata.normalize("NFKD", text.casefold().replace("’", "'"))
+    return " ".join("".join(c for c in folded if not unicodedata.combining(c)).split()).rstrip("?! .")
+
+def _courtesy_label(text, language):
+    norm = _courtesy_surface(text)
+    norm = re.sub(r"^sirius(?: local ai(?: beta)?)?[:,]\s*", "", norm)
+    norm = re.sub(r",?\s+sirius(?: local ai(?: beta)?)?$", "", norm)
+    for label, pattern in _COURTESY[language].items():
+        if re.fullmatch(pattern, norm):
+            return label
+    return None
+
+def split_courtesy(text, language):
+    """Recognize a whole courtesy turn or an explicitly separated clause.
+
+    A prefix alone is never permission. The caller must independently
+    recognize a read-only question in the remaining original text.
+    """
+    raw = text.strip()
+    if label := _courtesy_label(raw, language):
+        return label, ""
+    for sep in re.finditer(r"[,!.?]+[ \t]*", raw):
+        if label := _courtesy_label(raw[:sep.start()], language):
+            body = raw[sep.end():].strip()
+            body = re.sub(r"^(?:and)\s+" if language == "EN" else r"^a\s+", "", body, count=1, flags=re.I)
+            return label, body
+    return None
 
 def split_greeting(text, language):
     """Return (greeting, remaining clause), or None. No fuzzy aliases."""
