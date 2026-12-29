@@ -43,6 +43,9 @@ def capture(result, legacy_answer, norm, language, *, selected=None):
     if not isinstance(entity,str) or not entity.strip():
         return None
     if trace.get("verdict")=="audited" and trace.get("claims"):
+        from .molecular_composition import ASPECT as MOLECULAR, COUNT_ASPECT
+        if aspect in {MOLECULAR,COUNT_ASPECT} and trace.get("quantity_basis") in {"one_molecule","formula_unit","written_formula"}:
+            return ContextFrame(entity,aspect,"molecular",trace.get("condition"))
         if aspect in _CHECK_MODES:
             # An elliptical new subject after a negative/complex question
             # is ambiguous. Carry only the subject, not a guessed proposition.
@@ -170,6 +173,9 @@ def recheck(frame,topic,graph,language):
     """Rebuild only a typed predicate/target; always call a fresh verifier."""
     en=language=="EN"
     target=frame.condition
+    if frame.mode=="molecular":
+        from .molecular_composition import MolecularQuestion, reply_question
+        return reply_question(graph,language,MolecularQuestion(topic,target),force=True)
     if frame.mode=="presence" and target in {"zemská atmosféra","Earth's atmosphere"}:
         from .material_presence import reply
         return reply(graph,language,f"Is {topic} present in the Earth's atmosphere?" if en

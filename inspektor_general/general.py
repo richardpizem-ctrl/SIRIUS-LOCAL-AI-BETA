@@ -283,6 +283,14 @@ def explain_trace(trace, language):
         if rule_id == "structured_reference":
             label = {
                 "atom_counts_in_molecule": ("atómy v molekule", "atoms per molecule"),
+                "atom_count_per_molecule": ("počet atómov v jednej molekule", "atom count per molecule"),
+                "atom_counts_in_formula_unit": ("atómy vo vzorcovej jednotke", "atoms per formula unit"),
+                "atom_count_per_formula_unit": ("počet atómov vo vzorcovej jednotke", "atom count per formula unit"),
+                "atom_counts_in_formula": ("atómy v zapísanom vzorci", "atoms in the written formula"),
+                "atom_count_per_formula": ("počet atómov v zapísanom vzorci", "atom count in the written formula"),
+                "molecular_formula": ("molekulový vzorec", "molecular formula"),
+                "formula_unit": ("vzorec jednotky", "formula unit"),
+                "chemical_formula": ("chemický vzorec", "chemical formula"),
                 "neutral_atom_electron_count": ("elektróny v neutrálnom atóme", "electrons per neutral atom"),
                 "atomic_number": ("protónové číslo", "atomic number"),
                 "nitrogen_volume_percent": ("objemový podiel dusíka (%)", "nitrogen volume percentage (%)"),

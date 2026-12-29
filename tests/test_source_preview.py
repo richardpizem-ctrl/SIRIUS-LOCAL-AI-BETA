@@ -158,6 +158,27 @@ with open('startup-test.log','w',encoding='utf-8') as log,contextlib.redirect_st
                         assert res["inspektor"]["intent"]=="NO_PENDING_REQUEST",res
                         http_mock.assert_not_called()
                     assert before==(graph.entities,graph.relations)
+                # A02: real panel follow-up and exact source evidence.
+                for lang,definition,composition,count,source in (
+                    ("SK","Čo je voda?","Z čoho sa skladá?","Koľko atómov vodíka má molekula vody?","Ukáž zdroj"),
+                    ("EN","What is water?","What is it made of?","How many hydrogen atoms are in a water molecule?","Show source"),
+                ):
+                    graph=app.runtime.kg_en if lang=="EN" else app.runtime.kg_sk
+                    from copy import deepcopy
+                    before=(deepcopy(graph.entities),deepcopy(graph.relations))
+                    with patch("runtime5.envoy_execution_layer_5.requests.get",side_effect=AssertionError("unexpected network")) as http_mock:
+                        status,definition_result=ask_app(definition,lang,"fixture-panel-token")
+                        assert definition_result["audit_trace"]["verdict"]=="audited",definition_result
+                        status,res=ask_app(composition,lang,"fixture-panel-token")
+                        assert status==200 and res["audit_trace"]["claims"][0]["value"]=="2 H + 1 O",res
+                        assert res["audit_trace"]["verdict"]=="audited" and res["audit_trace"]["quantity_basis"]=="one_molecule",res
+                        status,res=ask_app(count,lang,"fixture-panel-token")
+                        assert status==200 and res["audit_trace"]["claims"][0]["value"]=="2 H",res
+                        assert res["audit_trace"]["verdict"]=="audited" and "iupac.org" in res["source_details"],res
+                        status,proof=ask_app(source,lang,"fixture-panel-token")
+                        assert proof["audit_trace"]==res["audit_trace"],proof
+                        http_mock.assert_not_called()
+                    assert before==(graph.entities,graph.relations)
                 # The local Professor review list is a real panel route,
                 # not an unknown knowledge topic or a network action.
                 for lang,q in (("SK","Návrhy Professora"),("EN","Show professor proposals")):
