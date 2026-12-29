@@ -73,9 +73,9 @@ class MeaningRetrieval(TestCase):
         self.persist()
         cases=[
             ("sk","časomiera na meranie času","Hodiny","Časomerný veršový systém",
-             "Hodiny sú prístroj na meranie času.","Časomerný veršový systém je literárny systém.","Hodiny na <span>meranie</span> času."),
+             "Hodiny sú prístroj na meranie času.","Časomerný veršový systém je literárny systém.","Hodiny, nazývané aj časomiera, sú prístroj na <span>meranie</span> času."),
             ("en","timer for time measurement","Timekeeping device","Timer (software)",
-             "A timekeeping device is an instrument used to measure time.","A timer is a software utility.","Device for time measurement.")]
+             "A timekeeping device is an instrument used to measure time.","A timer is a software utility.","Timekeeping device, also called timer, is an instrument for time measurement.")]
         for lang,term,title,wrong,body,bad,snippet in cases:
             self._context_fixture(lang,term,title,wrong,body,bad,snippet)
             self._choose_and_save(lang,term,title)
@@ -87,7 +87,7 @@ class MeaningRetrieval(TestCase):
             {"title":"Zarnox (technika)","ns":0,"pageid":4,"snippet":"v technike"}])
         before=self.state();r=self.lookup("sk",term)
         self.assertEqual("ENVOY_MEANING_CHOICE",r["inspektor"]["intent"],r)
-        self.assertLess(r["message"].index("Zarnox (technika)"),r["message"].index("Zarnox (hudba)"))
+        self.assertIn("Zarnox (technika)",r["message"]);self.assertNotIn("Zarnox (hudba)",r["message"])
         self.check_no_write(before)
 
     def test_compound_and_qualified_titles_are_separate_candidates(self):
@@ -210,9 +210,65 @@ class MeaningRetrieval(TestCase):
             for i,stem in enumerate(("vexarm","brunex","tilvox","qamber","sanvek","zernox","polvax","klendyr","farnex","merlun","raxen","vordex")):
                 options=competing_titles(stem,[stem.title()+" (art)",stem.title()+" (device)",stem.title()+" studio"],lang)
                 self.assertEqual(3,len(options));self.assertTrue(all(r["candidate_only"] for r in options))
-                rows=[{"title":stem.title()+" (device)","ns":0,"pageid":1,"snippet":"device engineering"},
+                domain="engineering" if lang=="EN" else "technika"
+                rows=[{"title":stem.title()+" ("+domain+")","ns":0,"pageid":1,"snippet":"device engineering"},
                       {"title":"Unrelated","ns":0,"pageid":2,"snippet":"irrelevant"},
                       {"title":"Other:bad","ns":4,"pageid":3,"snippet":"device"}]
                 context=stem+" in engineering" if lang=="EN" else stem+" v technike"
-                self.assertEqual([stem.title()+" (device)"],[r["title"] for r in contextual_candidates(context,rows,lang)])
+                self.assertEqual([stem.title()+" ("+domain+")"],[r["title"] for r in contextual_candidates(context,rows,lang)])
 
+
+    def test_live_context_noise_rejected_and_complete_lead_retained(self):
+        cases=[
+            ("SK","casomiera na meranie casu","Hodiny","Hodiny, nazyvane aj casomiera, su pristroj na meranie casu.",[
+                ("Casomiera na Marse","Na meranie casu na planete Mars boli navrhovane viacere sposoby."),
+                ("Tissot","Znacka hodiniek na meranie casu."),
+                ("Klepsydra","fungovanie je zalozene bud na sledovani casu odtoku vody"),
+                ("Efemeridovy cas","tropicky rok mal stredne slnecne dni."),
+                ("Hodiny na Marse","Hodiny na Marse sa pouzivaju na meranie casu.")]),
+            ("EN","timer for time measurement","Timekeeping device","Timekeeping device, also called timer, is an instrument for time measurement.",[
+                ("Timer on Mars","For time measurement on Mars several methods exist."),
+                ("Watch brand","A watch brand for time measurement."),
+                ("Water clock","Water flow is used to measure time."),
+                ("Time standard","A discussion of time measurement."),
+                ("Timer (software)","Timer is software for time measurement.")])]
+        for lang,term,title,lead,noise in cases:
+            rows=[{"title":t,"ns":0,"pageid":i+1,"snippet":d} for i,(t,d) in enumerate(noise)]
+            self.assertEqual([],contextual_candidates(term,rows,lang))
+            rows.append({"title":title,"ns":0,"pageid":99,"snippet":lead})
+            self.assertEqual([title],[r["title"] for r in contextual_candidates(term,rows,lang)])
+
+    def test_synthetic_context_overlap_requires_complete_subject_bound_lead(self):
+        for lang in ("SK","EN"):
+            for i in range(12):
+                stem="zarnex"+chr(97+i); name="Velron"+chr(97+i)
+                term=stem+(" for optical analysis" if lang=="EN" else " na opticku analyzu")
+                lead=name+(", also called "+stem+", is a device for optical analysis." if lang=="EN" else ", nazyvany aj "+stem+", je pristroj na opticku analyzu.")
+                noise=name+(" is a device for optical analysis." if lang=="EN" else " je pristroj na opticku analyzu.")
+                partial=name+(" is used for analysis." if lang=="EN" else " sluzi na analyzu.")
+                rows=[{"title":name,"ns":0,"pageid":1,"snippet":noise}, {"title":stem+" (art)","ns":0,"pageid":2,"snippet":lead}]
+                self.assertEqual([],contextual_candidates(term,rows,lang))
+                self.assertEqual([],contextual_candidates(term,[{"title":name,"ns":0,"pageid":1,"snippet":partial}],lang))
+                self.assertEqual([name],[r["title"] for r in contextual_candidates(term,[{"title":name,"ns":0,"pageid":1,"snippet":lead}],lang)])
+
+    def test_explicit_context_noise_never_opens_selection_or_write(self):
+        self.persist()
+        for lang,term,rows in [
+            ("sk","casomiera na meranie casu",[("Casomiera na Marse","Na meranie casu na Marse."),("Tissot","Tissot je znacka na meranie casu."),("Klepsydra","fungovanie je zalozene na sledovani casu")]),
+            ("en","timer for time measurement",[("Timer on Mars","Time measurement on Mars."),("Watch brand","Watch brand is a brand for time measurement."),("Time standard","Time standard is used for time measurement.")])]:
+            self._search_rows(lang,term,[{"title":t,"ns":0,"pageid":i+1,"snippet":d} for i,(t,d) in enumerate(rows)])
+            before=self.state(); r=self.lookup(lang,term)
+            self.assertIn(r["status"],("NOT_FOUND","NEEDS_CLARIFICATION"),r)
+            self.assertNotEqual("ENVOY_MEANING_CHOICE",r["inspektor"]["intent"])
+            self.assertNotEqual("ENVOY_WRITE_CONFIRMATION",r["inspektor"]["intent"])
+            n=len(self.calls);self.ask(self.yes(lang),lang);self.assertEqual(n,len(self.calls));self.check_no_write(before)
+
+    def test_title_scope_and_negative_alias_guards(self):
+        for lang,term,title,alias,negative,brand,extra in [
+            ("EN","zarnex for optical analysis","Velron","Velron, also called zarnex, is a device for optical analysis.","Velron, also called zarnex, is not used for optical analysis.","Velron, also called zarnex, is a brand for optical analysis.","Zarnex for optical analysis on Mars"),
+            ("SK","zarnex na opticku analyzu","Velron","Velron, nazyvany aj zarnex, je pristroj na opticku analyzu.","Velron, nazyvany aj zarnex, nie je na opticku analyzu.","Velron, nazyvany aj zarnex, je znacka na opticku analyzu.","Zarnex na opticku analyzu na Marse")]:
+            rows=[{"title":title,"ns":0,"pageid":1,"snippet":negative},{"title":extra,"ns":0,"pageid":2,"snippet":alias}]
+            self.assertEqual([],contextual_candidates(term,rows,lang))
+            self.assertEqual([],competing_titles(term,[extra],lang))
+            self.assertEqual([],contextual_candidates(term,[{"title":title,"ns":0,"pageid":1,"snippet":brand}],lang))
+            self.assertEqual([title],[r["title"] for r in contextual_candidates(term,[{"title":title,"ns":0,"pageid":1,"snippet":alias}],lang)])
