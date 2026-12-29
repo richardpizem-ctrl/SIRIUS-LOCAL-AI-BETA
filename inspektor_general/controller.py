@@ -172,18 +172,22 @@ class InspectorGeneral:
         text = data.get("input", "").strip()
         original_text = text
         from .question_answering import conversational_surface, parse_question
-        from .self_description import split_greeting, classify
+        from .self_description import split_greeting, split_courtesy, classify
         from .comparison_questions import natural_pair
         from .direct_fact import is_polar
         from .procedure_questions import first_aid_reply
-        greeting = split_greeting(text, language)
+        courtesy = split_courtesy(text, language)
+        greeting = courtesy or split_greeting(text, language)
         social_turn = None
         if greeting:
             label, body = greeting
             candidate = conversational_surface(body, language)
+            from .action_boundary import action_reason
+            safe_courtesy_body = (not courtesy or (
+                self.tool_command(body) is None and not action_reason(body)))
             # Strip only a bounded question. Never unwrap a command,
             # consent token, compound instruction or learning statement.
-            if (body and len(body) <= 220 and not re.search(r"[;:\\\\\r\n]", body)
+            if (safe_courtesy_body and body and len(body) <= 220 and not re.search(r"[;:\\\\\r\n]", body)
                     and "?" not in body.rstrip("?") and (
                         normalize(candidate) in self.SOURCE_QUESTIONS[language]
                         or parse_question(candidate, language) is not None
@@ -303,11 +307,17 @@ class InspectorGeneral:
                     from .presentation import answer_state
                     details = describe_response(result, language)
                     result = {**result, "source_details": details, "answer_state": answer_state(result)}
-                    session.last_source_details = details
-                    session.last_source_trace = deepcopy(result.get("audit_trace"))
-                    from .conversation_context import capture
-                    session.context_frame = capture(result, session.answer, norm, language,
-                                                    selected=session.context_frame)
+                    # A clean acknowledgement is not itself a factual answer.
+                    # Retain only the prior audited evidence in this exact session.
+                    keep_audit = (social_turn == ("dakujem", False)
+                                  and result.get("status") == "OK"
+                                  and (session.last_source_trace or {}).get("verdict") == "audited")
+                    if not keep_audit:
+                        session.last_source_details = details
+                        session.last_source_trace = deepcopy(result.get("audit_trace"))
+                        from .conversation_context import capture
+                        session.context_frame = capture(result, session.answer, norm, language,
+                                                        selected=session.context_frame)
                 return result
             finally:
                 self._save(session)
@@ -370,7 +380,13 @@ class InspectorGeneral:
         if social_turn is not None:
             label, unparsed = social_turn
             self._clear_pending()
-            session.answer = {}
+            keep_audit = (label == "dakujem" and not unparsed
+                          and (session.last_source_trace or {}).get("verdict") == "audited")
+            if keep_audit:
+                session.context_frame = previous
+                session.comparison_terms = previous_comparison
+            else:
+                session.answer = {}
             session.pending_tool = session.pending_directory = None
             session.pending_self = False
             session.pending_envoy_aspect = session.pending_topic_clarification = None
@@ -378,8 +394,8 @@ class InspectorGeneral:
             session.pending_envoy_meanings = session.pending_envoy_meaning_lookup = None
             session.selected_envoy_meaning = session.pending_envoy_meaning_count = None
             if unparsed:
-                return self.reply("Hello! Please ask your question separately." if en else
-                                  "Ahoj! Napíš, prosím, svoju otázku samostatne.",
+                return self.reply("Please ask your question separately." if en else
+                                  "Napíš, prosím, svoju otázku samostatne.",
                                   language, "SOCIAL_CHITCHAT", status="NEEDS_CLARIFICATION")
             key = "ako sa mas" if label == "wellbeing" else self.ALIASES.get(normalize(label), normalize(label))
             return self.reply(self.SOCIAL.get(key, self.SOCIAL["ahoj"])[int(en)],
