@@ -29,6 +29,107 @@ class SharedDefinitionContextTests(TestCase):
         self.assertIn(rule,t["rules_applied"],result)
         self.assertEqual({e["evidence_id"] for e in t["evidence"]},{i for c in t["claims"] for i in c["evidence_ids"]})
         return t
+    def test_reference_only_definitions_use_typed_classification(self):
+        for l,queries in (
+            ("SK",(("\u010co je pav\u00fak?","pav\u00faky","pav\u00fakovce"),
+                   ("\u010co s\u00fa pav\u00faky?","pav\u00faky","pav\u00fakovce"),
+                   ("\u010co je pav\u00faka?","pav\u00faky","pav\u00fakovce"),
+                   ("\u010co vie\u0161 o pav\u00fakoch?","pav\u00faky","pav\u00fakovce"),
+                   ("\u010co vie\u0161 o pav\u00fakovi?","pav\u00faky","pav\u00fakovce"),
+                   ("\u010co je mravec?","mravce","hmyz"),
+                   ("\u010co je \u017eelezo?","\u017eelezo","chemick\u00fd prvok"))),
+            ("EN",(("What is iron?","iron","chemical element"),
+                   ("What is oxygen?","oxygen","chemical element"),
+                   ("What is a spider?","spiders","arachnids"),
+                   ("What are spiders?","spiders","arachnids"),
+                   ("What do you know about spiders?","spiders","arachnids"),
+                   ("What is an ant?","ants","insects"))),
+        ):
+            before=deepcopy((self.g[l].entities,self.g[l].relations))
+            for q,name,target in queries:
+                with self.subTest(l=l,q=q):
+                    result=self.ask(l,q)
+                    t=self.trace(result,"stored_relation")
+                    self.assertEqual(name,result["entity"],result)
+                    self.assertIn(target,{c["value"] for c in t["claims"]},result)
+                    self.assertTrue(any("source_url" in e["provenance"] for e in t["evidence"]),result)
+                    self.assertFalse(any(c["predicate"] in {"leg_count","documented_atom_counts"} for c in t["claims"]))
+            self.assertEqual(before,(self.g[l].entities,self.g[l].relations))
+        self.assertFalse(self.legacy)
+
+    def test_all_reference_element_names_and_homonym_guard(self):
+        from runtime5.chemistry_reference import _elements
+        for l in ("SK","EN"):
+            before=deepcopy((self.g[l].entities,self.g[l].relations))
+            names=[row["nazov" if l=="SK" else "name_en"] for row in _elements().values()]
+            self.assertEqual(len(names),118)
+            for name in names:
+                if l=="EN" and name.casefold()=="mercury":continue
+                q=("\u010co je " if l=="SK" else "What is ")+name+"?"
+                with self.subTest(l=l,name=name):
+                    r=self.ask(l,q); rule="stored_attribute" if (r.get("audit_trace") or {}).get("rules_applied")==["stored_attribute"] else "stored_relation"; t=self.trace(r,rule)
+                    self.assertEqual(name.lower(),t["claims"][0]["subject"],r)
+                    self.assertIn("iupac.org",r["source_details"])
+            self.assertEqual(before,(self.g[l].entities,self.g[l].relations))
+        for q in ("What is Mercury?","What is a cat?","What is a spidery?"):
+            r=self.ask("EN",q);self.assertFalse((r.get("audit_trace") or {}).get("claims"),r)
+
+    def test_classification_only_synthetic_forms_and_ablation(self):
+        for l in ("SK","EN"):
+            g=self.g[l]
+            for i in range(12):
+                n=("zvtest" if l=="SK" else "entopic")+chr(97+i)+"r"
+                target=("zvtrieda" if l=="SK" else "enclass")+chr(97+i)
+                g.entities[n]={"attributes":{}};g.entities[target]={}
+                edge={"source":n,"relation":"is_a","target":target,**SRC}
+                g.relations.append(edge)
+                definition=("\u010co je " if l=="SK" else "What is ")+n+"?"
+                plural=("\u010co s\u00fa "+n+"y?" if l=="SK" else "What are "+n+"s?")
+                loc=("\u010co vie\u0161 o "+n+"och?" if l=="SK" else "What do you know about "+n+"s?")
+                before=deepcopy((g.entities,g.relations))
+                for q in (definition,plural,loc):
+                    with self.subTest(l=l,q=q):
+                        r=self.ask(l,q);t=self.trace(r,"stored_relation");self.assertEqual(n,r["entity"],r)
+                        self.assertEqual(target,t["claims"][0]["value"],r)
+                self.assertEqual(before,(g.entities,g.relations))
+                g.relations.remove(edge)
+                r=self.ask(l,definition);self.assertFalse((r.get("audit_trace") or {}).get("claims"),r)
+                g.relations.append({"source":n,"relation":"is_a","target":target})
+                r=self.ask(l,definition);self.assertFalse((r.get("audit_trace") or {}).get("claims"),r)
+                g.relations.pop()
+                g.relations.append(edge)
+                wrong=("What is " if l=="SK" else "\u010co je ")+n+"?"
+                r=self.ask("EN" if l=="SK" else "SK",wrong)
+                self.assertFalse((r.get("audit_trace") or {}).get("claims"),r)
+
+    def test_reference_alias_conflict_and_context_reaudit(self):
+        from inspektor_general.topic_resolution import build_resolution,check_topic
+        # A reviewed number form is not an alias to a different taxonomic class.
+        for l,phrase,entity,other in (("SK","pav\u00fak","pav\u00faky","pav\u00fakovce"),
+                                      ("EN","spider","spiders","arachnids")):
+            q=("\u010co je " if l=="SK" else "What is ")+phrase+"?"
+            r=self.ask(l,q);self.assertEqual(entity,r["entity"],r)
+            mode="reference_classification_definition"
+            forged=Request(l,other,("what","definition"),build_resolution(phrase,other,l,route=mode))
+            self.assertEqual("alias_topic_mismatch",check_topic(forged))
+            good=Request(l,entity,("what","definition"),build_resolution(phrase,entity,l,route=mode))
+            self.assertIsNone(check_topic(good))
+            g=self.g[l]
+            g.entities[phrase]={"attributes":{}}
+            r=self.ask(l,q);self.assertFalse((r.get("audit_trace") or {}).get("claims"),r)
+            g.entities.pop(phrase)
+            # Explicit conflicting local alias must not be hidden.
+            g.entities[phrase]={"attributes":{"type":"alias"}}
+            g.entities[other]={}
+            g.relations.append({"source":phrase,"relation":"alias","target":other})
+            r=self.ask(l,q);self.assertFalse((r.get("audit_trace") or {}).get("claims"),r)
+            g.relations.pop();g.entities.pop(phrase);g.entities.pop(other)
+        self.ask("EN","What is iron?");self.ask("EN","What is oxygen?")
+        r=self.ask("EN","Compare them.")
+        self.assertEqual("OK",r["status"],r)
+        self.assertEqual(["iron","oxygen"],r["comparison_terms"],r)
+        self.assertFalse(r["knowledge_gap"])
+
     def test_existing_time_energy_and_laws_both_languages(self):
         cases=[
             ("SK","Čo je čas?","Čo vieš o čase?",PARTIAL_CONTEXT,True),

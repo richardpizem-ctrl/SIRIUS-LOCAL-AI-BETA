@@ -103,6 +103,10 @@ class EnvoyDefinitions(unittest.TestCase):
         self.results[lang, name.casefold()] = [name]
 
     def test_spider_meaning_requires_choice_and_separate_exact_consent(self):
+        # Exercise the remote meaning workflow when the local classification pack is unavailable.
+        missing=patch("inspektor_general.classification_pack._load",return_value=None)
+        missing.start()
+        self.addCleanup(missing.stop)
         species = "Pavúky (rad)"
         definition = "Pavúky sú rad pavúkovcov. Dospelé pavúky majú štyri páry kráčavých nôh."
         self._meaning_fixture("sk", "Pavúk", species, "Pavúk (pieseň)", "príslušník radu", definition)
@@ -178,6 +182,10 @@ class EnvoyDefinitions(unittest.TestCase):
 
 
     def test_spider_followup_keeps_the_selected_sense_and_answers_from_local_count(self):
+        # Exercise the remote meaning workflow when the local classification pack is unavailable.
+        missing=patch("inspektor_general.classification_pack._load",return_value=None)
+        missing.start()
+        self.addCleanup(missing.stop)
         title = "Pavúky (rad)"
         self._meaning_fixture("sk", "Pavúk", title, "Pavúk (pieseň)", "príslušník radu",
                               "Pavúky patria medzi pavúkovce. Tento úvod neuvádza počet nôh.")
@@ -197,7 +205,7 @@ class EnvoyDefinitions(unittest.TestCase):
         self.assertEqual(before, len(self.calls))
         self.assertFalse((self.root / "sk.json").exists())
 
-    def test_documented_counts_do_not_change_bare_spider_definition(self):
+    def test_documented_counts_do_not_supply_bare_spider_definition(self):
         for lang, q, definition, count, source in (
             ("sk", "Koľko nôh má pavúk?", "Čo je pavúk?", "8", "Australian Museum"),
             ("sk", "Koľko nôh má mravec?", "Čo je mravec?", "6", "Texas Parks"),
@@ -211,7 +219,10 @@ class EnvoyDefinitions(unittest.TestCase):
                 self.assertIn("Doložený alternatívny názov" if lang == "sk" else "Documented alternate name",
                               r["source_details"])
                 r = self.ask(definition, lang)
-                self.assertIn("[ÁNO/NIE]" if lang == "sk" else "[YES/NO]", r["message"])
+                self.assertEqual("audited",r["audit_trace"]["verdict"],r)
+                self.assertTrue(all(c["predicate"]=="is_a" for c in r["audit_trace"]["claims"]),r)
+                self.assertNotIn(count,[c["value"] for c in r["audit_trace"]["claims"]])
+                self.assertNotIn("name_evidence",r["audit_trace"])
         self.assertFalse(self.calls)
 
     def test_atmospheric_presence_uses_two_distinct_sourced_premises(self):
@@ -667,7 +678,11 @@ class EnvoyDefinitions(unittest.TestCase):
                 self.ask(first, lang, session=sessions[0])
                 self.ask("Čo je pavúk?" if lang == "sk" else "What is a spider?", lang, session=sessions[0])
                 different = self.ask(follow, lang, session=sessions[0])
-                self.assertNotEqual("CONTEXT_FOLLOWUP", different["inspektor"]["intent"])
+                # A03 now gives the spider an audited definition. A new
+                # subject may inherit that definition, never the older count.
+                if different["inspektor"]["intent"]=="CONTEXT_FOLLOWUP":
+                    self.assertEqual(["what","definition"],different["context_binding"]["aspect"],different)
+                    self.assertFalse(any(c["predicate"]=="leg_count" for c in (different.get("audit_trace") or {}).get("claims",())),different)
         self.assertFalse(self.calls)
 
     def test_short_count_followup_keeps_source_inspection_but_not_cross_language_or_channel(self):
@@ -782,6 +797,10 @@ class EnvoyDefinitions(unittest.TestCase):
         self.assertEqual(4, evidence["pairs"])
 
     def test_other_selected_sense_does_not_get_animal_count(self):
+        # Exercise the remote meaning workflow when the local classification pack is unavailable.
+        missing=patch("inspektor_general.classification_pack._load",return_value=None)
+        missing.start()
+        self.addCleanup(missing.stop)
         self._meaning_fixture("sk", "Pavúk", "Pavúky (rad)", "Pavúk (pieseň)", "príslušník radu",
                               "Pavúky sú skupina živočíchov.")
         self.records["sk", "pavúk (pieseň)"] = page("Pavúk (pieseň)", "Pavúk je názov hudobnej skladby.", "sk")

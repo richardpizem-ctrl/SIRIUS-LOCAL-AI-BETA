@@ -129,7 +129,7 @@ def build_resolution(requested, entity, language, *, graph_alias=False, route="n
             and exact(stored_label) == asked and exact(entity) != asked
             and spelling_equivalent(entity, stored_label)):
         return TopicResolution(requested, entity, "normalized", "stored_label", stored_label)
-    if route == "documented_name":
+    if route == "documented_name" or route.startswith("reference_classification_"):
         mode = "alias"
     elif route == "context" or (route == "name" and not graph_alias and exact(requested) == exact(entity)):
         mode = "direct"
@@ -156,6 +156,35 @@ def narrower_alias_candidate(requested, target, language):
     return False
 
 
+def reference_classification_forms(requested,language,role):
+    """Only existing reviewed taxon names and grammatical forms of those names.
+
+    Not a global synonym registry: an unqualified broader label (such as
+    cat for domestic cat) cannot establish a narrower taxon identity.
+    """
+    from .classification_pack import _load
+    from .grammar_forms import entity_form_matches
+    data=_load()
+    if not data or role not in {"definition","overview","comparison"}:
+        return ()
+    nodes,_,links,_,_=data
+    subjects={a for a,_,_ in links}
+    asked=surface(requested,language)
+    exact_hits=set()
+    form_hits=set()
+    for node in subjects:
+        names=nodes[node][language]
+        canonical=names[0]
+        for name in names:
+            if narrower_alias_candidate(name,canonical,language):
+                continue
+            if spelling_equivalent(asked,name):
+                exact_hits.add(canonical)
+            elif entity_form_matches(asked,name,language,role):
+                form_hits.add(canonical)
+    return tuple(sorted(exact_hits or form_hits))
+
+
 def check_topic(request):
     """Independently verify the identity binding before allowing fact auditing."""
     info = request.resolution
@@ -167,7 +196,12 @@ def check_topic(request):
         return "alias_topic_mismatch"
     asked = surface(info.requested_term, request.language)
     target = exact(info.resolved_entity)
-    if info.route == "documented_name":
+    if info.route in {"reference_classification_definition","reference_classification_overview","reference_classification_comparison"}:
+        role=info.route.removeprefix("reference_classification_")
+        allowed=(info.resolution_type=="alias"
+                 and request.aspect in {("what","definition"),("what","overview")}
+                 and reference_classification_forms(info.requested_term,request.language,role)==(info.resolved_entity,))
+    elif info.route == "documented_name":
         from .documented_names import lookup
 
         row = lookup(info.requested_term, request.language, request.aspect, include_elements=True)
