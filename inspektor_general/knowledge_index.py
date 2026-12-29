@@ -172,6 +172,10 @@ def build(graph,language):
             label=next(iter(names[key(name)]))
         register(label,name)
         for pred,value,src in _attributes_entries(row['attributes']):add('aspects',label,pred,value,'attribute',src,scope=('count',) if row.get('count_only') else ())
+    from .molecular_composition import reference_records
+    for name,predicate,value,src in reference_records(language):
+        register(name)
+        add('molecular_reference',name,predicate,value,'attribute',src)
     for e in material_presence._snapshot(language):
         a,b=e.subject.lower(),e.value.lower();register(a);register(b)
         add('material_presence',a,e.predicate,b,e.kind,e.sources,e.negative)

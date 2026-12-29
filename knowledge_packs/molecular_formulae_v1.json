@@ -1,0 +1,45 @@
+{
+  "schema": "sirius.molecular-formulae.v1",
+  "records": [
+    {
+      "SK": "oxid uhličitý",
+      "EN": "carbon dioxide",
+      "formula": "CO2",
+      "predicate": "molecular_formula",
+      "origin": "NIST Chemistry WebBook",
+      "source_url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389"
+    },
+    {
+      "SK": "metán",
+      "EN": "methane",
+      "formula": "CH4",
+      "predicate": "molecular_formula",
+      "origin": "NIST Chemistry WebBook",
+      "source_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=CH4"
+    },
+    {
+      "SK": "kyselina sírová",
+      "EN": "sulfuric acid",
+      "formula": "H2SO4",
+      "predicate": "molecular_formula",
+      "origin": "NIST Chemistry WebBook",
+      "source_url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=7664939"
+    },
+    {
+      "SK": "hydroxid vápenatý",
+      "EN": "calcium hydroxide",
+      "formula": "Ca(OH)2",
+      "predicate": "formula_unit",
+      "origin": "PubChem CID 6093208",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/Calcium-Hydroxide"
+    },
+    {
+      "SK": "chlorid sodný",
+      "EN": "sodium chloride",
+      "formula": "NaCl",
+      "predicate": "formula_unit",
+      "origin": "PubChem CID 5234",
+      "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/Sodium-Chloride"
+    }
+  ]
+}

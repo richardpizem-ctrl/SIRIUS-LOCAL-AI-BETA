@@ -30,6 +30,7 @@ class ConversationSession:
     selected_envoy_meaning: tuple | None = None
     pending_envoy_meaning_count: tuple | None = None
     context_frame: object = None
+    molecular_context_valid: bool = False
     pending_envoy_recipe: object = None
     comparison_terms: tuple | None = None
     pending_logic: tuple | None = None
@@ -76,6 +77,7 @@ class InspectorGeneral:
     def __init__(self, runtime):
         self.runtime = runtime
         self.sessions = {}
+        self.active_language = {}
         self.lock = RLock()
         self.terminal = None
 
@@ -102,6 +104,9 @@ class InspectorGeneral:
             for key in list(self.sessions):
                 if key[0] == session_id:
                     del self.sessions[key]
+            for key in list(self.active_language):
+                if key[0] == session_id:
+                    del self.active_language[key]
 
     def _self_answer(self, text, norm, language, session):
         from .self_description import CLARIFY, PROFILE, classify
@@ -208,6 +213,15 @@ class InspectorGeneral:
                 return self.reply("Session capacity reached." if en else "Kapacita relácií je naplnená.",
                                   language, "CAPACITY", status="ERROR")
             session = self.sessions.setdefault(key, ConversationSession())
+            last_language = self.active_language.get(key[:2])
+            self.active_language[key[:2]] = language
+            if last_language and last_language != language:
+                # Do not revive a molecular subject after a language switch.
+                # Established per-language nonmolecular frames and provenance
+                # remain available to their own legacy, isolated routes.
+                session.molecular_context_valid = False
+                if getattr(session.context_frame, "mode", None) == "molecular":
+                    session.context_frame = None
             self._load(session)
             try:
                 # A write decision is session/channel/language-scoped and consumed
@@ -318,6 +332,10 @@ class InspectorGeneral:
                         from .conversation_context import capture
                         session.context_frame = capture(result, session.answer, norm, language,
                                                         selected=session.context_frame)
+                        session.molecular_context_valid = bool(session.context_frame and
+                            (session.last_source_trace or {}).get("verdict") == "audited" and
+                            (session.molecular_context_valid or (not result.get("context_binding") and
+                             (result.get("inspektor") or {}).get("intent") != "CONTEXT_FOLLOWUP")))
                 return result
             finally:
                 self._save(session)
@@ -548,7 +566,13 @@ class InspectorGeneral:
         body = claim if claim is not None else text
         from .chemical_identity import reply as chemical_identity_reply
         from .structured_data import reply as structured_reply
-        local_check = structured_reply(graph, language, body, wrapped=claim is not None)
+        from .molecular_composition import parse as molecular_parse, reply_question as molecular_reply
+        molecular_question = molecular_parse(body, language) if claim is None else None
+        molecular_subject = getattr(previous, "entity", None) if session.molecular_context_valid else None
+        local_check = molecular_reply(graph, language, molecular_question, molecular_subject,
+            force=bool(molecular_question and molecular_question.topic is None and not molecular_subject))
+        if local_check is None:
+            local_check = structured_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
             local_check = chemical_identity_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
@@ -579,6 +603,7 @@ class InspectorGeneral:
         if (local_check is None and claim is None and not unified_is_polar(text,language)) or (
                 local_check is not None and local_check.get("knowledge_gap") is True
                 and local_check.get("audit_trace", {}).get("verdict") == "gap"
+                and local_check.get("audit_trace", {}).get("quantity_basis") not in {"one_molecule","formula_unit","written_formula"}
                 and set(local_check.get("audit_trace", {}).get("gaps", ())) <= {
                     "missing_evidence", "missing_mixture_component",
                     "missing_mixture_location", "missing_material_presence_evidence"}):
@@ -599,7 +624,8 @@ class InspectorGeneral:
                 offer_id=uuid4().hex
                 session.pending_logic_offer=(offer_id,monotonic()+120)
                 local_check["logical_confirmation"]={"kind":"local_candidate","id":offer_id,"allow_yes":len(candidates)==1}
-            if offer := targeted_envoy.gap_offer(local_check,original_input or text,language,wrapped=claim is not None):
+            if (local_check.get("audit_trace", {}).get("quantity_basis") not in {"one_molecule","formula_unit","written_formula"}
+                    and (offer := targeted_envoy.gap_offer(local_check,original_input or text,language,wrapped=claim is not None))):
                 session.unverified_claim = offer
                 local_check = targeted_envoy.attach_gap_offer(local_check,offer,language)
             return local_check

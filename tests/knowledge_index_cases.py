@@ -20,7 +20,7 @@ class KnowledgeIndexTests(TestCase):
         for lang in ('SK','EN'):
             index=build(graph(),lang)
             layers={r.layer for r in index.records}
-            self.assertEqual(layers,{'chemistry','geometry','classification','comparison','aspects','documented_names','material_presence','structured','earth','quantifier_reference'})
+            self.assertEqual(layers,{'chemistry','geometry','classification','comparison','aspects','documented_names','material_presence','structured','earth','quantifier_reference','molecular_reference'})
             nodes,_,_,_,_=classification_pack._load()
             for names in nodes.values():
                 for name in names[lang]:

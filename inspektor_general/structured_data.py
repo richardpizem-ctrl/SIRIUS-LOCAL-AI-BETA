@@ -173,6 +173,11 @@ def reply(graph,language,body,*,wrapped=False):
     parsed=parse(body,language)
     if parsed is None:return None
     kind,subject,condition=parsed
+    if kind=="water_composition":
+        from .molecular_composition import reply as molecular_reply
+        if wrapped:
+            return None
+        return molecular_reply(graph,language,body,force=True)
     en=language=="EN"
     request=Request(language,subject,("what",kind),condition=condition)
     evidence=snapshot(request,kind)
