@@ -251,6 +251,89 @@ class MolecularCompositionTests(unittest.TestCase):
         self.assertIn("kyslík",r["source_details"])
         self.assertEqual(before,self.state());self.assertEqual([],self.calls)
 
+
+    def test_name_formula_and_explicit_formula_unit_dialogues(self):
+        self.load_public();before=self.state()
+        for lang,rows in (
+            ("sk",(("Ko\u013eko at\u00f3mov m\u00e1 molekula met\u00e1nu CH\u2084?","met\u00e1n","one_molecule","5"),
+                   ("Ko\u013eko at\u00f3mov obsahuje vzorcov\u00e1 jednotka Ca(OH)\u2082?","hydroxid v\u00e1penat\u00fd","formula_unit","5"),
+                   ("Ko\u013eko at\u00f3mov m\u00e1 molekula met\u00e1nu (CH4)?","met\u00e1n","one_molecule","5"),
+                   ("Ko\u013eko at\u00f3mov je v jednej vzorcovej jednotke NaCl?","chlorid sodn\u00fd","formula_unit","2"),
+                   ("Ko\u013eko at\u00f3mov vod\u00edka m\u00e1 molekula met\u00e1nu CH4?","met\u00e1n","one_molecule","4 H"))),
+            ("en",(("How many atoms are in a molecule of methane CH4?","methane","one_molecule","5"),
+                   ("How many atoms are in one formula unit of Ca(OH)2?","calcium hydroxide","formula_unit","5"),
+                   ("How many atoms are in a methane (CH4) molecule?","methane","one_molecule","5"),
+                   ("How many atoms does a NaCl formula unit have?","sodium chloride","formula_unit","2"),
+                   ("How many hydrogen atoms are in methane CH4 molecules?","methane","one_molecule","4 H"))),
+        ):
+            for q,name,basis,count in rows:
+                with self.subTest(lang=lang,q=q):
+                    r=self.ask(q,lang);self.assertEqual("OK",r["status"],r)
+                    tr=r["audit_trace"];self.assertEqual("audited",tr["verdict"],r)
+                    self.assertEqual(name,tr["claims"][0]["subject"],r)
+                    self.assertEqual(count,tr["claims"][0]["value"],r)
+                    self.assertEqual(basis,tr["quantity_basis"],r)
+                    self.assertIn("iupac.org",r["source_details"])
+        for lang,q,gap,basis in (
+            ("sk","Ko\u013eko at\u00f3mov obsahuje vzorcov\u00e1 jednotka CH4?",
+             "requested_formula_unit_basis_not_verified","one_molecule"),
+            ("en","How many atoms are in a formula unit of methane CH4?",
+             "requested_formula_unit_basis_not_verified","one_molecule"),
+            ("sk","Ko\u013eko at\u00f3mov m\u00e1 molekula Ca(OH)2?",
+             "requested_molecule_basis_not_verified","formula_unit"),
+            ("en","How many atoms are in a molecule of NaCl?",
+             "requested_molecule_basis_not_verified","formula_unit"),
+        ):
+            r=self.ask(q,lang);self.assertEqual("PARTIAL",r["status"],r)
+            self.assertEqual(basis,r["audit_trace"]["quantity_basis"],r)
+            self.assertIn(gap,r["audit_trace"]["gaps"])
+        for lang,queries in (
+            ("sk",("Ko\u013eko at\u00f3mov m\u00e1 molekula met\u00e1nu CO2?",
+                   "Ko\u013eko at\u00f3mov m\u00e1 molekula neznamena CH4?",
+                   "Ko\u013eko at\u00f3mov m\u00e1 molekula met\u00e1nu ch4?")),
+            ("en",("How many atoms are in methane CO2 molecules?",
+                   "How many atoms are in invented CH4 molecules?",
+                   "How many atoms are in methane ch4 molecules?")),
+        ):
+            for q in queries:self.gap(self.ask(q,lang))
+        self.assertEqual(before,self.state());self.assertEqual([],self.calls)
+
+    def test_synthetic_name_formula_scope_and_ablation(self):
+        # Distinct unseen names and formulae, both languages, both bases.
+        for lang in ("sk","en"):
+            for n in range(2,14):
+                name=("zvfor" if lang=="sk" else "enfor")+chr(97+n)
+                formula=f"C{n}H{n+1}"
+                predicate="molecular_formula" if n%2 else "formula_unit"
+                self.graph(lang).add_entity(name,{predicate:{"text":formula,"origin":"Synthetic fixture",
+                                                            "source_url":"https://example.invalid/"+name}})
+        self.persist();before=self.state()
+        for lang in ("sk","en"):
+            for n in range(2,14):
+                name=("zvfor" if lang=="sk" else "enfor")+chr(97+n)
+                formula=f"C{n}H{n+1}"
+                other=f"C{n+1}H{n+2}"
+                head=("molekula" if n%2 else "vzorcov\u00e1 jednotka") if lang=="sk" else ("molecule of" if n%2 else "formula unit of")
+                ask=lambda v: f"Ko\u013eko at\u00f3mov obsahuje {head} {name} {v}?" if lang=="sk" else f"How many atoms are in a {head} {name} {v}?"
+                with self.subTest(lang=lang,name=name):
+                    for body in (ask(formula),ask("("+formula+")")):
+                        r=self.ask(body,lang);self.assertEqual("OK",r["status"],r)
+                        self.assertEqual(str(2*n+1),r["audit_trace"]["claims"][0]["value"],r)
+                        self.assertEqual("one_molecule" if n%2 else "formula_unit",r["audit_trace"]["quantity_basis"],r)
+                    self.gap(self.ask(ask(other),lang))
+                    q=mc.parse(ask(formula),lang.upper())
+                    g=self.graph(lang)
+                    subject,evidence,problem=mc.snapshot(g,lang.upper(),q,None)
+                    self.assertIsNone(problem)
+                    claim=mc.derive(subject,q,evidence)
+                    self.assertTrue(mc.audit(g,lang.upper(),q,None,evidence,claim,set()))
+                    saved=deepcopy(g.entities[name]);attrs=g.entities[name].get("attributes",g.entities[name])
+                    attrs.pop("molecular_formula" if n%2 else "formula_unit")
+                    self.gap(self.ask(ask(formula),lang))
+                    self.assertFalse(mc.audit(g,lang.upper(),q,None,evidence,claim,set()))
+                    g.entities[name]=saved
+        self.assertEqual(before,self.state());self.assertEqual([],self.calls)
+
     def test_nonmolecular_material_uses_ordinary_auditor_and_no_context(self):
         self.load_public();before=self.state()
         for lang,q,missing in (

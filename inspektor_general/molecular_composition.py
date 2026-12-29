@@ -32,6 +32,7 @@ class MolecularQuestion:
     direction: bool = False  # SK inversion: "čo obsahuje X"
     property: str = "composition"
     molecule_requested: bool = False
+    formula_unit_requested: bool = False
 
 def _raw_term(raw, term, language):
     from .topic_resolution import original_term
@@ -39,6 +40,27 @@ def _raw_term(raw, term, language):
     if language == "EN":
         out = re.sub(r"^(?i:a|an|the)\s+", "", out)
     return out
+
+def _quantity_head(target, language, role):
+    """Remove only explicit bounded quantity labels; preserve the subject."""
+    if language=="EN":
+        target=re.sub(r"^(?:an?|the|one|each) ","",target)
+        for head in ("molecule of ","formula unit of "):
+            if target.startswith(head):
+                return target[len(head):],role
+        return re.sub(r" (?:molecules?|formula units?)$","",target),role
+    target=re.sub(r"^(?:jedna|jednej|kazda|kazdej) ","",target)
+    for head in ("molekula ","molekule ","molekuly ",
+                 "vzorcova jednotka ","vzorcovej jednotke ","vzorcovej jednotky "):
+        if target.startswith(head):
+            return target[len(head):],"gen"
+    return target,role
+
+
+def _formula_unit_requested(t, language):
+    return bool(re.search(r"\bformula units?\b" if language=="EN" else
+                          r"\bvzorcov(?:a|ej|e|u) jednotk\w*\b",t))
+
 
 def parse(text, language):
     """Only whole, bounded question shapes. Preserve raw chemical notation."""
@@ -69,18 +91,9 @@ def parse(text, language):
     if m:=re.fullmatch(p,t):
         element=m["element"]
         target=m["topic"]
-        role="name"
-        if en:
-            target=re.sub(r"^(?:an?|the|one|each) ","",target)
-            target=re.sub(r"^(?:a |an |the )?molecule of ","",target)
-            target=re.sub(r" molecules?$","",target)
-        else:
-            target=re.sub(r"^(?:jedna|jednej|kazda|kazdej) ","",target)
-            if target.startswith(("molekula ","molekule ","molekuly ")):
-                target=target.split(" ",1)[1]
-                role="gen"
+        target,role=_quantity_head(target,language,"name")
         topic=None if target in _PRONOUNS[language] or target in {"its","their","jej","jeho"} else _raw_term(raw,target,language)
-        return MolecularQuestion(topic, _raw_term(raw,element,language) if element else "total", role, True, molecule_requested=bool(re.search(r"\bmolecul(?:e|es)\b" if en else r"\bmolekul\w*\b",t)))
+        return MolecularQuestion(topic, _raw_term(raw,element,language) if element else "total", role, True, molecule_requested=bool(re.search(r"\bmolecul(?:e|es)\b" if en else r"\bmolekul\w*\b",t)), formula_unit_requested=_formula_unit_requested(t,language))
     # Explicit count follow-up, not a count of all material in an unspecified sample.
     if en:
         if m:=re.fullmatch(r"how many (?:(.+?) )?atoms?(?: does it have| are there| are in it)?",t):
@@ -113,8 +126,11 @@ def parse(text, language):
                     topic=topic[:-len(" molecule")];explicit=True
             elif topic.startswith(("molekula ","molekuly ")):
                 topic=topic.split(" ",1)[1];role="gen";explicit=True;direction=False
+            if _formula_unit_requested(t,language):
+                topic,role=_quantity_head(topic,language,role)
+                explicit=True;direction=False
             return MolecularQuestion(None if topic in _PRONOUNS[language] else _raw_term(raw,topic,language),
-                                     role=role,explicit=explicit,direction=direction,property="contents" if "contain" in t or "obsah" in t else "composition",molecule_requested=bool(re.search(r"\bmolecul(?:e|es)\b" if en else r"\bmolekul\w*\b",t)))
+                                     role=role,explicit=explicit,direction=direction,property="contents" if "contain" in t or "obsah" in t else "composition",molecule_requested=bool(re.search(r"\bmolecul(?:e|es)\b" if en else r"\bmolekul\w*\b",t)), formula_unit_requested=_formula_unit_requested(t,language))
     shortest=({"what does it consist of","what is it made of","what does it contain"}
               if en else {"z coho sa sklada","z coho sa skladaju","co obsahuje","ake je jeho zlozenie","ake je jej zlozenie"})
     if t in shortest:return MolecularQuestion(None)
@@ -174,7 +190,7 @@ def _traceable(row):
 def _molecular_records(index):
     return [r for r in index.records if r.predicate in {*FORMULAS,COUNTS} and r.kind in {"relation","attribute"}]
 
-def _resolve(index,graph,topic,role,language,direction):
+def _resolve_single(index,graph,topic,role,language,direction):
     from .topic_resolution import exact, surface, spelling_equivalent, has_alias_edge, qualified_candidates
     from .grammar_forms import grammatical_forms, resolve_entity_form
     from runtime5.TECHNIC import _edges
@@ -244,6 +260,31 @@ def _resolve(index,graph,topic,role,language,direction):
                        and spelling_equivalent(r.value,subject) and not r.negative and r.traceable for r in index.records):
                     return None,"ambiguous"
     return subject,None
+
+def _resolve(index,graph,topic,role,language,direction):
+    # A compound label may include BOTH a name and a written formula.
+    # Neither half is allowed to override the other. The full label and
+    # established ambiguity guards retain priority; both halves must
+    # resolve independently to one identical canonical subject.
+    subject,problem=_resolve_single(index,graph,topic,role,language,direction)
+    if subject or problem=="ambiguous" or direction:
+        return subject,problem
+    match=re.fullmatch(r"(.+?)\s+(\S+)",topic.strip())
+    if not match:
+        return subject,problem
+    name,formula=match.groups()
+    if formula.startswith("(") and formula.endswith(")") and _formula(formula[1:-1]):
+        formula=formula[1:-1]
+    if not _formula(formula):
+        return subject,problem
+    by_name,name_problem=_resolve_single(index,graph,name,role,language,False)
+    by_formula,formula_problem=_resolve_single(index,graph,formula,"name",language,False)
+    if name_problem or formula_problem or not by_name or not by_formula:
+        return None,"ambiguous" if "ambiguous" in (name_problem,formula_problem) else "missing"
+    if by_name!=by_formula:
+        return None,"conflict"
+    return by_name,None
+
 
 def snapshot(graph,language,question,context_entity):
     """Fresh inventory, exact identity and unmodified provenance."""
@@ -386,7 +427,8 @@ def reply_question(graph,language,question,context_entity=None,*,force=False):
     if ok:
         f=evidence[0]
         basis={"molecular_formula":"one_molecule","formula_unit":"formula_unit","chemical_formula":"written_formula"}[f.predicate]
-        scope_mismatch=question.molecule_requested and basis!="one_molecule"
+        scope_mismatch=(question.molecule_requested and basis!="one_molecule" or
+                        question.formula_unit_requested and basis!="formula_unit")
         units={"one_molecule":("jednej molekule","one molecule"),
                "formula_unit":("jednej vzorcovej jednotke","one formula unit"),
                "written_formula":("zapísanom chemickom vzorci","the written chemical formula")}
@@ -408,8 +450,11 @@ def reply_question(graph,language,question,context_entity=None,*,force=False):
             element=next(e for e in evidence if e.predicate=="symbol" and e.value==symbol)
             msg=(f"Atoms of {element.subject} ({symbol}) in {en_unit} of {subject} ({f.value}): {count}." if en else
                  f"Počet atómov prvku {element.subject} ({symbol}) v {sk_unit} látky {subject} ({f.value}): {count}.")
-        if scope_mismatch:
+        if scope_mismatch and question.molecule_requested:
             msg+=(" This is not a count in an individual molecule." if en else " Nejde o počet v samostatnej molekule.")
+        elif scope_mismatch:
+            msg+=(" This is not a verified count per formula unit." if en else
+                  " Nejde o dolo\u017een\u00fd po\u010det vo vzorcovej jednotke.")
     elif problem=="ambiguous":
         msg="Please specify the exact substance or direction of the question." if en else "Spresni presný názov látky alebo smer otázky."
     else:
@@ -418,7 +463,9 @@ def reply_question(graph,language,question,context_entity=None,*,force=False):
     _,trace=_result(request,evidence,(claim,) if ok else (),"audited" if ok else "gap",0,
                     () if ok else ("contradictory_evidence" if problem=="conflict" or evidence and claim is None else "missing_evidence",))
     trace["quantity_basis"]=basis
-    if scope_mismatch:trace["gaps"]=["requested_molecule_basis_not_verified"]
+    if scope_mismatch:
+        trace["gaps"]=["requested_molecule_basis_not_verified" if question.molecule_requested else
+                       "requested_formula_unit_basis_not_verified"]
     msg="SIRIUS: "+msg
     return {"status":"PARTIAL" if scope_mismatch else "OK" if ok else "NEEDS_CLARIFICATION" if problem in {"ambiguous","context"} else "NOT_FOUND",
             "message":msg,"response":msg,"entity":subject if ok else None,"audit_trace":trace,"evidence":trace["evidence"],
