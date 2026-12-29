@@ -552,6 +552,11 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     from .documented_names import lookup, resolve as resolve_documented
 
     en = language == "EN"
+    if (question["kind"], question["aspect"]) in {types.MEASURES, types.MEASURED_BY, types.USE}:
+        from .measurement_purpose import answer as measured_answer
+        measured = measured_answer(graph, question, language, context_entity=context_entity, raw_text=raw_text)
+        if measured is not None:
+            return measured
     base = {"action": "QUESTION_ANSWER", "question": dict(question), "evidence": []}
     topic = question["topic"]
     try:

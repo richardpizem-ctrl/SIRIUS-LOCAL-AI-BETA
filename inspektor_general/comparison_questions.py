@@ -124,6 +124,7 @@ def compare(graph, pair, language, *, common_only=False):
     if not pair:
         message = clarify
     else:
+        original_graph = graph
         graph = comparison_view(graph, language)
         reference = compare_reference(graph, pair, language, common_only=common_only)
         if reference is not None:
@@ -132,6 +133,14 @@ def compare(graph, pair, language, *, common_only=False):
             return {"status": "OK" if details else "PARTIAL", "message": message, "response": message,
                     "comparison_audit": details, "comparison_terms": list(pair),
                     "knowledge_gap": not details, "inspektor": {"intent": "LOCAL_COMPARISON", "language": language}}
+        from .measurement_purpose import compare as compare_measurements
+        measured = compare_measurements(original_graph, pair, language, common_only=common_only)
+        if measured is not None:
+            conclusion, details = measured
+            message = "SIRIUS: " + heading + "\n" + conclusion
+            return {"status": "OK", "message": message, "response": message,
+                    "comparison_audit": details, "comparison_terms": list(pair),
+                    "knowledge_gap": False, "inspektor": {"intent": "LOCAL_COMPARISON", "language": language}}
         rows, entities, eligible = [], [], True
         for term in pair:
             row = answer_question(graph, {"topic": term, "kind": "what", "aspect": "definition"},

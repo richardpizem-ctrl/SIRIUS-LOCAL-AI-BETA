@@ -40,6 +40,7 @@ jobs:
       - run: python -B -m unittest discover -s tests -p test_envoy_sense_gate.py -v
       - run: python -B -m unittest discover -s tests -p test_social_routing.py -v
       - run: python -B -m unittest discover -s tests -p test_molecular_composition.py -v
+      - run: python -B -m unittest discover -s tests -p test_measurement_purpose.py -v
       - run: python -B -m unittest discover -s tests -p test_typed_logic.py -v
       - run: python -B -m unittest discover -s tests -p test_quantifier_inventory.py -v
       - run: python -B -m unittest discover -s tests -p test_shared_definition_context.py -v
