@@ -221,3 +221,40 @@ def bind_polar_pronoun(text,language,previous):
     if not re.fullmatch(r"[\w .()'’/-]{1,96}",previous.entity):
         return ""
     return f"{match[1]} {previous.entity} {match[3]}?"
+
+
+def audited_comparison_subject(result, language):
+    """Only capture a single unambiguous, fully audited identity, never an answer."""
+    trace=result.get("audit_trace") or {}
+    intent=(result.get("inspektor") or {}).get("intent")
+    entity=result.get("entity") or trace.get("entity")
+    claims=trace.get("claims") or ()
+    if (result.get("status")!="OK" or result.get("knowledge_gap") or
+            trace.get("verdict")!="audited" or trace.get("language")!=language or
+            trace.get("retries") or trace.get("gaps") or
+            intent in {"SELF_DESCRIPTION","PROCEDURE_QUESTION","SOCIAL_CHITCHAT",
+                       "LOCAL_COMPARISON","PROVENANCE","FACT_CHECK"} or
+            not isinstance(entity,str) or not re.fullmatch(r"[\w .()'/-]{1,96}",entity) or
+            not claims or not all(c.get("subject")==entity and c.get("evidence_ids") for c in claims)):
+        return None
+    if trace.get("entity")!=entity or (trace.get("resolved_entity") not in {None,entity}):
+        return None
+    return entity
+
+
+def recent_comparison_topics(previous, result, language):
+    """Bounded two-topic context; a third distinct subject starts a fresh pair.
+
+    Context contains names only, never evidence, answer text or authority.
+    Unknown, partial, denied, non-factual or ambiguous turns clear it.
+    """
+    entity=audited_comparison_subject(result,language)
+    if entity is None:
+        return ()
+    if not previous:
+        return (entity,)
+    if key(previous[-1])==key(entity):
+        return previous
+    if len(previous)==1:
+        return (previous[0],entity)
+    return (entity,)

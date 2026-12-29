@@ -63,6 +63,17 @@ def common_followup(text, language):
     }[language], phrase))
 
 
+def contextual_pair(text,language):
+    """Explicit deictic comparison, not a vague command or named operand."""
+    from .explanation_contract import key
+    phrase=key(text.strip().rstrip("?! ."))
+    pattern={
+        "SK": r"(?:a |teraz )?(?:porovnaj(?: mi)? (?:ich|obie|oba|obidva|obidve|tieto dva pojmy|tieto dve veci)|(?:mozes|vies|dokazes) (?:mi )?(?:ich porovnat|porovnat ich)|aky je (?:medzi nimi rozdiel|rozdiel medzi nimi)|v com sa lisia|cim sa lisia)",
+        "EN": r"(?:and |now )?(?:compare (?:them|both|the two|these two|those two)|(?:can|could|would) you (?:please )?compare (?:them|both|the two)|what is the difference between them|how do they differ|how are they different)",
+    }[language]
+    return bool(re.fullmatch(pattern,phrase)) or common_followup(text,language)
+
+
 def natural_pair(text, language):
     """None means another intent; an empty tuple requests two explicit topics."""
     text = text.strip().rstrip("?! .")

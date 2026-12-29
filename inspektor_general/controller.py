@@ -33,6 +33,7 @@ class ConversationSession:
     molecular_context_valid: bool = False
     pending_envoy_recipe: object = None
     comparison_terms: tuple | None = None
+    recent_comparison_subjects: tuple = ()
     pending_logic: tuple | None = None
     pending_logic_offer: tuple | None = None
 
@@ -178,7 +179,7 @@ class InspectorGeneral:
         original_text = text
         from .question_answering import conversational_surface, parse_question
         from .self_description import split_greeting, split_courtesy, classify
-        from .comparison_questions import natural_pair
+        from .comparison_questions import natural_pair, contextual_pair
         from .direct_fact import is_polar
         from .procedure_questions import first_aid_reply
         courtesy = split_courtesy(text, language)
@@ -197,6 +198,7 @@ class InspectorGeneral:
                         normalize(candidate) in self.SOURCE_QUESTIONS[language]
                         or parse_question(candidate, language) is not None
                         or natural_pair(candidate, language)
+                        or contextual_pair(candidate, language)
                         or is_polar(candidate, language)
                         or first_aid_reply(normalize(candidate), language)
                         or classify(normalize(candidate), language, raw=candidate))):
@@ -220,6 +222,8 @@ class InspectorGeneral:
                 # Established per-language nonmolecular frames and provenance
                 # remain available to their own legacy, isolated routes.
                 session.molecular_context_valid = False
+                session.recent_comparison_subjects = ()
+                session.comparison_terms = None
                 if getattr(session.context_frame, "mode", None) == "molecular":
                     session.context_frame = None
             self._load(session)
@@ -326,6 +330,13 @@ class InspectorGeneral:
                     keep_audit = (social_turn == ("dakujem", False)
                                   and result.get("status") == "OK"
                                   and (session.last_source_trace or {}).get("verdict") == "audited")
+                    # Persist only canonical subject identities from immediately
+                    # preceding audited single-topic turns. All comparison proofs
+                    # are reconstructed from the current graph on reuse.
+                    from .conversation_context import recent_comparison_topics
+                    if social_turn != ("dakujem", False) or result.get("status") != "OK":
+                        session.recent_comparison_subjects = recent_comparison_topics(
+                            session.recent_comparison_subjects,result,language)
                     if not keep_audit:
                         session.last_source_details = details
                         session.last_source_trace = deepcopy(result.get("audit_trace"))
@@ -682,12 +693,16 @@ class InspectorGeneral:
                                       **{**result, "status": "ENVOY_PROPOSAL", "message": message})
             return self.reply(language=language, intent=intent, **result)
 
-        from .comparison_questions import natural_pair, compare, common_followup
+        from .comparison_questions import natural_pair, compare, common_followup, contextual_pair
 
         pair = natural_pair(text, language)
         common_only = common_followup(text, language)
-        if common_only and pair is None:
-            pair = previous_comparison or ()
+        contextual = contextual_pair(text,language)
+        if contextual and not pair:
+            # Named operands always win. No arbitrary pronoun substitution:
+            # the anchored deictic expression must request two known topics.
+            recent = session.recent_comparison_subjects
+            pair = previous_comparison or (recent if len(recent)==2 else ())
         if pair is not None:
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
@@ -696,8 +711,14 @@ class InspectorGeneral:
             session.answer = {}
             graph = self.runtime.kg_en if en else self.runtime.kg_sk
             result = compare(graph, pair, language, common_only=common_only)
-            if len(pair) == 2 and result.get("comparison_terms"):
+            if (len(pair) == 2 and result.get("comparison_terms") and
+                    result.get("status") == "OK" and not result.get("knowledge_gap") and
+                    result.get("comparison_audit") and all(
+                        (part.get("audit_trace") or {}).get("verdict")=="audited"
+                        for part in result["comparison_audit"])):
                 session.comparison_terms = tuple(result["comparison_terms"])
+            if contextual:
+                result["context_binding"]={"mode":"comparison_pair","topics":list(pair)}
             return result
         question, repaired_question, thematic = route_question(text, language)
         from .conversation_context import missing_subject_question, replacement_topic, recheck, carried_aspects

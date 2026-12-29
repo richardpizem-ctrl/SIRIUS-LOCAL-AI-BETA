@@ -91,6 +91,119 @@ class GeneralComparisonTests(unittest.TestCase):
         self.assertEqual("NEEDS_CLARIFICATION",self.ask("Čo majú spoločné?")["status"])
         self.assertFalse(self.legacy)
 
+
+    def _context_fixture(self,lang,a,b,*,count_a=3,count_b=4):
+        graph=self.en if lang=="EN" else self.sk
+        def data(name,count):
+            origin={"origin":"Synthetic fixture","source_url":"https://example.invalid/"+name.replace(" ","-")}
+            return {"definition":{"text":"Definition of "+name+".",**origin},
+                    "leg_count":{"value":count,**origin},
+                    "material":{"text":"wood" if lang=="EN" else "drevo",**origin}}
+        graph.entities.update({a:data(a,count_a),b:data(b,count_b)})
+        return graph
+
+    def _context_ask(self,lang,name,session="s"):
+        return self.ask(("What is " if lang=="EN" else "\u010co je ")+name+"?",lang,session)
+
+    def test_contextual_pair_real_public_graph_and_property_followup(self):
+        from test_shared_question_routing import public_graph
+        for lang,f in (("SK","autosave_kg.json"),("EN","autosave_kg_en.json")):
+            g=public_graph(f)
+            target=self.sk if lang=="SK" else self.en
+            target.entities.update(g.entities)
+            target.relations.extend(g.relations)
+            before=deepcopy(target)
+            if lang=="SK":
+                questions=("\u010co je \u017eelezo?","\u010co je me\u010f?","Porovnaj ich.")
+                property_questions=("Ak\u00fa chemick\u00fa zna\u010dku m\u00e1 \u017eelezo?","A me\u010f?","Porovnaj ich.")
+                pair=["\u017eelezo","me\u010f"]
+            else:
+                questions=("What is the chemical symbol of iron?","What is copper?","Compare them.")
+                property_questions=("What is the chemical symbol of iron?","And copper?","Compare them.")
+                pair=["iron","copper"]
+            for i,seq in enumerate((questions,property_questions)):
+                sess=f"public-{lang}-{i}"
+                for q in seq[:2]:
+                    r=self.ask(q,lang,sess)
+                    self.assertEqual("audited",r["audit_trace"]["verdict"],r)
+                r=self.check(self.ask(seq[2],lang,sess),("26","29","Fe","Cu"))
+                self.assertEqual(pair,r["comparison_terms"],r)
+            self.assertEqual(before,target)
+        self.assertFalse(self.legacy)
+
+    def test_contextual_pair_is_general_for_unseen_subjects(self):
+        for lang in ("SK","EN"):
+            for i in range(12):
+                a=f"zvpon{i} alpha";b=f"zvpon{i} beta"
+                graph=self._context_fixture(lang,a,b,count_a=i+2,count_b=i+3)
+                # Same surface in the other language is not used.
+                before=deepcopy(graph)
+                sess=f"fresh-{lang}-{i}"
+                for name in (a,b):
+                    r=self._context_ask(lang,name,sess)
+                    self.assertEqual("OK",r["status"],r)
+                    self.assertEqual("audited",r["audit_trace"]["verdict"],r)
+                forms=("Compare them.","How do they differ?","What do they have in common?") if lang=="EN" else (
+                    "Porovnaj ich.","Ak\u00fd je medzi nimi rozdiel?","\u010co maj\u00fa spolo\u010dn\u00e9?")
+                for q in forms:
+                    r=self.check(self.ask(q,lang,sess),("wood" if lang=="EN" else "drevo",))
+                    self.assertEqual([a,b],r["comparison_terms"],r)
+                    self.assertEqual([a,b],r["context_binding"]["topics"],r)
+                    self.assertTrue(all(c["evidence_ids"] for row in r["comparison_audit"] for c in row["audit_trace"]["claims"]),r)
+                self.assertEqual(before,graph)
+        self.assertFalse(self.legacy)
+
+    def test_contextual_pair_boundaries_and_reset(self):
+        for lang in ("SK","EN"):
+            a,b,c="zvfirst","zvsecond","zvthird"
+            self._context_fixture(lang,a,b);self._context_fixture(lang,c,"zvfourth")
+            q="Compare them." if lang=="EN" else "Porovnaj ich."
+            unknown="What is zunseen?" if lang=="EN" else "\u010co je zunseen?"
+            other="EN" if lang=="SK" else "SK"
+            otherq="Compare them." if other=="EN" else "Porovnaj ich."
+            def start(session):
+                self._context_ask(lang,a,session);self._context_ask(lang,b,session)
+            self.assertEqual("NEEDS_CLARIFICATION",self.ask(q,lang,"new")["status"])
+            self._context_ask(lang,a,"one")
+            self.assertEqual("NEEDS_CLARIFICATION",self.ask(q,lang,"one")["status"])
+            start("third");self._context_ask(lang,c,"third")
+            self.assertEqual("NEEDS_CLARIFICATION",self.ask(q,lang,"third")["status"])
+            start("unknown");self.ask(unknown,lang,"unknown")
+            self.assertEqual("NEEDS_CLARIFICATION",self.ask(q,lang,"unknown")["status"])
+            start("switch");self.assertEqual("NEEDS_CLARIFICATION",self.ask(otherq,other,"switch")["status"])
+            self.assertEqual("NEEDS_CLARIFICATION",self.ask(q,lang,"switch")["status"])
+            start("channel")
+            self.assertEqual("NEEDS_CLARIFICATION",self.app.process({"input":q,"language":lang,"session_id":"channel","channel":"other"})["status"])
+            self.check(self.ask(q,lang,"channel"))
+            start("reset");self.app.reset_session("reset")
+            self.assertEqual("NEEDS_CLARIFICATION",self.ask(q,lang,"reset")["status"])
+            start("named")
+            explicit=f"Compare {a} and {c}." if lang=="EN" else f"Porovnaj {a} a {c}."
+            self.assertEqual([a,c],self.check(self.ask(explicit,lang,"named"))["comparison_terms"])
+            start("thanks")
+            self.ask("Thanks for your help." if lang=="EN" else "\u010eakujem za pomoc.",lang,"thanks")
+            self.ask("Show source." if lang=="EN" else "Uk\u00e1\u017e zdroj.",lang,"thanks")
+            self.check(self.ask(q,lang,"thanks"))
+        # Unknown questions can enter the mock legacy route; no real network.
+
+    def test_contextual_pair_rechecks_current_evidence_not_old_answers(self):
+        for lang in ("SK","EN"):
+            a,b="zvproofa","zvproofb";graph=self._context_fixture(lang,a,b)
+            q="Compare them." if lang=="EN" else "Porovnaj ich."
+            self._context_ask(lang,a);self._context_ask(lang,b)
+            saved=deepcopy(graph.entities[b])
+            del graph.entities[b]["leg_count"]
+            r=self.check(self.ask(q,lang),("wood" if lang=="EN" else "drevo",))
+            self.assertNotIn("number of legs" if lang=="EN" else "po\u010det n\u00f4h",r["message"])
+            del graph.entities[b]["material"]
+            r=self.ask(q,lang);self.assertTrue(r["knowledge_gap"],r)
+            self.assertNotIn("In common:" if lang=="EN" else "Spolo\u010dn\u00e9:",r["message"])
+            graph.entities[b]=saved
+            # A fully unsupported explicit pair cannot establish a lasting referent.
+            self.ask("Compare zvunknown and zvproofb" if lang=="EN" else "Porovnaj zvunknown a zvproofb",lang)
+            self.assertEqual("NEEDS_CLARIFICATION",self.ask(q,lang)["status"])
+        self.assertFalse(self.legacy)
+
     def test_taxonomy_and_element_denials_do_not_make_false_common_claim(self):
         from inspektor_general.auditor import read_anti_graph
         # A denied family link must block a derived common-class answer too.
