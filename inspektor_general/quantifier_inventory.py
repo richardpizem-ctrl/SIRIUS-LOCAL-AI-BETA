@@ -11,7 +11,7 @@ MAX_SNAPSHOT=512
 _TYPES={"is_a","diet_class","disjoint_with","distinct_individual_from"}
 _BAD={"pending","proposed","quarantined","draft","rejected"}
 
-def snapshot(graph, language, phrase):
+def snapshot(graph, language, phrase, *, operands=None):
     from . import classification_pack, geometry_reference, quantifier_reference
     from .logical_queries import _pair
     inventory=build(graph,language)
@@ -66,7 +66,11 @@ def snapshot(graph, language, phrase):
             local=graph_form_matches(term,getattr(graph,"entities",{}),_edges(graph),language,role)
             if any(canon(n)!=result for n in local):return None
         return result
-    pair=_pair({},phrase,language,resolver=resolve)
+    if operands is not None:
+        a,b=(resolve(term) for term in operands)
+        pair=(a,b) if a and b and a!=b else None
+    else:
+        pair=_pair({},phrase,language,resolver=resolve)
     if not pair:return None,(),set(),frozenset()
     # Full connected components (including explicit negatives) prevent a
     # candidate proof from ignoring a conflicting alternative. The scope

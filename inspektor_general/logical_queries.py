@@ -18,6 +18,39 @@ _STATEMENT = {
     'SK': re.compile(r'(nie vsetky|nie vsetci|vsetky|vsetci|kazdy|kazda|kazde|niektore|niektori|ziadne|ziadni) (.+?) (?:su|patria medzi) (.+)'),
     'EN': re.compile(r'(not all|all|every|each|some|any|no) (.+?) (?:are|belong to) (.+)'),
 }
+# Existential negative membership is the logical complement of a universal:
+# a positive verdict still requires a sourced counterexample, not merely a
+# failed search for class membership. Match complete clauses and preserve the
+# explicit operand boundary rather than concatenating potentially ambiguous
+# multiword labels. No entity names or answer pairs belong here.
+_EXISTENTIAL_NEGATIVE = {
+    'SK': (
+        re.compile(r'(?:existuje|existuju|je (?:nejaky|nejaka|nejake|aspon jeden|aspon jedna|aspon jedno)|su (?:nejake|nejaki)) (.+?)(?:,\s*| )(?:ktory|ktora|ktore|ktori) nie (?:je|su)(?: (.+))?'),
+        re.compile(r'su (?:niektore|niektori) (.+?) nie(?: (.+))?'),
+        re.compile(r'(?:niektore|niektori) (.+?) nie su(?: (.+))?'),
+    ),
+    'EN': (
+        re.compile(r"(?:is there|are there) (.+?) (?:that|which|who) (?:is not|are not|isn't|aren't)(?: (.+))?"),
+        re.compile(r'are some (.+?) not(?: (.+))?'),
+        re.compile(r"some (.+?) (?:are not|aren't)(?: (.+))?"),
+    ),
+}
+
+
+def existential_negative_operands(text, language, *, wrapped=False):
+    """Return the two explicit endpoints of a bounded existential clause."""
+    if len(text)>220:return None
+    norm=key(text.strip().rstrip('?! .').replace('’', "'"))
+    for i,pattern in enumerate(_EXISTENTIAL_NEGATIVE[language]):
+        if i==2 and not (wrapped or text.rstrip().endswith("?")):
+            continue  # bare declarative input is not a question
+        if match:=pattern.fullmatch(norm):
+            # The first Slovak operand may be followed by a comma; do not
+            # treat that syntactic delimiter as part of the canonical label.
+            return match[1].rstrip(', '),match[2] or ''
+    return None
+
+
 _CLUE = {
     'SK': re.compile(r'(?:kolko (noh|kolies|sedadiel) ma|ktory|ake) (zivocich|zviera|stroj|vozidlo|vec)(?:,)? ktore?y? (.+)'),
     'EN': re.compile(r'(?:how many (legs|wheels|seats) does|which|what) (?:the |an? )?(animal|machine|vehicle|thing) (?:that |which )?(.+?)(?: have)?'),
@@ -309,6 +342,7 @@ def _family_reply(language,match,index,evidence,disputed,denied):
 def reply(graph,language,text,*,wrapped=False,selection=None):
     if len(text)>220: return None
     norm=key(text.strip().rstrip('?! .'))
+    existential=existential_negative_operands(text,language,wrapped=wrapped)
     match=_QUANT[language].fullmatch(norm)
     # Do/does may express action quantifiers, not class membership.
     if match and language=='EN' and norm.startswith(('do ','does ')) and not re.search(r'\bbelongs? to\b',norm):
@@ -322,14 +356,15 @@ def reply(graph,language,text,*,wrapped=False,selection=None):
     if clue and key(clue[3]) not in {key(k) for k in _BEHAVIOR[language]}: clue=None
     inv=_INVERSE[language].fullmatch(norm) if not wrapped else None
     family=pack._SAME_FAMILY[language].fullmatch(norm) if not wrapped else None
-    if not (match or statement or clue or inv or family): return None
+    if not (existential or match or statement or clue or inv or family): return None
     try:
-        if match or statement:
-            if statement: operator,left,right=statement.groups(); phrase=left+' '+right
+        if existential or match or statement:
+            if existential: operator,phrase="not all",""
+            elif statement: operator,left,right=statement.groups(); phrase=left+' '+right
             else: operator,phrase=match.groups()
             from .quantifier_inventory import snapshot
             with getattr(graph,'write_lock',nullcontext()):
-                pair,evidence,disputed,denied=snapshot(graph,language,phrase)
+                pair,evidence,disputed,denied=snapshot(graph,language,phrase,operands=existential)
             if not pair:
                 return _response(language,'Please specify the two categories in the quantified statement.' if language=='EN' else 'Spresni, prosím, obe skupiny v kvantifikovanom tvrdení.',status='NEEDS_CLARIFICATION')
             mode='not_all' if operator in {'not all','nie vsetky','nie vsetci'} else 'all' if operator in {'all','every','each','vsetky','vsetci','vsetko','kazdy','kazda','kazde'} else 'no' if operator in {'no','ziadne','ziadni'} else 'some'

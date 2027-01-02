@@ -112,6 +112,41 @@ def analyze(index, subject, predicate, target):
     return tuple(out)
 
 
+def _reviewed_membership_alias(index, token, names):
+    """Allow a reviewed grammatical alias over an inert legacy homograph.
+
+    A populated/typed local homograph or competing reviewed identity remains
+    ambiguous. Old unsourced prose-fragment rows cannot prevent the reference
+    alias from being used, and are never merged into its proof.
+    """
+    from . import classification_pack, geometry_reference, quantifier_reference
+    from .grammar_forms import entity_form_matches
+    from .topic_resolution import exact
+    reviewed=set()
+    for load in (classification_pack._load,geometry_reference.load,quantifier_reference.load):
+        data=load()
+        if data:
+            for row in data[0].values():
+                labels=row[index.language]
+                if any(key(alias)==key(token) for alias in labels[1:]):
+                    reviewed.add(labels[0])
+    if len(reviewed)!=1:return None
+    canonical=next(iter(reviewed))
+    if canonical not in names or not entity_form_matches(token,canonical,index.language,"membership"):
+        return None
+    shadows=names-{canonical}
+    if not shadows or any(exact(n)!=exact(token) for n in shadows):return None
+    from .direct_fact import predicate_role
+    shadow_keys={key(n) for n in shadows}
+    for r in index.records:
+        if r.layer!="kg" or not (key(r.subject) in shadow_keys or r.kind in {"relation","alias"} and key(r.value) in shadow_keys):
+            continue
+        if (r.traceable or r.negative or r.kind in {"alias","attribute"} or semantic(r.predicate)
+                or predicate_role(index.language,r.predicate)):
+            return None
+    return canonical
+
+
 def query(index, text, *, wrapped=False):
     """Recognize a bounded operator and exactly two unambiguous endpoints."""
     from .direct_fact import candidates, clean, clean_endpoint
@@ -121,6 +156,31 @@ def query(index, text, *, wrapped=False):
     if not raw or len(raw)>240:return None
     opts=set()
     rows=list(candidates(raw,lang,direct=not wrapped))
+    # Explicit inverse component relation, not identity or class membership.
+    # The containing subject may appear in the Slovak genitive.
+    if lang == "SK":
+        inverse = (r"(.+?) (nie je|je) (?:s[uú][cč]as[tť]ou|zlo[zž]kou|[cč]as[tť]ou) (.+)" if wrapped
+                   else r"(nie je|je) (.+?) (?:s[uú][cč]as[tť]ou|zlo[zž]kou|[cč]as[tť]ou) (.+)")
+        match = re.fullmatch(inverse, raw, re.I)
+        if match:
+            a, neg, b = match.groups() if wrapped else (match[2], match[1], match[3])
+    else:
+        inverse = (r"(.+?) (?:is|are) (not )?(?:a )?(?:component|part) of (.+)" if wrapped
+                   else r"(?:is|are) (.+?) (not )?(?:a )?(?:component|part) of (.+)")
+        match = re.fullmatch(inverse, raw, re.I)
+        if match:
+            a, neg, b = match.groups()
+    if match:
+        from .scoped_composition import resolve
+        from .direct_fact import clean_endpoint
+        if not (clean_endpoint(a,lang) and clean_endpoint(b,lang)):
+            return None
+        component, mixture = resolve(index,a), resolve(index,b,genitive=True)
+        if component and mixture and component != mixture:
+            negative = key(neg) == "nie je" if lang == "SK" else bool(neg)
+            return mixture, "contains", component, negative, False
+        return None
+
     if lang=='SK':
         pattern=(r"(.+) (ne)?nachádza sa v (.+)" if wrapped
                  else r"(ne)?nachádza sa (.+?) v (.+)")
@@ -144,7 +204,10 @@ def query(index, text, *, wrapped=False):
         if re.fullmatch(r'[A-Za-z0-9]{1,3}',raw_term) and raw_term!=raw_term.lower():return None
         names=set(index.names(token))
         if names or not role:
-            return next(iter(names)) if len(names)==1 else None
+            if len(names)==1:return next(iter(names))
+            if role=="membership" and len(names)>1:
+                return _reviewed_membership_alias(index,token,names)
+            return None
         if labels is None:
             labels={n:n for values in index._aliases.values() for n in values}
         _,hits=resolve_entity_form(term,lang,labels,role=role,include_exact=False)

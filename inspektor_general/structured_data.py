@@ -8,12 +8,12 @@ from runtime5.chemistry_reference import _elements, reference_lookup
 IUPAC = ("IUPAC", "https://iupac.org/what-we-do/periodic-table-of-elements/")
 ATOMS = ("OpenStax Chemistry 2e", "https://openstax.org/books/chemistry-2e/pages/2-3-atomic-structure-and-symbolism")
 WATER = ("PubChem CID 962", "https://pubchem.ncbi.nlm.nih.gov/compound/962")
-AIR = ("NASA Glenn", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/air-properties-definitions/")
-ATMOSPHERE = ("NASA", "https://science.nasa.gov/earth/climate-change/greenhouse-gases/the-atmosphere-getting-a-handle-on-carbon-dioxide/")
+AIR = ("NASA Glenn", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/air-properties-definitions/", "Air Properties Definitions")
+ATMOSPHERE = ("NASA", "https://science.nasa.gov/earth/climate-change/greenhouse-gases/the-atmosphere-getting-a-handle-on-carbon-dioxide/", "The Atmosphere: Getting a Handle on Carbon Dioxide")
 RULE = "structured_reference"
 def ev(i, language, subject, predicate, value, source):
     return Evidence(f"E{i}", language, subject, "relation", predicate, value,
-                    (("origin",source[0]),("source_url",source[1])))
+                    tuple(zip(("origin","source_url","title"),source)))
 
 def unique_element(term, en):
     field = "name_en" if en else "nazov"

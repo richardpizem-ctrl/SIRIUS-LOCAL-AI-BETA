@@ -2,7 +2,7 @@
 import re
 
 _HEAD = {
-    "SK": r"(?:(?:ak[yý](?:\s+je)?|[cč]o\s+je|v\s+[cč]om\s+je)\s+)?(?:vlastne\s+)?rozdiel\s+medzi?\b|(?:[cč][ií]m|ako|v\s+[cč]om)\s+sa\s+l[ií][sš][ií]\b",
+    "SK": r"(?:(?:ak[yý](?:\s+je)?|[cč]o\s+je|v\s+[cč]om\s+je)\s+)?(?:vlastne\s+)?rozdiel\s+medzi?\b|(?:[cč][ií]m|ako|v\s+[cč]om)\s+sa\s+(?:l[ií][sš][ií](?:a)?|odli[sš]uje|odli[sš]uj[uú])\b",
     "EN": r"(?:(?:what(?:['’]s|s|\s+is))\s+(?:(?:the|a)\s+)?)?(?:(?:the|a)\s+)?difference\s+between\b|how\s+(?:does|do)\b",
 }
 _SELF = re.compile(r"(?:sirius(?: local ai(?: beta)?)?|you|yourself|ty|tebou|teba)", re.I)
@@ -98,7 +98,7 @@ def natural_pair(text, language):
         parts = list(ending.groups())
     else:
         separator = r"\s+(?:and|with|vs\.?)\s+" if language == "EN" else (
-            r"\s+od\s+" if match and re.search(r"\bl[ií][sš][ií]$", match[0], re.I)
+            r"\s+od\s+" if match and re.search(r"\b(?:l[ií][sš][ií](?:a)?|odli[sš]uje|odli[sš]uj[uú])$", match[0], re.I)
             else r"\s+(?:a|s|so|vs\.?)\s+")
         parts = re.split(separator, terms, flags=re.I)
     parts = [p.strip(" \"'„“”«»") for p in parts]

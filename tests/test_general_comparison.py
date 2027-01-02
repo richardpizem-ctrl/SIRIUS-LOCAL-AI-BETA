@@ -250,3 +250,91 @@ class GeneralComparisonTests(unittest.TestCase):
         for q in ("Compare co and Co.","Compare Mercury and iron.","Compare xylunknown and iron.","Compare iron and copper and steel."):
             r=self.ask(q,"EN");self.assertTrue(r["knowledge_gap"],r);self.assertNotIn("In common:",r["message"])
         self.assertFalse(self.legacy)
+
+    def test_comparison_forms_reference_and_new_operands_real_runtime(self):
+        from test_envoy_definitions import EnvoyDefinitions
+        from test_shared_question_routing import public_graph
+        from inspektor_general.grammar_forms import resolve_entity_form
+        fx=EnvoyDefinitions();fx.setUp();self.addCleanup(fx.doCleanups)
+        for lang,g in (("sk",fx.app.kg_sk),("en",fx.app.kg_en)):
+            baseline=public_graph("autosave_kg.json" if lang=="sk" else "autosave_kg_en.json")
+            g.entities.update(baseline.entities)
+            g.relations.extend(baseline.relations)
+        def compare(lang,query,session):
+            r=fx.ask(query,lang,session=session)
+            self.assertEqual("LOCAL_COMPARISON",r["inspektor"]["intent"],r)
+            return r
+        before=deepcopy((fx.app.kg_sk.entities,fx.app.kg_sk.relations,
+                         fx.app.kg_en.entities,fx.app.kg_en.relations))
+        for lang,plain,variants,labels in (
+            ("sk","Porovnaj kocka a kváder",("Porovnaj kocku a kváder","POROVNAJ KOCKU A KVADER"),{"kocka","kváder"}),
+            ("sk","Porovnaj ľad a kvapalná voda",("Čím sa odlišuje ľad od kvapalnej vody?",
+                "V čom sa líši ľad od kvapalnej vody?","Cim sa odlisuje lad od kvapalnej vody?"),{"ľad","kvapalná voda"}),
+            ("en","Compare ice with liquid water",("How does ice differ from liquid water?",),{"ice","liquid water"}),
+        ):
+            baseline=compare(lang,plain,"baseline-"+lang)
+            for q in variants:
+                with self.subTest(q=q):
+                    result=compare(lang,q,"variant-"+q)
+                    self.assertEqual(baseline["status"],result["status"],result)
+                    self.assertEqual(baseline["knowledge_gap"],result["knowledge_gap"],result)
+                    self.assertEqual(baseline["message"],result["message"],result)
+                    parts=result["comparison_audit"]
+                    self.assertEqual(labels,{row["label"] for row in parts})
+                    for part in parts:
+                        trace=part["audit_trace"]
+                        self.assertEqual("audited",trace["verdict"],part)
+                        self.assertTrue(all(e["provenance"]["source_url"].startswith("https://")
+                                            for e in trace["evidence"]),part)
+            if "kocka" in labels:
+                # The two descriptions are supported, not a proof of
+                # equal or different values on some unspecified axis.
+                self.assertTrue(baseline["knowledge_gap"],baseline)
+        self.assertEqual(before,(fx.app.kg_sk.entities,fx.app.kg_sk.relations,
+                                 fx.app.kg_en.entities,fx.app.kg_en.relations))
+        def add(g,name,lang,n):
+            src={"origin":"Synthetic fixture","source_url":"https://example.invalid/"+str(n)}
+            g.entities[name]={"attributes":{"definition":{"text":"Definition of "+name+".",**src},
+                                  "material":{"text":"drevo" if lang=="sk" else "wood",**src}}}
+        for lang,g in (("sk",fx.app.kg_sk),("en",fx.app.kg_en)):
+            for idx,letter in enumerate("abcdefghijkl"):
+                if lang=="sk":
+                    a,b=f"drevená zvpon{letter}ka",f"oceľová zvpon{letter}na"
+                    aacc,bacc=f"drevenú zvpon{letter}ku",f"oceľovú zvpon{letter}nu"
+                    bgen=f"oceľovej zvpon{letter}ny"
+                    qs=(f"Porovnaj {aacc} a {bacc}",f"Čím sa odlišuje {a} od {bgen}?")
+                else:
+                    a,b=f"wooden zvpon{letter} box",f"steel zvpon{letter} tray"
+                    qs=(f"Compare {a}s with {b}s", f"How does {a} differ from {b}?")
+                    # Regular -es for box; do not make a typo a supported alias.
+                    qs=(qs[0].replace("boxs","boxes"),qs[1])
+                add(g,a,lang,idx);add(g,b,lang,idx+100)
+                for q in qs:
+                    with self.subTest(q=q):
+                        r=compare(lang,q,"synthetic-"+q)
+                        self.check(r,("drevo" if lang=="sk" else "wood",))
+                        self.assertEqual({a,b},{p["label"] for p in r["comparison_audit"]},r)
+        # Collision in generated grammatical forms: never pick the candidate
+        # with more evidence or issue a false assertion about the pair.
+        g=fx.app.kg_sk
+        for n in ("zvponkart","zvponkarta","zvponnádoba"):
+            add(g,n,"sk",777)
+        tier,hits=resolve_entity_form("zvponkartu","SK",{"zvponkart":"zvponkart","zvponkarta":"zvponkarta"},role="comparison")
+        self.assertEqual("ambiguous",tier);self.assertEqual(2,len(hits))
+        for q in ("Porovnaj zvponkartu a zvponnádobu","Porovnaj neexistujucu a zvponnádobu",
+                  "Porovnaj wooden zvpona boxes a zvponnádobu"):
+            r=compare("sk",q,"guard-"+q)
+            self.assertTrue(r["knowledge_gap"],r)
+            self.assertNotEqual("OK",r["status"],r)
+            self.assertNotIn("Spoločné:",r["message"])
+            self.assertTrue(all(p["label"] not in {"zvponkart","zvponkarta","wooden zvpona box"}
+                                for p in r["comparison_audit"]),r)
+        # A local generated form must not silently win over a different
+        # reviewed geometry identity in the shared comparison inventory.
+        add(g,"kock","sk",778)
+        r=compare("sk","Porovnaj kocku a kváder","reference-collision")
+        self.assertTrue(r["knowledge_gap"],r)
+        self.assertNotEqual("OK",r["status"],r)
+        self.assertTrue(all(p["label"] not in {"kock","kocka"}
+                            for p in r["comparison_audit"]),r)
+        self.assertFalse(fx.calls)

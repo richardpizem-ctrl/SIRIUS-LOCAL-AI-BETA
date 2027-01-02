@@ -33,7 +33,8 @@ _PREDICATES = {
                     {"is not used for", "are not used for", "not used for", "nepouziva sa na"}),
         "material_input": ({"made from","is made from","are made from"},{"is not made from","are not made from"}),
         "material": ({"made of","is made of","are made of"},{"is not made of","are not made of"}),
-        "membership": ({"belongs among", "belong among"}, {"does not belong among"}),
+        "membership": ({"belongs among", "belong among", "belongs to", "belong to"},
+                       {"does not belong among", "do not belong among", "does not belong to", "do not belong to"}),
     },
 }
 _INACTIVE = {"pending", "proposed", "quarantined", "draft", "rejected"}
@@ -45,10 +46,10 @@ _PREFIX = {
     "SK": r"(?P<verb>nie je|nie sú|nie su|je|sú|su|má|ma|majú|maju|nemá|nema|nemajú|nemaju|obsahuje|obsahujú|obsahuju|neobsahuje|neobsahuju|používa|pouziva|používajú|pouzivaju|nepoužívajú|nepouzivaju|nepoužíva|nepouziva|patrí|patri|patria|nepatrí|nepatri|nepatria|slúži|sluzi|slúžia|sluzia|neslúži|nesluzi|neslúžia|nesluzia)\s+(?P<rest>.+)",
     "EN": r"(?P<verb>isn't|aren't|doesn't|don't|is|are|has|have|does|do)\s+(?P<rest>.+)",
 }
-_EN_DO = r"(?P<subject>.+?)\s+(?P<not>not\s+)?(?P<verb>use|have|contain|consist of|belong among)\s+(?P<target>.+)"
+_EN_DO = r"(?P<subject>.+?)\s+(?P<not>not\s+)?(?P<verb>use|have|contain|consist of|belong among|belong to)\s+(?P<target>.+)"
 _STATEMENT = {
     "SK": r"(?P<subject>.+?)\s+(?P<verb>nie je|nie sú|nie su|je druh|je|sú|su|slúži na|sluzi na|neslúži na|nesluzi na|sa používa na|sa pouziva na|sa nepoužíva na|sa nepouziva na|má|ma|majú|maju|nemá|nema|nemajú|nemaju|obsahuje|obsahujú|obsahuju|neobsahuje|neobsahuju|používa|pouziva|používajú|pouzivaju|nepoužívajú|nepouzivaju|nepoužíva|nepouziva|patrí medzi|patri medzi|patria medzi|nepatrí medzi|nepatri medzi|nepatria medzi|skladá sa z|sklada sa z|sa vyrába zo?|sa vyraba zo?|sa nevyrába zo?|sa nevyraba zo?|vyrába sa zo?|vyraba sa zo?|nevyrába sa zo?|nevyraba sa zo?)\s+(?P<target>.+)",
-    "EN": r"(?P<subject>.+?)\s+(?P<verb>is not made of|is not made from|is made of|is made from|are made of|are made from|does not use|do not use|does not have|do not have|does not contain|do not contain|does not belong among|is not|are not|is a type of|is a kind of|is|are|has|have|contains|contain|uses|use|consists of|consist of|belongs among|belong among)\s+(?P<target>.+)",
+    "EN": r"(?P<subject>.+?)\s+(?P<verb>is not made of|is not made from|is made of|is made from|are made of|are made from|does not use|do not use|does not have|do not have|does not contain|do not contain|does not belong among|do not belong among|does not belong to|do not belong to|is not|are not|is a type of|is a kind of|is|are|has|have|contains|contain|uses|use|consists of|consist of|belongs among|belong among|belongs to|belong to)\s+(?P<target>.+)",
 }
 
 def clean(text):

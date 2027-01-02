@@ -51,6 +51,109 @@ class QuantifierInventoryTests(unittest.TestCase):
             for q,p,expected in rows:
                 with self.subTest(l=l,q=q):self.check(self.ask(l,q),p,expected)
         self.assertFalse(self.legacy)
+    def test_existential_negative_natural_forms_and_polarity(self):
+        cases={
+            'SK': [('Existuje obdĺžnik, ktorý nie je štvorec?',True),
+                   ('Existujú obdĺžniky, ktoré nie sú štvorce?',True),
+                   ('Je nejaký obdĺžnik, ktorý nie je štvorec?',True),
+                   ('Sú niektoré obdĺžniky nie štvorce?',True),
+                   ('Niektoré obdĺžniky nie sú štvorce?',True),
+                   ('Je to pravda, že existuje obdĺžnik, ktorý nie je štvorec?',True),
+                   ('Existuje štvorec, ktorý nie je obdĺžnik?',False)],
+            'EN': [('Is there a rectangle that is not a square?',True),
+                   ('Are there rectangles that are not squares?',True),
+                   ('Are some rectangles not squares?',True),
+                   ("Some rectangles aren't squares?",True),
+                   ('Is it true that some rectangles are not squares?',True),
+                   ('Is there a square that is not a rectangle?',False)],
+        }
+        for l,rows in cases.items():
+            for q,positive in rows:
+                with self.subTest(l=l,q=q):
+                    result=self.ask(l,q)
+                    trace=self.check(result,'not_all_members' if positive else 'all_members',
+                                     'supported' if positive else 'contradicted')
+                    self.assertTrue(result['message'].startswith(('Áno.' if positive else 'Nie.') if l=='SK' else ('Yes.' if positive else 'No.')))
+                    self.assertEqual('check',trace['aspect'][0])
+                    self.assertEqual('quantifier',trace['aspect'][1])
+                    if positive:self.assertTrue(trace.get('witness'))
+                    else:self.assertFalse(trace.get('witness'))
+        self.assertFalse(self.legacy)
+
+    def test_existential_negative_synthetic_witness_and_ablation(self):
+        from copy import deepcopy
+        src={'origin':'fixture','title':'Fixture only','source_url':'https://example.invalid/evidence'}
+        for l in ('SK','EN'):
+            graph=self.graphs[l]
+            for i in range(12):
+                a,b,w=(f'rod {chr(97+i)}',f'trieda {chr(97+i)}',f'vzor {chr(97+i)}') if l=='SK' else (f'family {chr(97+i)}',f'class {chr(97+i)}',f'sample {chr(97+i)}')
+                graph.entities={n:{} for n in (a,b,w)}
+                def edge(x,y,neg=False):return {'source':x,'relation':'is_a','target':y,'negated':neg,**src}
+                q=f'Existuje {a}, ktorý nie je {b}?' if l=='SK' else f'Is there a {a} that is not a {b}?'
+                # A reverse path and an existing example without exclusion
+                # are not proof that the example lies outside B.
+                graph.relations=[edge(b,a),edge(w,a)]
+                self.assertEqual('unknown',self.ask(l,q)['claim_verdict'])
+                graph.relations.append(edge(w,b,True))
+                before=deepcopy((graph.entities,graph.relations))
+                tr=self.check(self.ask(l,q),'not_all_members','supported')
+                self.assertEqual(w,tr['witness'])
+                self.assertEqual(before,(graph.entities,graph.relations))
+                graph.relations.append(edge(w,b)) # contradictory witness
+                self.assertEqual('unknown',self.ask(l,q)['claim_verdict'])
+                graph.relations.pop()
+                graph.relations.append(edge(a,b)) # contradicts universal complement
+                self.assertEqual('unknown',self.ask(l,q)['claim_verdict'])
+                graph.relations.pop()
+                graph.relations[-1].pop('source_url') # failed source gate
+                self.assertEqual('unknown',self.ask(l,q)['claim_verdict'])
+                graph.relations.pop()  # witness exclusion removed
+                self.assertEqual('unknown',self.ask(l,q)['claim_verdict'])
+                graph.relations=[edge(a,b)]  # directly documented universal
+                self.check(self.ask(l,q),'all_members','contradicted')
+        self.assertFalse(self.legacy)
+
+    def test_existential_negative_unknown_operands_and_source_followup(self):
+        for l,q,source,missing in (
+                ('SK','Existuje obdĺžnik, ktorý nie je štvorec?','Odkiaľ to máš?',
+                 'Existuje obdĺžnik, ktorý nie je vymyslený pojem?'),
+                ('EN','Is there a rectangle that is not a square?','Where did you get that?',
+                 'Is there a rectangle that is not an unknown thing?')):
+            result=self.ask(l,q)
+            self.check(result,'not_all_members','supported')
+            followup=self.ask(l,source)
+            self.assertEqual('source_only',followup['answer_state'])
+            self.assertEqual(result['audit_trace'],followup['audit_trace'])
+            self.assertEqual(result['source_details'],followup['source_details'])
+            no=self.ask(l,missing)
+            self.assertEqual('unknown',no['claim_verdict'])
+            self.assertTrue(no['knowledge_gap'])
+            self.assertFalse(no.get('audit_trace'))
+        for l,q,statement in (
+                ('SK','Existuje obdĺžnik, ktorý nie je?','Niektoré obdĺžniky nie sú štvorce.'),
+                ('EN','Is there a rectangle that is not?','Some rectangles are not squares.')):
+            undecided=self.ask(l,q)
+            self.assertEqual('NEEDS_CLARIFICATION',undecided['status'])
+            self.assertEqual('unknown',undecided['claim_verdict'])
+            self.assertIsNone(logic.existential_negative_operands(statement,l))
+        self.assertFalse(self.legacy)
+
+    def test_existential_negative_not_single_element_classification(self):
+        # A known specialized category at the sentence end must not cause
+        # the ordinary element lookup to consume an existential clause.
+        src={'origin':'fixture','title':'Fixture only','source_url':'https://example.invalid/evidence'}
+        for l,target,q in (
+                ('SK','chemický prvok','Existuje alfabeta, ktorý nie je chemický prvok?'),
+                ('EN','chemical element','Are some alphabeta not chemical elements?')):
+            a='alfabeta' if l=='SK' else 'alphabeta';w='gamma'
+            graph=self.graphs[l];graph.entities={n:{} for n in (a,w,target)}
+            graph.relations=[{'source':w,'target':a,'relation':'is_a',**src},
+                             {'source':w,'target':target,'relation':'is_a','negated':True,**src}]
+            result=self.ask(l,q)
+            self.check(result,'not_all_members','supported')
+            self.assertEqual('LOGIC_QUERY',result['inspektor']['intent'])
+        self.assertFalse(self.legacy)
+
     def test_real_witness_ablation_and_audit(self):
         for l,phrase in [('SK','obdĺžniky štvorce'),('EN','rectangles squares'),('SK','hviezdy Slnkom'),('EN','stars the Sun')]:
             pair,ev,disputed,denied=snapshot(self.graphs[l],l,phrase)

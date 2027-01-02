@@ -165,7 +165,7 @@ def reference_classification_forms(requested,language,role):
     from .classification_pack import _load
     from .grammar_forms import entity_form_matches
     data=_load()
-    if not data or role not in {"definition","overview","comparison"}:
+    if not data or role not in {"definition","overview","comparison","explanation"}:
         return ()
     nodes,_,links,_,_=data
     subjects={a for a,_,_ in links}
@@ -196,7 +196,7 @@ def check_topic(request):
         return "alias_topic_mismatch"
     asked = surface(info.requested_term, request.language)
     target = exact(info.resolved_entity)
-    if info.route in {"reference_classification_definition","reference_classification_overview","reference_classification_comparison"}:
+    if info.route in {"reference_classification_definition","reference_classification_overview","reference_classification_comparison","reference_classification_explanation"}:
         role=info.route.removeprefix("reference_classification_")
         allowed=(info.resolution_type=="alias"
                  and request.aspect in {("what","definition"),("what","overview")}
@@ -214,7 +214,7 @@ def check_topic(request):
         if info.route == "stored_label":
             allowed = (isinstance(info.matched_label, str) and exact(info.matched_label) == asked
                        and spelling_equivalent(target, info.matched_label))
-        if not allowed and info.route in {"entity_form_definition","entity_form_overview","entity_form_comparison"}:
+        if not allowed and info.route in {"entity_form_definition","entity_form_overview","entity_form_comparison","entity_form_explanation"}:
             from .grammar_forms import entity_form_matches
             label=info.matched_label or info.resolved_entity
             role=info.route.removeprefix("entity_form_")

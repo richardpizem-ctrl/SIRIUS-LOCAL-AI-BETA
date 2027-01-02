@@ -13,6 +13,8 @@ from .general import _result
 RULE = "structured_reference"
 ASPECT = ("what", "molecular_composition")
 COUNT_ASPECT = ("what", "molecular_atom_count")
+MOLECULE_COUNT_ASPECT = ("what", "molecule_count")
+MOLECULES_PER_FORMULA_UNIT = "molecules_per_formula_unit"
 FORMULA = "molecular_formula"
 FORMULA_UNIT = "formula_unit"
 CHEMICAL_FORMULA = "chemical_formula"
@@ -33,6 +35,7 @@ class MolecularQuestion:
     property: str = "composition"
     molecule_requested: bool = False
     formula_unit_requested: bool = False
+    atom_context_only: bool = False  # "how many of them" requires a preceding atom set
 
 def _raw_term(raw, term, language):
     from .topic_resolution import original_term
@@ -50,6 +53,12 @@ def _quantity_head(target, language, role):
                 return target[len(head):],role
         return re.sub(r" (?:molecules?|formula units?)$","",target),role
     target=re.sub(r"^(?:jedna|jednej|kazda|kazdej) ","",target)
+    # A possessive followed by a quantity unit names the unit, not a new
+    # substance ("v jeho molekule", "v jej vzorcovej jednotke"). Bind the
+    # missing subject only via the caller's validated conversation context.
+    possessive=re.fullmatch(r"(jeho|jej|ich) (?:molekula|molekule|molekuly|vzorcova jednotka|vzorcovej jednotke|vzorcovej jednotky)",target)
+    if possessive:
+        return possessive[1],role
     for head in ("molekula ","molekule ","molekuly ",
                  "vzorcova jednotka ","vzorcovej jednotke ","vzorcovej jednotky "):
         if target.startswith(head):
@@ -67,8 +76,30 @@ def parse(text, language):
     if not isinstance(text,str) or len(text)>240 or re.search(r"[;:\r\n]",text):
         return None
     raw=text.strip().rstrip("?! .")
-    t=key(raw)
     en=language=="EN"
+    # Optional discourse conjunction, understood only when the rest is a
+    # whole recognized molecular question. Preserve symbol case and accents.
+    raw=re.sub(r"^and\s+" if en else r"^a\s+","",raw,count=1,flags=re.I)
+    t=key(raw)
+    # Molecules per formula unit is a distinct structural quantity. The
+    # documented stoichiometric formula establishes atom counts only;
+    # neither a molecular formula nor a formula-unit formula proves it.
+    molecule_unit_patterns=(
+        r"how many molecules are in (?:one |a |the |each )?formula unit of (.+)",
+        r"how many molecules does (?:one |a |the |each )?formula unit of (.+?) (?:contain|have)",
+    ) if en else (
+        r"kolko molekul (?:je|su) v(?:o)? (?:jednej |kazdej )?vzorcovej jednotke (.+)",
+        r"kolko molekul (?:obsahuje|ma) (?:jedna |kazda )?vzorcova jednotka (.+)",
+    )
+    for pattern in molecule_unit_patterns:
+        if m:=re.fullmatch(pattern,t):
+            return MolecularQuestion(_raw_term(raw,m[1],language),explicit=True,
+                                     property=MOLECULES_PER_FORMULA_UNIT,formula_unit_requested=True)
+    if re.fullmatch(r"how many molecules are in (?:(?:its|their|one|a|the|each) )?formula unit" if en else
+                    r"kolko molekul (?:je|su) v(?:o)? (?:(?:jeho|jej|ich|jednej|kazdej) )?vzorcovej jednotke",t):
+        return MolecularQuestion(None,explicit=True,property=MOLECULES_PER_FORMULA_UNIT,formula_unit_requested=True)
+    if m:=re.fullmatch(r"how many of (?:them|those) are (.+?)" if en else r"kolko z (?:nich|tych atomov) je (.+?)",t):
+        return MolecularQuestion(None,_raw_term(raw,m[1],language),explicit=True,atom_context_only=True)
     formula_patterns=(r"what is (?:the )?(?:chemical |molecular )?formula of (.+)",) if en else (
         r"aky je (?:chemicky |molekulovy )?vzorec (.+)",r"aky (?:chemicky |molekulovy )?vzorec ma (.+)")
     for f in formula_patterns:
@@ -289,8 +320,13 @@ def _resolve(index,graph,topic,role,language,direction):
 def snapshot(graph,language,question,context_entity):
     """Fresh inventory, exact identity and unmodified provenance."""
     from .knowledge_index import build
+    if question.property==MOLECULES_PER_FORMULA_UNIT:
+        return None,(),"missing_structural_quantity_evidence"
     topic=question.topic or context_entity
     if not topic:return None,(),"context"
+    # Internal selector names are not chemical elements supplied by a user.
+    if question.atom_context_only and question.selector in {None,"total","formula"}:
+        return None,(),"missing"
     try:
         index=build(graph,language)
         subject,problem=_resolve(index,graph,topic,question.role if question.topic else "name",language,question.direction)
@@ -360,7 +396,7 @@ def snapshot(graph,language,question,context_entity):
     return subject,evidence,None
 
 def derive(subject,question,evidence):
-    if not evidence:return None
+    if not evidence or question.property==MOLECULES_PER_FORMULA_UNIT:return None
     formula=evidence[0]
     if formula.subject!=subject or formula.predicate not in FORMULAS:return None
     counts=_formula(formula.value)
@@ -405,6 +441,27 @@ def reply_question(graph,language,question,context_entity=None,*,force=False):
     from .auditor import read_anti_graph
     from sirius_paths import DATA_ROOT
     if question is None:return None
+    if question.property==MOLECULES_PER_FORMULA_UNIT:
+        # No reviewed structural rule for this quantity. In particular,
+        # reject deriving a molecule count by summing atomic subscripts
+        # or treating all substances with a formula unit as discrete
+        # molecules. Retain the requested unit only, never a resolved
+        # substance or a claim. This specific unsupported scope must not
+        # be converted to an ordinary entity lookup by the legacy router.
+        en=language=="EN"
+        topic=question.topic or context_entity
+        request=Request(language,topic or ("formula unit" if en else "vzorcová jednotka"),
+                        MOLECULE_COUNT_ASPECT,condition="per_formula_unit")
+        _,trace=_result(request,(),(),"gap",0,("missing_structural_quantity_evidence",))
+        trace["quantity_basis"]="formula_unit"
+        message=("SIRIUS: A chemical formula's atom count does not establish a count of discrete molecules per formula unit. I lack separately documented evidence for this quantity."
+                 if en else "SIRIUS: Počet atómov podľa chemického vzorca nedokladá počet samostatných molekúl vo vzorcovej jednotke. Pre túto veličinu nemám samostatný štruktúrny podklad.")
+        if not topic:
+            message+=(" Please name the substance." if en else " Pomenuj, prosím, látku.")
+        return {"status":"NOT_FOUND" if topic else "NEEDS_CLARIFICATION","message":message,
+                "response":message,"entity":None,"audit_trace":trace,"evidence":[],
+                "knowledge_gap":True,"claim_verdict":"unknown",
+                "inspektor":{"intent":"STRUCTURED_REFERENCE","language":language}}
     subject,evidence,problem=snapshot(graph,language,question,context_entity)
     # A bare request for a formula is not necessarily chemistry. Only claim
     # it when a typed molecular subject resolves, or chemistry was explicit.

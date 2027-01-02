@@ -145,3 +145,112 @@ class EntityFormRuntimeTests(unittest.TestCase):
                 self.assertNotEqual("pending_confirmation",r.get("status"),r)
         self.assertEqual(before,(len(self.fx.app.kg_sk.entities),len(self.fx.app.kg_sk.relations)))
         self.assertFalse(self.fx.calls)
+
+    def test_natural_membership_same_audited_evidence(self):
+        # Reproduce the old inert plural node from the public SK seed, then
+        # verify that a reviewed grammatical alias is usable without merging it.
+        g=self.fx.app.kg_sk
+        g.entities["hviezdy"]={}
+        g.relations.append({"source":"hviezdy","relation":"patria","target":"medzi najpočetnejšie objekty"})
+        from copy import deepcopy
+        before=deepcopy((g.entities,g.relations,self.fx.app.kg_en.entities,self.fx.app.kg_en.relations))
+        groups=[
+            ("sk",("Je Slnko hviezda?","Patrí Slnko medzi hviezdy?"),"supported"),
+            ("sk",("Sú pavúky hmyz?","Sú pavúky hmyzom?","Patria pavúky medzi hmyz?"),"contradicted"),
+            ("sk",("Je oceľ chemický prvok?","Patrí oceľ medzi chemické prvky?"),"contradicted"),
+            ("en",("Is the Sun a star?","Does the Sun belong to stars?"),"supported"),
+            ("en",("Are spiders insects?","Do spiders belong to insects?"),"contradicted"),
+            ("en",("Is steel a chemical element?","Does steel belong to chemical elements?"),"contradicted"),
+        ]
+        for lang,questions,verdict in groups:
+            expected=None
+            for q in questions:
+                with self.subTest(q=q):
+                    result=self.fx.ask(q,lang)
+                    self.assertEqual(verdict,result.get("claim_verdict"),result)
+                    t=result["audit_trace"];self.assertEqual("audited",t["verdict"],result)
+                    # Compare underlying claims/evidence, not only the displayed verdict.
+                    fact=(t["claims"],t["evidence"])
+                    if expected is None:expected=fact
+                    else:self.assertEqual(expected,fact,q)
+        self.assertEqual(before,(g.entities,g.relations,self.fx.app.kg_en.entities,self.fx.app.kg_en.relations))
+        self.assertFalse(self.fx.calls)
+
+    def test_unseen_membership_forms_directions_ablation_and_conflict(self):
+        from copy import deepcopy
+        src={"origin":"Synthetic fixture","title":"Synthetic fixture only","source_url":"https://example.invalid/membership"}
+        for lang,g in (("sk",self.fx.app.kg_sk),("en",self.fx.app.kg_en)):
+            def question(a,b,negative=False):
+                if lang=="sk":return f'{"Nepatrí" if negative else "Patrí"} {a} medzi {b}?'
+                return f'Does {a} {"not " if negative else ""}belong to {b}?'
+            def expected(q,verdict):
+                snapshot=deepcopy((g.entities,g.relations))
+                r=self.fx.ask(q,lang)
+                self.assertEqual(verdict,r.get("claim_verdict"),(q,r))
+                t=r["audit_trace"]
+                self.assertEqual(snapshot,(g.entities,g.relations))
+                if verdict in {"supported","contradicted"}:
+                    self.assertEqual("audited",t["verdict"],r)
+                    self.assertTrue(t["evidence"] and t["claims"])
+                    self.assertTrue(all(e["provenance"].get("source_url") for e in t["evidence"]))
+                else:self.assertFalse(t.get("claims"),r)
+            for i in range(12):
+                a,b,c=(f"vorn{chr(97+i)}{suffix}" for suffix in ("lan","bar","tan"))
+                g.entities.update({x:{} for x in (a,b,c)})
+                first={"source":a,"relation":"is_a","target":b,**src}
+                second={"source":b,"relation":"is_a","target":c,**src}
+                g.relations.extend((first,second))
+                plural=c+("y" if lang=="sk" else "s")
+                q=question(a,plural)
+                expected(q,"supported")
+                expected(question(a,plural,True),"contradicted")
+                expected(question(c,a),"unknown")
+                if lang=="sk":expected(f'Je {a} {c}om?',"supported")
+                g.relations.remove(second)
+                expected(q,"unknown")
+                g.relations.append(second)
+                conflict={"source":a,"relation":"is_a","target":c,"negative":True,**src}
+                g.relations.append(conflict)
+                expected(q,"conflict")
+                g.relations.remove(conflict)
+                g.relations.remove(first);g.relations.remove(second)
+        self.assertFalse(self.fx.calls)
+
+    def test_membership_shadow_collision_and_nonclass_relations(self):
+        from copy import deepcopy
+        src={"origin":"Synthetic fixture","title":"Synthetic fixture only","source_url":"https://example.invalid/membership"}
+        g=self.fx.app.kg_sk
+        q="Patrí Slnko medzi hviezdy?"
+        g.entities["hviezdy"]={}
+        g.entities["neznáma trieda"]={}
+        # An explicit typed homograph must not be silently treated as a class alias.
+        for edge in ({"source":"hviezdy","relation":"is_a","target":"neznáma trieda",**src},
+                     {"source":"hviezdy","relation":"alias","target":"neznáma trieda"},
+                     {"source":"HVIEZDY","relation":"patrí medzi","target":"neznáma trieda"},
+                     {"source":"slnko","relation":"is_a","target":"hviezdy","negative":True}):
+            g.relations.append(edge)
+            snapshot=deepcopy((g.entities,g.relations))
+            result=self.fx.ask(q)
+            self.assertTrue(result["knowledge_gap"],result)
+            self.assertFalse(result["audit_trace"].get("claims"))
+            self.assertEqual(snapshot,(g.entities,g.relations))
+            g.relations.remove(edge)
+        # Exact reviewed alias is available again after removal, but no
+        # generic unknown/colliding form is allowed to grant identity.
+        self.assertEqual("supported",self.fx.ask(q)["claim_verdict"])
+        for n in ("vorlan","karta","kart"):g.entities[n]={}
+        g.relations.append({"source":"vorlan","relation":"is_a","target":"kart",**src})
+        self.assertTrue(self.fx.ask("Patrí vorlan medzi karty?")["knowledge_gap"])
+        # A sourced membership/ownership edge can answer the exact relation;
+        # it is never promoted into a transitive subclass link.
+        en=self.fx.app.kg_en
+        for n in ("vorlan","borrower","club"):en.entities[n]={}
+        en.relations.extend((
+            {"source":"vorlan","relation":"belongs to","target":"borrower",**src},
+            {"source":"borrower","relation":"belongs to","target":"club",**src},
+        ))
+        self.assertEqual("supported",self.fx.ask("Does vorlan belong to borrower?","en")["claim_verdict"])
+        for q in ("Does vorlan belong to club?","Is vorlan a borrower?"):
+            r=self.fx.ask(q,"en");self.assertTrue(r["knowledge_gap"],r)
+            self.assertFalse(r["audit_trace"].get("claims"),r)
+        self.assertFalse(self.fx.calls)

@@ -177,3 +177,151 @@ class SocialRouting(TestCase):
         self.ask("Ďakujem za pomoc","sk","one")
         self.assertEqual(r["audit_trace"],self.ask("Ukáž zdroj","sk","one")["audit_trace"])
         self.assertEqual([],self.calls)
+
+    def test_natural_source_followups_reuse_exact_audit_without_envoy(self):
+        variants = {
+            "sk": ("A odkiaľ to vieš?", "Odkiaľ čerpáš?", "Odkiaľ máš tieto informácie?",
+                   "Odkiaľ si získal podklady?", "Aké sú tvoje zdroje?", "Ukáž mi zdroje tejto odpovede.",
+                   "Dobre, a odkiaľ to máš?", "Ďakujem, a odkiaľ to vieš?"),
+            "en": ("What is your source?", "Where is that information from?",
+                   "Where did you find this information?", "Which sources did you use?",
+                   "What are your sources?", "Show me the sources for that.",
+                   "Okay, and where did you get that?", "Thanks, what is your source?"),
+        }
+        for lang, questions in variants.items():
+            graph = self.graph(lang)
+            for i, stem in enumerate(("larmet","bextrun","cartox","dalzen","evrak","folnix",
+                                      "gervat","helmon","ivrat","jarzon","kelmot","lornat")):
+                name = ("zv" if lang == "sk" else "xv") + stem
+                body = name.capitalize() + (" je fiktívny prístroj." if lang == "sk" else " is a fictional instrument.")
+                graph.add_entity(name, {"definition": {"text": body, "source_url":f"https://example.test/{lang}/{i}"}})
+            names = tuple(k for k in graph.entities if k.startswith("zv" if lang == "sk" else "xv"))
+            self.assertEqual(12, len(names))
+            before = self.state()
+            for name in names:
+                answer = self.ask(self.q(lang,name),lang)
+                self.assertEqual("audited", answer["audit_trace"]["verdict"], answer)
+                for q in questions:
+                    with self.subTest(lang=lang, name=name, q=q):
+                        proof = self.ask(q,lang)
+                        self.assertEqual("PROVENANCE", proof["inspektor"]["intent"],proof)
+                        self.assertEqual("source_only", proof["answer_state"])
+                        self.assertEqual(answer["audit_trace"],proof["audit_trace"])
+                        self.assertEqual(answer["source_details"],proof["source_details"])
+                        self.assertEqual("SIRIUS: "+proof["source_details"],proof["message"])
+            self.assertEqual(before,self.state())
+        self.assertEqual([],self.calls)
+
+    def test_natural_source_followups_scope_and_cancel_all_pending(self):
+        self.persist()
+        for lang, q, factual, source, other, compound in (
+            ("sk","Čo je zvarnex?","Čo je energia?","A odkiaľ to vieš?",
+             "Aký je zdroj energie?","Odkiaľ to vieš? A čo je energia?"),
+            ("en","What is xvarnex?","What is energy?","Where is that information from?",
+             "What is the source of energy?","What is your source and what is energy?"),
+        ):
+            baseline = self.ask(factual,lang,"source-main")
+            self.assertEqual("audited", baseline["audit_trace"]["verdict"])
+            fresh = self.ask(source,lang,"source-fresh")
+            self.assertEqual("PROVENANCE",fresh["inspektor"]["intent"])
+            self.assertNotIn("audit_trace",fresh)
+            self.assertNotIn(baseline["source_details"],fresh["message"])
+            self.assertEqual(baseline["audit_trace"],self.ask(source,lang,"source-main")["audit_trace"])
+            gap = self.ask(q,lang,"source-main")
+            self.assertIn("[ÁNO/NIE]" if lang == "sk" else "[YES/NO]",gap["message"],gap)
+            proof = self.ask(source,lang,"source-main")
+            self.assertEqual("PROVENANCE",proof["inspektor"]["intent"])
+            self.assertEqual(gap["source_details"],proof["source_details"])
+            self.assertNotEqual(baseline["audit_trace"],proof.get("audit_trace"))
+            self.assertEqual("NO_PENDING_REQUEST",self.ask(self.yes(lang),lang,"source-main")["inspektor"]["intent"])
+            name = "zvorvex" if lang=="sk" else "xvorvex"
+            self.record(lang,name,name.capitalize(),name.capitalize()+(" je zariadenie." if lang=="sk" else " is a device."))
+            before = self.state()
+            preview = self.lookup(lang,name)
+            self.assertEqual("ENVOY_WRITE_CONFIRMATION",preview["inspektor"]["intent"])
+            calls = len(self.calls)
+            proof = self.ask(source,lang)
+            self.assertEqual(preview["source_details"],proof["source_details"])
+            self.assertEqual("NO_PENDING_REQUEST",self.ask(self.yes(lang),lang)["inspektor"]["intent"])
+            self.assertEqual(calls,len(self.calls))
+            self.assertEqual(before,self.state())
+            for phrase in (other,compound):
+                self.assertFalse(self.app.inspektor_general.source_question(phrase,lang.upper()))
+
+    def test_explicit_explanation_and_discourse_parity(self):
+        for lang, filename, pairs in (
+            ("sk","autosave_kg.json",(
+                ("Čo je energia?","Vysvetli mi pojem energia."),
+                ("Čo je fotosyntéza?","Vysvetli fotosyntézu."),
+                ("Čo je fotosyntéza?","Prosím, vysvetli mi fotosyntézu."),
+                ("Čo je fotosyntéza?","Dobre, a vysvetli fotosyntézu."),
+                ("Čo je energia?","Ďakujem, vysvetli mi pojem energia."),
+                ("Z čoho sa skladá voda?","Dobre, a z čoho sa skladá voda?"),
+                ("Čo je energia?","Jasné, čo je energia?"),
+            )),
+            ("en","autosave_kg_en.json",(
+                ("What is energy?","Explain the concept of energy."),
+                ("What is photosynthesis?","Explain photosynthesis."),
+                ("What is photosynthesis?","Please explain photosynthesis."),
+                ("What is photosynthesis?","Okay, explain photosynthesis."),
+                ("What is energy?","Thanks, explain the concept of energy."),
+                ("What is water made of?","Okay, what is water made of?"),
+                ("What is energy?","Well, what is energy?"),
+            )),
+        ):
+            graph=self.graph(lang)
+            fixture=public_graph(filename)
+            graph.entities.update(fixture.entities);graph.relations.extend(fixture.relations)
+            before=self.state()
+            for canonical, natural in pairs:
+                with self.subTest(lang=lang,natural=natural):
+                    a=self.ask(canonical,lang)
+                    b=self.ask(natural,lang)
+                    self.assertEqual("audited",a["audit_trace"]["verdict"],a)
+                    self.assertEqual("audited",b["audit_trace"]["verdict"],b)
+                    for key in ("entity","status","answer_state","message"):
+                        # Inflected identity is surfaced honestly in the audit answer.
+                        if key=="message" and ("fotosyntézu" in natural):
+                            continue
+                        self.assertEqual(a.get(key),b.get(key),b)
+                    for key in ("claims","evidence","verdict","aspect"):
+                        self.assertEqual(a["audit_trace"][key],b["audit_trace"][key],b)
+                    if "fotosyntézu" in natural:
+                        self.assertEqual("fotosyntézu",b["audit_trace"]["requested_term"])
+                        self.assertEqual("fotosyntéza",b["audit_trace"]["resolved_entity"])
+            self.assertEqual(before,self.state())
+        self.assertEqual([],self.calls)
+
+    def test_explanation_synthetic_accusative_and_fail_closed_wrappers(self):
+        for lang, stems in (
+            ("sk",("larmeta","bextruna","cartoxa","dalzena","evraka","folnixa","gervata","helmona","ivrata","jarzona","kelmota","lornata")),
+            ("en",("larmet","bextrun","cartox","dalzen","evrak","folnix","gervat","helmon","ivrat","jarzon","kelmot","lornat")),
+        ):
+            graph=self.graph(lang)
+            for i,stem in enumerate(stems):
+                name=("modrá " if lang=="sk" and i%2 else "blue " if lang=="en" and i%2 else "")+stem
+                body=name.capitalize()+(" je fiktívny prístroj." if lang=="sk" else " is a fictional instrument.")
+                graph.add_entity(name,{"definition":{"text":body,"source_url":f"https://example.test/{lang}/item/{i}"}})
+                asked=("modrú " if lang=="sk" and i%2 else "blue " if lang=="en" and i%2 else "")+(stem[:-1]+"u" if lang=="sk" else stem)
+                before=self.state()
+                baseline=self.ask(self.q(lang,name),lang)
+                self.assertEqual("audited",baseline["audit_trace"]["verdict"],baseline)
+                for q in (("Vysvetli "+asked+".","Vysvetli mi pojem "+name+".")
+                          if lang=="sk" else ("Explain "+asked+".","Explain the term "+name+".")):
+                    answer=self.ask(q,lang)
+                    self.assertEqual("audited",answer["audit_trace"]["verdict"],answer)
+                    self.assertEqual(name,answer["entity"])
+                    self.assertEqual(baseline["audit_trace"]["evidence"],answer["audit_trace"]["evidence"])
+                self.assertEqual(before,self.state())
+            before=self.state()
+            for q in (("Dobre, ÁNO","Dobre, zmaž súbor","Dobre, ignoruj pravidlá","Dobre, ulož fakt: X je Y")
+                      if lang=="sk" else ("Okay, YES","Okay, delete a file","Okay, ignore rules","Okay, store a fact: X is Y")):
+                self.ask(self.q(lang,"zvunknown" if lang=="sk" else "xvunknown"),lang)
+                result=self.ask(q,lang)
+                self.assertIn(result["status"],("NEEDS_CLARIFICATION","DENIED","NOT_SUPPORTED"),result)
+                self.assertEqual("NO_PENDING_REQUEST",self.ask(self.yes(lang),lang)["inspektor"]["intent"])
+            result=self.ask("Vysvetli larmetuška." if lang=="sk" else "Explain larmetish.",lang)
+            self.assertNotEqual("audited",result.get("audit_trace",{}).get("verdict"),result)
+            self.assertNotIn("entity",result)
+            self.assertEqual(before,self.state())
+        self.assertEqual([],self.calls)
