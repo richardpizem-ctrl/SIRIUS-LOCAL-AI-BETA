@@ -72,6 +72,10 @@ class MolecularCompositionTests(unittest.TestCase):
                     result=self.asserted(self.ask(q,lang),"atom_count_per_molecule",v)
                     self.assertIn("pubchem.ncbi.nlm.nih.gov/compound/962",result["source_details"])
                     if " " in v:self.assertIn("iupac.org",result["source_details"])
+                    else:
+                        self.assertIn("celkový počet atómov" if lang=="sk" else "total atom count",result["source_details"])
+                        self.assertEqual("total",result["audit_trace"]["condition"])
+                        if lang=="sk":self.assertNotIn(": total",result["source_details"])
         self.assertEqual(before,self.state());self.assertEqual([],self.calls)
 
     def test_context_prior_topic_restart_and_language(self):

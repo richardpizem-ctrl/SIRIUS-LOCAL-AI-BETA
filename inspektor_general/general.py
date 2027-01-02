@@ -173,16 +173,24 @@ def _result(request, snapshot, claims, verdict, retries, reasons):
     return lines, trace
 
 
-def _describe_audit(trace,language):
+def _support_notice(language):
+    return ("Support in recorded evidence is not independent verification of truth." if language=="EN" else
+            "Opora v uložených podkladoch nie je nezávislé overenie pravdivosti.")
+
+
+def _describe_audit(trace,language,*,include_notice=True,candidate_predicate=None):
     en=language=="EN"
-    details=explain_trace(trace,language)
+    details=explain_trace(trace,language,candidate_predicate=candidate_predicate)
     if trace["verdict"]=="audited":
         unknown={"", "unknown", "unknown source", "neznámy"}
         if any(not any(value.strip().casefold() not in unknown for value in item["provenance"].values()) for item in trace["evidence"]):
             details += ("\nSome supporting information is stored in the graph without a recorded source." if en else
                         "\nČasť podkladov mám uloženú v grafe, ale nemám pri nich uvedený zdroj.")
-        details += ("\nSupport in recorded evidence is not independent verification of truth." if en else
-                    "\nOpora v uložených podkladoch nie je nezávislé overenie pravdivosti.")
+        if candidate_predicate:
+            details += ("\nAudited preview: the candidate has not been saved. Evidence support is not independent verification of truth." if en else
+                        "\nAuditovaný náhľad: kandidát ešte nie je uložený. Opora v podklade nie je nezávislé overenie pravdivosti.")
+        elif include_notice:
+            details += "\n" + _support_notice(language)
     return details
 
 
@@ -191,11 +199,20 @@ def describe_response(result, language):
     en = language == "EN"
     from .presentation import numbered_parts,display_math
     if trace := result.get("audit_trace"):
-        return display_math(_describe_audit(trace,language))
+        candidate = result.get("preview_candidate_predicate") if str(result.get("status","")).upper()=="PENDING_CONFIRMATION" else None
+        return display_math(_describe_audit(trace,language,candidate_predicate=candidate))
     if parts := result.get("comparison_audit"):
-        return display_math("\n\n".join(label + ":\n" + (_describe_audit(trace,language) if trace else
+        numbered = list(numbered_parts(parts))
+        details = "\n\n".join(label + ":\n" + (_describe_audit(trace,language,include_notice=False) if trace else
             ("No audited evidence for this part." if en else "Pre túto časť nemám auditovaný podklad."))
-            for label,trace in numbered_parts(parts)))
+            for label,trace in numbered)
+        if any(trace and trace["verdict"]=="audited" for _,trace in numbered):
+            details += "\n\n" + _support_notice(language)
+        return display_math(details)
+    if options := result.get("unverified_meaning_sources"):
+        heading = ("Unverified article suggestions, not factual evidence; nothing was saved:" if en else
+                   "Neoverené návrhy článkov, nie dôkazy tvrdení; nič som neuložil:")
+        return "\n".join([heading, *(f"{row['title']} [{row['url']}]" for row in options)])
     if result.get("response_source") == "sirius_local_profile":
         return ("Source: built-in SIRIUS capability description; no web lookup." if en else
                 "Zdroj: zabudovaný opis SIRIUS-u; bez webového vyhľadávania.")
@@ -207,7 +224,10 @@ def describe_response(result, language):
     if result.get("response_source") in {"wikipedia_envoy", "wikipedia_envoy_count"}:
         article = result.get("article_provenance") or {}
         if article.get("article_title") and article.get("source_url"):
-            source = ("Source: " if en else "Zdroj: ") + ", ".join(
+            pending = str(result.get("status","")).upper()=="PENDING_CONFIRMATION"
+            prefix = (("Candidate source (not saved): " if en else "Zdroj kandidáta (neuložený): ") if pending
+                      else ("Source: " if en else "Zdroj: "))
+            source = prefix + ", ".join(
                 article[key] for key in ("origin", "article_title", "source_url") if article.get(key)
             )
             if result.get("response_source") == "wikipedia_envoy_count" and result.get("count_evidence"):
@@ -229,7 +249,7 @@ def quantified_sentence(language, predicate, subject, target):
     return f'{start} člen skupiny „{subject}“ {verb} do skupiny „{target}“'
 
 
-def explain_trace(trace, language):
+def explain_trace(trace, language, *, candidate_predicate=None):
     en = language == "EN"
     if trace["verdict"] != "audited":
         if trace["verdict"] == "gap" and trace["gaps"] == ["missing_evidence"]:
@@ -264,14 +284,19 @@ def explain_trace(trace, language):
         if tuple(trace["aspect"]) == PACK_CLASSIFICATION:
             lines.append(("Requested group: " if en else "Overovaná skupina: ") + trace["condition"])
         else:
-            lines.append(("Question condition: " if en else "Časť otázky na vysvetlenie: ") + trace["condition"])
+            condition = trace["condition"]
+            if trace.get("aspect")==["what","molecular_atom_count"]:
+                condition = {"total":("celkový počet atómov","total atom count"),
+                             "formula":("chemický vzorec","chemical formula")}.get(condition,(condition,condition))[int(en)]
+            lines.append(("Question condition: " if en else "Časť otázky na vysvetlenie: ") + condition)
     if trace.get("witness"):
         lines.append(("Documented witness: " if en else "Doložený príklad: ") + trace["witness"])
     for claim in trace["claims"]:
         rule_id = claim["rule_id"]
         if rule_id == TAXONOMY_CHAIN and len(claim["evidence_ids"]) == 1:
             rule_id = RELATION
-        rule = RULE_NAMES[rule_id][int(en)]
+        preview_claim = bool(candidate_predicate and claim["predicate"]==candidate_predicate)
+        rule = ("candidate evidence, not saved" if en else "kandidát na uloženie, zatiaľ neuložený") if preview_claim else RULE_NAMES[rule_id][int(en)]
         value = claim["value"]
         if rule_id == "geometry_dimension_distinction":
             value = f"{claim['subject']} ≠ {value}"
@@ -319,7 +344,7 @@ def explain_trace(trace, language):
             lines.append(f"  {eid}: {evidence['text']} [{', '.join(sources)}]")
             if (provenance.get("verification_status") == "supported_by_stored_source" or
                     (rule_id == "measurement_inherited" and evidence.get("relation",{}).get("relation")=="measurement_scope_all_subtypes")) and provenance.get("evidence"):
-                label = "Excerpt from stored source" if en else "Veta z uloženého zdroja"
+                label = ("Excerpt from candidate source" if en else "Veta zo zdroja kandidáta") if preview_claim else ("Excerpt from stored source" if en else "Veta z uloženého zdroja")
                 lines.append(f"    {label}: {provenance['evidence']}")
             if provenance.get("alias_binding") and provenance.get("alias_evidence"):
                 label = "Name binding evidence" if en else "Podklad priradenia názvu"

@@ -944,7 +944,9 @@ class InspectorGeneral:
                 from runtime5.envoy_meanings import TTL, prompt_options
                 session.pending_envoy_meanings = (entity, tuple(options), monotonic() + TTL)
                 return self.reply(prompt_options(entity, options, language), language,
-                                  "ENVOY_MEANING_CHOICE", status="NEEDS_CLARIFICATION")
+                                  "ENVOY_MEANING_CHOICE", status="NEEDS_CLARIFICATION",
+                                  unverified_meaning_sources=[{"title":row["title"],"url":row["url"]} for row in options
+                                                              if row.get("candidate_only") and row.get("url")])
             if not (yes or no):
                 session.answer = {}
             if (result.get("status") == "OK" and entity and not (yes or no)
@@ -1014,7 +1016,9 @@ class InspectorGeneral:
                            and all(word.isalpha() for word in text.rstrip(".!").split())):
                 session.pending_envoy_meanings = (topic, options, expiry)
                 return self.reply(prompt_options(topic, options, language), language,
-                                  "ENVOY_MEANING_CHOICE", status="NEEDS_CLARIFICATION")
+                                  "ENVOY_MEANING_CHOICE", status="NEEDS_CLARIFICATION",
+                                  unverified_meaning_sources=[{"title":row["title"],"url":row["url"]} for row in options
+                                                              if row.get("candidate_only") and row.get("url")])
         return None
 
     def _selected_meaning_count(self, text, language, session):
