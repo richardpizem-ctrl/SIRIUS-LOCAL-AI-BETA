@@ -16,7 +16,7 @@ def answer_state(result):
     supported=any(t.get("verdict")=="audited" and t.get("claims") and t.get("evidence") for t in traces)
     if status=="NOT_SUPPORTED":return "unsupported"
     if status in {"ERROR","FAILED","DENIED","BLOCKED"}:return "error"
-    if status in {"CANCELLED","CANCELED","EXPIRED"}:return "cancelled"
+    if status in {"CANCELLED","CANCELED","EXPIRED"} or intent in {"ENVOY_WRITE_CANCELLED","ENVOY_MEANING_CANCELLED"}:return "cancelled"
     if status in {"ENVOY_PROPOSAL","PENDING_CONFIRMATION","NEEDS_CONFIRMATION","WAITING_CONFIRMATION"} or result.get("logical_confirmation") or result.get("cookbook_confirmation"):return "pending"
     if intent=="PROVENANCE":return "source_only"
     if result.get("claim_verdict")=="conflict" or any(t.get("verdict")!="audited" and "contradictory_evidence" in (t.get("gaps") or ()) for t in traces):return "conflict"

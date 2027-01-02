@@ -33,6 +33,8 @@ class MeasurementPurposeTests(TestCase):
             a,b,body=self.definitions(l);before=deepcopy((self.g[l].entities,self.g[l].relations))
             for q in queries:
                 t=self.claim(l,q,a,b,'measurement_definition');self.assertEqual(body,t['evidence'][0]['text']);self.assertEqual(SRC['source_url'],t['evidence'][0]['provenance']['source_url'])
+            purpose=self.ask(l,queries[1])
+            self.assertIn("slúži na meranie teploty." if l=="SK" else "used to measure temperature.",purpose["message"])
             self.assertEqual(before,(self.g[l].entities,self.g[l].relations))
     def test_context_source_and_language_reset(self):
         for l,qs in [('SK',('Čo je teplomer?','Čo meria?','Na čo sa používa?','Odkiaľ to máš?')),('EN',('What is a thermometer?','What does it measure?','What is it used for?','Where did you get that?'))]:

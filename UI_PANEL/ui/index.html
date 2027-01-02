@@ -871,8 +871,14 @@
                 }
 
                 document.getElementById("output").innerHTML = colorizeOutput(text, displayMessage);
-                showAnswerSource((dispRes && dispRes.data && dispRes.data.source_details)
-                    || (dispRes && dispRes.source_details) || data.source_details);
+                const sourceDetails = (dispRes && dispRes.data && dispRes.data.source_details)
+                    || (dispRes && dispRes.source_details) || data.source_details;
+                // A provenance-only turn already displays the full proof in the answer.
+                // Keep the API details intact, but do not render them twice.
+                const sourceAlreadyShown = resultData.inspektor?.intent === "PROVENANCE"
+                    && typeof sourceDetails === "string"
+                    && (displayMessage === sourceDetails || displayMessage === "SIRIUS: " + sourceDetails);
+                showAnswerSource(sourceAlreadyShown ? null : sourceDetails);
                 renderAnswerState(resultData.answer_state || data.answer_state || null,lang);
                 scrollReader("start");
             })

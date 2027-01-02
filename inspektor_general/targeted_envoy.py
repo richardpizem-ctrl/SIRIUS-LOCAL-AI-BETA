@@ -239,11 +239,13 @@ def _aspect_result(runtime, candidate, language, *, save=False):
         if save:
             if not _save_candidate(runtime,graph,language,overlay,entity):
                 return failure("Podklad sa nepodarilo uložiť. Graf som nezmenil.","The evidence could not be saved. The graph was not changed.","ERROR")
-            return grounded
+            saved_message=grounded["message"]+"\n"+("Evidence saved." if en else "Podklad uložený.")
+            return {**grounded,"message":saved_message,"response":saved_message}
         question=(f"Is this the intended meaning of '{entity}'? Save this evidence from '{source['article_title']}'? [YES/NO]"
                   if en else f"Je toto význam pojmu „{entity}“, ktorý myslíš? Uložiť podklad z článku „{source['article_title']}“? [ÁNO/NIE]")
         msg=grounded["message"]+"\n"+("Nothing has been saved. " if en else "Nič som neuložil. ")+question
-        return {**grounded,"status":"pending_confirmation","message":msg,"response":msg,"envoy_write_candidate":candidate}
+        return {**grounded,"status":"pending_confirmation","message":msg,"response":msg,"envoy_write_candidate":candidate,
+                "preview_candidate_predicate":key}
 
 def approved_lookup(runtime, pending, language):
     graph = runtime.kg_en if language == "EN" else runtime.kg_sk

@@ -629,7 +629,13 @@ class SiriusOrchestrator:
                 if "\n" not in tail:main_text=left
         main_text=display_math(main_text)
         metric_line=self._get_entity_metrics(ent,"EN" if is_en else "SK") if ent else ""
-        return f"{main_text}\n---\n{metric_line}" if metric_line else main_text
+        if metric_line:
+            # A single canonical footer, including when a legacy response
+            # carries a metric line without the separator.
+            import re
+            main_text=re.sub(r"\n(?:---\n)?\[(?:METRIKA|METRIC)\] [^\n]+:\d+:\d+(?: \([^\n]*\))?\s*\Z","",main_text)
+            return f"{main_text.rstrip()}\n---\n{metric_line}"
+        return main_text
 
     def run(self):
         # SIRIUS_SAFE_EXIT_V1

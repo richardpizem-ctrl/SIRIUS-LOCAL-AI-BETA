@@ -31,6 +31,17 @@ class Proof:
     premises: tuple
 
 
+def _slovak_measurement_purpose(proof):
+    """Use a grammatical form only if the audited premise contains it."""
+    from .grammar_forms import grammatical_forms
+    forms=grammatical_forms(proof.quantity,"SK","vyrába sa z")-{proof.quantity}
+    documented={form for form in forms for premise in proof.premises
+                if re.search(r"\bmeranie\s+"+re.escape(form)+r"(?!\w)",premise.value,re.IGNORECASE)}
+    if len(documented)==1:
+        return f"{proof.instrument}: slúži na meranie {next(iter(documented))}."
+    return f"{proof.instrument}: slúži na meranie veličiny „{proof.quantity}“."
+
+
 def relation_role(predicate):
     p=key(predicate).replace('_',' ')
     if p in MEASURE:return 'measures'
@@ -305,7 +316,7 @@ def answer(graph,question,language,*,context_entity=None,raw_text=None):
     verdict='audited' if claims else 'rejected' if reasons and reasons!=('missing_evidence',) else 'gap'
     trace=_result(request,rows,claims,verdict,0,reasons or (() if claims else ('missing_evidence',)))[1]
     if claims:
-        if aspect==USE:message='\n'.join(f'{p.instrument}: used to measure {p.quantity}.' if en else f'{p.instrument}: slúži na meranie veličiny {p.quantity}.' for p in accepted)
+        if aspect==USE:message='\n'.join(f'{p.instrument}: used to measure {p.quantity}.' if en else _slovak_measurement_purpose(p) for p in accepted)
         elif inverse:message=(f'Documented instruments for {topic}: ' if en else f'Doložené meracie prístroje pre veličinu {topic}: ')+', '.join(p.instrument for p in accepted)+'.'
         else:message='\n'.join(f'{p.instrument} measures {p.quantity}.' if en else f'{p.instrument} — meria → {p.quantity}.' for p in accepted)
     else:message='I do not have sufficiently sourced measurement evidence.' if en else 'Nemám dostatočne doložený podklad o meraní.'

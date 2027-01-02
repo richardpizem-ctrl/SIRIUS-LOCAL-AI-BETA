@@ -110,7 +110,11 @@ class PresentationTests(TestCase):
                 self.assertEqual(rendered.count(f"E{i}:"),1)
                 self.assertIn(f"https://example.test/{letter}",rendered)
             self.assertEqual(parts,before)
-            self.assertIn("independent verification" if lang=="EN" else "nezávislé overenie",rendered)
+            notice="independent verification" if lang=="EN" else "nezávislé overenie"
+            self.assertEqual(rendered.count(notice),1)
+            self.assertIn(notice,rendered.splitlines()[-1])
+            empty=describe_response({"comparison_audit":[{"label":"gap","audit_trace":None}]},lang)
+            self.assertNotIn(notice,empty)
 
     def test_formula_rendering_is_lossless_for_unknown_fragments(self):
         cases=[(r"I = Q t {\displaystyle I={Q \over t}} , kde Q", "I = Q/t, kde Q"),
@@ -151,6 +155,14 @@ class PresentationTests(TestCase):
         self.assertTrue(ns["format_panel_output"](obj,result,language="SK").startswith("I = Q/t, kde Q"))
         self.assertNotIn("[METRIKA]",ns["format_panel_output"](obj,{"status":"OK","message":"hello"},entity_hint="A",language="SK"))
         self.assertIn(r"\displaystyle",result["message"])
+        for lang in ("SK","EN"):
+            label="[METRIC]" if lang=="EN" else "[METRIKA]"
+            for old in ("", "\n[METRIKA] A:9:9", "\n---\n[METRIKA] A:9:9", "\n\n"):
+                r={"status":"OK","entity":"A","message":"Answer."+old}
+                formatted=ns["format_panel_output"](obj,r,language=lang)
+                self.assertEqual(formatted,"Answer.\n---\n"+obj._get_entity_metrics("A",lang))
+                self.assertEqual(formatted.count(label),1)
+                self.assertEqual(r["message"],"Answer."+old)
         missing=ns["format_panel_output"](obj,{"status":"OK"},entity_hint="A",language="EN")
         self.assertIn("Successful execution is not confirmed",missing)
         self.assertNotIn("integrated",missing)
@@ -170,4 +182,25 @@ class PresentationTests(TestCase):
                     source=inspector.process({"input":"Ukáž zdroj" if lang=="SK" else "Show source","language":lang})
                     self.assertEqual(source["answer_state"],"source_only")
                     self.assertEqual(source["source_details"],result["source_details"])
+                    self.assertEqual(source["message"],"SIRIUS: "+source["source_details"])
+                    self.assertEqual(source["audit_trace"],result["audit_trace"])
+
         self.assertEqual(nodes,before)
+
+    def test_candidate_presentation_does_not_mutate_audit(self):
+        for lang in ("SK","EN"):
+            t=trace("fixture",value="Fixture evidence")
+            t["claims"][0]["predicate"]="envoy_aspect_use"
+            before=deepcopy(t)
+            preview={"status":"pending_confirmation","audit_trace":t,"preview_candidate_predicate":"envoy_aspect_use"}
+            candidate=describe_response(preview,lang)
+            ordinary=describe_response({"status":"OK","audit_trace":t},lang)
+            self.assertIn("candidate evidence" if lang=="EN" else "kandidát na uloženie",candidate)
+            self.assertNotIn("(stored attribute)" if lang=="EN" else "(uložený podklad)",candidate)
+            self.assertIn("(stored attribute)" if lang=="EN" else "(uložený podklad)",ordinary)
+            for value in ("C1:","E1:","Fixture evidence","https://example.test/a"):
+                self.assertIn(value,candidate)
+                self.assertIn(value,ordinary)
+            self.assertEqual(before,t)
+            self.assertEqual("pending",answer_state(preview))
+            self.assertEqual("cancelled",answer_state({"status":"OK","inspektor":{"intent":"ENVOY_WRITE_CANCELLED"}}))
