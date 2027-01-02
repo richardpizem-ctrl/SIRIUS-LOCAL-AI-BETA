@@ -67,6 +67,14 @@ def propose(request, evidence, *, excluded=(), direct_only=False):
             if valid_evidence(item,request.language):
                 add(Claim(USER_DEFINITION if explicit_definition(item.predicate,item.value,request.language) else USER_DESCRIPTION,item.subject,item.predicate,item.value,(item.id,)))
                 continue
+            from .definition_context import overview_requires_context, classify, LEGACY_CONTEXT
+            if overview_requires_context(item):
+                accepted=classify(item,request.entity,request.language)
+                if accepted and accepted[0]==LEGACY_CONTEXT:
+                    add(Claim(LEGACY_CONTEXT,item.subject,item.predicate,accepted[1],(item.id,)))
+                # Missing or rejected provenance is never upgraded through
+                # the ordinary attribute path.
+                continue
         if request.aspect != CLASSIFICATION or (item.kind == "relation" and taxonomy_relation(item.predicate)):
             add(Claim(ATTRIBUTE if item.kind == "attribute" else RELATION,
                       item.subject, item.predicate, item.value, (item.id,)))
@@ -80,6 +88,9 @@ def propose(request, evidence, *, excluded=(), direct_only=False):
                 continue
             for desc in positive:
                 if desc.kind == "attribute" and desc.subject == link.subject:
+                    from .definition_context import overview_requires_context
+                    if overview_requires_context(desc):
+                        continue
                     add(Claim(RELATED_DESCRIPTION, desc.subject, desc.predicate, desc.value, (link.id, desc.id)))
     if request.aspect == CLASSIFICATION and not direct_only:
         for first in direct:

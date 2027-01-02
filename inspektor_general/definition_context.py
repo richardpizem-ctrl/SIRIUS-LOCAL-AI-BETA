@@ -160,4 +160,23 @@ def classify(e,entity,language):
         return LEGACY_CONTEXT,e.value
     return None
 
+def overview_requires_context(e):
+    """A shared descriptive field without a recorded HTTPS source cannot
+    use the ordinary stored-attribute proof in an overview. The existing
+    legacy classifier independently decides whether it may be shown at all.
+    User-provided evidence takes its separate verified-local-input path.
+    """
+    if e.kind!="attribute" or key(e.predicate) not in SHARED_FIELDS:
+        return False
+    source=dict(e.sources)
+    for field in ("source_url","envoy_source_url"):
+        try:
+            site=urlsplit(source.get(field,""))
+            if site.scheme=="https" and site.hostname and not site.username and not site.password:
+                return False
+        except (TypeError,ValueError):
+            pass
+    return True
+
+
 def partial(rule):return rule in {PARTIAL_CONTEXT,LEGACY_CONTEXT}
