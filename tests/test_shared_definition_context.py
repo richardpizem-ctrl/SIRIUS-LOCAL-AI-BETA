@@ -296,3 +296,70 @@ class SharedDefinitionContextTests(TestCase):
         self.assertIn("Uložené cez Envoy",r["source_details"])
         self.assertNotIn("https://",r["source_details"])
         self.assertEqual("Starý záznam je druh prístroja.",t["claims"][0]["value"])
+
+    def test_a09_legacy_overview_is_context_not_supported_fact(self):
+        for lang in ("SK","EN"):
+            g=self.g[lang]
+            for i in range(12):
+                n=("pojem " if lang=="SK" else "concept ")+chr(97+i)*5
+                sentence=f"{n.capitalize()} je druh zariadenia." if lang=="SK" else f"{n.capitalize()} is a kind of instrument."
+                question=("Čo vieš o " if lang=="SK" else "What do you know about ")+n+"?"
+                field=("zhrnutie","summary","text")[i%3]
+                # An imported historical record, not a new asserted relation.
+                attrs={field:{"text":sentence,"origin":"External knowledge base"}}
+                g.entities[n]={"attributes":attrs}
+                before=deepcopy((g.entities,g.relations))
+                result=self.ask(lang,question)
+                t=self.trace(result,LEGACY_CONTEXT,True)
+                self.assertEqual("partial",result["answer_state"])
+                self.assertEqual(sentence,t["claims"][0]["value"])
+                self.assertIn("zdroj nie je úplne doložený" if lang=="SK" else "source not fully documented",result["message"])
+                self.assertIn("starší uložený opis" if lang=="SK" else "legacy stored description",result["source_details"])
+                self.assertNotIn("https://",result["source_details"])
+                self.assertEqual(before,(g.entities,g.relations))
+                source=self.ask(lang,"Odkiaľ to máš?" if lang=="SK" else "Where did you get that?")
+                self.assertEqual(result["source_details"],source["source_details"])
+                # Same stored text becomes normally usable only with the
+                # fixture's real source record, never because of the name.
+                attrs[field].update(SRC)
+                documented=self.ask(lang,question)
+                self.assertEqual("supported",documented["answer_state"],documented)
+                self.assertEqual("stored_attribute",documented["audit_trace"]["claims"][0]["rule_id"])
+                self.assertIn(SRC["source_url"],documented["source_details"])
+                attrs[field].pop("source_url")
+                self.trace(self.ask(lang,question),LEGACY_CONTEXT,True)
+                attrs[field].pop("origin");attrs[field].pop("title")
+                missing=self.ask(lang,question)
+                self.assertTrue(missing["knowledge_gap"],missing)
+                self.assertNotEqual("supported",missing["answer_state"],missing)
+                self.assertFalse(missing.get("evidence"),missing)
+        self.assertFalse(self.legacy)
+
+    def test_a09_legacy_overview_forged_rule_and_related_description(self):
+        for lang in ("SK","EN"):
+            subject="novy pojem" if lang=="SK" else "new concept"
+            parent="nadradeny pojem" if lang=="SK" else "parent concept"
+            sentence=f"{subject.capitalize()} je druh zariadenia." if lang=="SK" else f"{subject.capitalize()} is a kind of instrument."
+            req=Request(lang,subject,("what","overview"))
+            ev=Evidence("E1",lang,subject,"attribute","zhrnutie",sentence,(("origin","External knowledge base"),))
+            generic=Claim(ATTRIBUTE,subject,"zhrnutie",sentence,("E1",))
+            legacy=replace(generic,rule=LEGACY_CONTEXT)
+            opts={"attribute_keys":("zhrnutie",)}
+            self.assertNotEqual("audited",auditor.inspect(req,(ev,),Draft(req,(generic,)),set(),**opts).status)
+            self.assertEqual("audited",auditor.inspect(req,(ev,),Draft(req,(legacy,)),set(),**opts).status)
+            self.assertNotEqual("audited",auditor.inspect(req,(ev,),Draft(req,(legacy,)),{assertion(lang,subject,"zhrnutie",sentence)},**opts).status)
+            self.assertNotEqual("audited",auditor.inspect(req,(replace(ev,sources=()),),Draft(req,(legacy,)),set(),**opts).status)
+            self.assertNotEqual("audited",auditor.inspect(req,(replace(ev,language="EN" if lang=="SK" else "SK"),),Draft(req,(legacy,)),set(),**opts).status)
+            g=self.g[lang];g.entities={subject:{"attributes":{"zhrnutie":{"text":sentence,"origin":"External knowledge base"}}},parent:{"attributes":{}}}
+            g.relations=[{"source":subject,"relation":"is_a","target":parent,**SRC}]
+            answer=self.ask(lang,("Čo vieš o " if lang=="SK" else "What do you know about ")+subject+"?")
+            self.assertEqual("partial",answer["answer_state"],answer)
+            self.assertIn("stored_relation",answer["audit_trace"]["rules_applied"])
+            self.assertIn(LEGACY_CONTEXT,answer["audit_trace"]["rules_applied"])
+            # A sourced classification of a child does not make the child's
+            # unsourced description reliable in its parent's overview.
+            answer=self.ask(lang,("Čo vieš o " if lang=="SK" else "What do you know about ")+parent+"?")
+            self.assertEqual("audited",answer["audit_trace"]["verdict"],answer)
+            self.assertNotIn(sentence,answer["message"])
+            self.assertNotIn("related_topic_description",answer["audit_trace"]["rules_applied"])
+        self.assertFalse(self.legacy)

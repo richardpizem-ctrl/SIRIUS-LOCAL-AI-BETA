@@ -73,7 +73,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
     if not draft.claims:
         return Verdict("gap", reasons=("missing_evidence",))
     from .user_definition import USER_DEFINITION, USER_DESCRIPTION, explicit_definition, valid_evidence
-    from .definition_context import SHARED_FIELDS, RULES, classify, SUMMARY_DEFINITION
+    from .definition_context import SHARED_FIELDS, RULES, classify, SUMMARY_DEFINITION, LEGACY_CONTEXT, overview_requires_context
     user_rules = {USER_DEFINITION, USER_DESCRIPTION}
     if request.aspect == ("what", "definition") and any(c.rule in user_rules for c in draft.claims if isinstance(c,Claim)):
         definitions = {(key(e.predicate),key(e.value)) for e in evidence
@@ -137,9 +137,13 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
         if claim.rule in {RELATION,TAXONOMY,RELATED_DESCRIPTION} and any(p.kind == "relation" and not traceable(dict(p.sources)) for p in premises):
             return "unverified_relation_origin"
         if claim.rule in RULES:
-            if request.aspect!=("what","definition") or len(premises)!=1:
+            if len(premises)!=1:
                 return "wrong_question_aspect"
             p=premises[0]
+            legacy_overview=(request.aspect==("what","overview") and claim.rule==LEGACY_CONTEXT
+                             and overview_requires_context(p))
+            if request.aspect!=("what","definition") and not legacy_overview:
+                return "wrong_question_aspect"
             accepted=classify(p,request.entity,request.language)
             if not accepted or (claim.rule,claim.value)!=accepted or (claim.subject,claim.predicate)!=(p.subject,p.predicate):
                 return "invalid_definition_context"
@@ -179,6 +183,7 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             link, desc = premises
             if (link.kind != "relation" or not taxonomy_relation(link.predicate)
                     or desc.kind != "attribute" or link.subject != desc.subject
+                    or overview_requires_context(desc)
                     or key(link.subject) == key(request.entity)
                     or key(desc.predicate) not in {"definition_brief", "definition", "zhrnutie", "text"}
                     or (claim.subject, claim.predicate, claim.value) != (desc.subject, desc.predicate, desc.value)):
@@ -198,6 +203,10 @@ def inspect(request, evidence, draft, denials, *, attribute_keys=(), relation_ke
             p = premises[0]
             if request.aspect==("what","definition") and p.kind=="attribute" and key(p.predicate) in SHARED_FIELDS:
                 # A forged stored_attribute claim may not bypass relevance.
+                return "invalid_definition_context"
+            if request.aspect==("what","overview") and overview_requires_context(p):
+                # The analyst cannot upgrade a historical/untraceable
+                # description into a verified ordinary attribute.
                 return "invalid_definition_context"
             if request.aspect in COUNT_LABELS and not count_candidate(p):
                 return "wrong_question_aspect"

@@ -978,15 +978,20 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     if partial_user_description:
         message += ("\nThis is a user-provided description, not a complete definition." if en else
                     "\nJe to používateľský opis, nie úplná definícia.")
-    from .definition_context import partial
+    from .definition_context import partial,LEGACY_CONTEXT
+    partial_legacy_overview=bool(aspect==OVERVIEW and lines and any(
+        c["rule_id"]==LEGACY_CONTEXT for c in trace["claims"]))
     partial_definition_context=bool(aspect==("what","definition") and lines and trace["claims"] and all(
         partial(c["rule_id"]) for c in trace["claims"]))
     if partial_definition_context:
         message += ("\nA complete sourced definition is not available; this is only stored context." if en else
                     "\nÚplnú doloženú definíciu nemám; toto je iba uložený kontext.")
-    return {**base, "status": "PARTIAL" if partial_user_description or partial_definition_context else "OK",
+    if partial_legacy_overview:
+        message += ("\nThis overview includes context without a fully documented source." if en else
+                    "\nPrehľad obsahuje kontext bez úplne doloženého zdroja.")
+    return {**base, "status": "PARTIAL" if partial_user_description or partial_definition_context or partial_legacy_overview else "OK",
             "entity": entity, "evidence": trace["evidence"], "audit_trace": trace,
-            "knowledge_gap": not bool(lines) or partial_source_list or partial_user_description or partial_definition_context, "message": "SIRIUS: " + message,
+            "knowledge_gap": not bool(lines) or partial_source_list or partial_user_description or partial_definition_context or partial_legacy_overview, "message": "SIRIUS: " + message,
             "response": "SIRIUS: " + message}
 
 def _collect_evidence(request, entities, edges):
