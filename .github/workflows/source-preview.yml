@@ -9,7 +9,7 @@ permissions:
 jobs:
   fresh-source:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
@@ -46,3 +46,7 @@ jobs:
       - run: python -B -m unittest discover -s tests -p test_quantifier_inventory.py -v
       - run: python -B -m unittest discover -s tests -p test_shared_definition_context.py -v
       - run: python -B -m unittest discover -s tests -p test_legacy_audit_gate.py -v
+      - run: python -B -m unittest discover -s tests -p test_entity_forms.py -v
+      - run: python -B -m unittest discover -s tests -p test_general_comparison.py -v
+      - run: python -B -m unittest discover -s tests -p test_scoped_composition.py -v
+      - run: python -B -m unittest discover -s tests -p test_structured_data.py -v

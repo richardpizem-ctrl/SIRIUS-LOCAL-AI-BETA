@@ -362,3 +362,210 @@ class MolecularCompositionTests(unittest.TestCase):
         rev=self.ask("Čo obsahuje vodu?","sk")
         self.assertNotEqual("one_molecule",rev.get("audit_trace",{}).get("quantity_basis"),rev)
         self.assertEqual([],self.calls)
+
+    def test_possessive_molecular_scope_bilingual(self):
+        self.load_public();before=self.state()
+        for lang,formula,count,element,unit,unit_count in (
+            ("sk","Aký vzorec má oxid uhličitý?","Koľko atómov je v jeho molekule?",
+             "Koľko atómov kyslíka je v jeho molekule?","Aký vzorec má Ca(OH)₂?",
+             "Koľko atómov je v jeho vzorcovej jednotke?"),
+            ("en","What is the formula of carbon dioxide?","How many atoms are in its molecule?",
+             "How many oxygen atoms are in its molecule?","What is the formula of Ca(OH)2?",
+             "How many atoms are in its formula unit?"),
+        ):
+            session="possessive-"+lang
+            self.gap(self.ask(count,lang,session))
+            direct=self.ask(formula,lang,session)
+            self.assertEqual("audited",direct["audit_trace"]["verdict"])
+            answer=self.asserted(self.ask(count,lang,session),"atom_count_per_molecule","3")
+            self.assertEqual(direct["entity"],answer["audit_trace"]["claims"][0]["subject"])
+            self.assertEqual(direct["audit_trace"]["evidence"][0],answer["audit_trace"]["evidence"][0])
+            self.asserted(self.ask(element,lang,session),"atom_count_per_molecule","2 O")
+            self.gap(self.ask(count,lang,session+"-other"))
+            self.assertEqual("OK",self.ask(unit,lang,session)["status"])
+            unit_answer=self.ask(unit_count,lang,session)
+            self.assertEqual("OK",unit_answer["status"],unit_answer)
+            self.assertEqual("formula_unit",unit_answer["audit_trace"]["quantity_basis"])
+            self.assertEqual("5",unit_answer["audit_trace"]["claims"][0]["value"])
+            mismatch=self.ask(count,lang,session)
+            self.assertEqual("PARTIAL",mismatch["status"],mismatch)
+            self.assertEqual(["requested_molecule_basis_not_verified"],mismatch["audit_trace"]["gaps"])
+            self.gap(self.ask("Koľko z nich je kyslíka?" if lang=="sk" else "How many of them are oxygen?",lang,session))
+            self.ask("Čo je onbeknown?" if lang=="sk" else "What is onbeknown?",lang,session)
+            self.gap(self.ask(count,lang,session))
+        self.assertEqual(before,self.state());self.assertEqual([],self.calls)
+
+    def test_formula_replacement_rebuilds_evidence_and_respects_case(self):
+        self.load_public()
+        for lang in ("sk","en"):
+            # New formulae and competing case-sensitive spellings, not a
+            # hardcoded whitelist of the compounds seen in the live audit.
+            self.put(lang,"zorpax" if lang=="sk" else "xorpax","C10H22","10 C + 22 H")
+            self.put(lang,"oxid uhoľnatý" if lang=="sk" else "carbon monoxide","CO","1 C + 1 O")
+        self.persist();before=self.state()
+        for lang,total,about,source,replacement,carbon,unknown in (
+            ("sk","Koľko atómov má H₂SO₄?","A ","Odkiaľ to máš?","hydroxid vápenatý","oxid uhoľnatý","C31H50"),
+            ("en","How many atoms does H2SO4 have?","And ","Where did you get that?","calcium hydroxide","carbon monoxide","C31H50"),
+        ):
+            sess="formula-replace-"+lang
+            self.asserted(self.ask(total,lang,sess),"atom_count_per_molecule","7")
+            again=self.ask(about+"Ca(OH)₂?",lang,sess)
+            self.assertEqual("OK",again["status"],again)
+            self.assertEqual(replacement,again["entity"])
+            self.assertEqual("formula_unit",again["audit_trace"]["quantity_basis"])
+            self.assertEqual("5",again["audit_trace"]["claims"][0]["value"])
+            self.assertEqual(again["audit_trace"],self.ask(source,lang,sess)["audit_trace"])
+            synthetic=self.asserted(self.ask(about+"C10H22?",lang,sess),"atom_count_per_molecule","32")
+            self.assertEqual(("z" if lang=="sk" else "x")+"orpax",synthetic["entity"])
+            self.assertIn("example.invalid/",synthetic["source_details"])
+            # CO is the exact written formula; Co is an element symbol
+            # and must never be treated as the same compound.
+            self.assertEqual(carbon,self.asserted(self.ask(about+"CO?",lang,sess),"atom_count_per_molecule","2")["entity"])
+            self.gap(self.ask(about+"Co?",lang,sess))
+            self.ask(total,lang,sess)
+            self.gap(self.ask(about+unknown+"?",lang,sess))
+            fresh=self.ask(about+"Ca(OH)₂?",lang,sess+"-other")
+            self.gap(fresh)
+            self.assertEqual("NEEDS_CLARIFICATION",fresh["status"])
+            self.ask(total,lang,sess)
+            self.ask("What is water?" if lang=="sk" else "Čo je voda?","en" if lang=="sk" else "sk",sess)
+            switched=self.ask(about+"Ca(OH)₂?",lang,sess)
+            self.gap(switched)
+            self.assertEqual("NEEDS_CLARIFICATION",switched["status"])
+            self.ask(total,lang,sess)
+            # Even exact written formulae are not identity proof when
+            # two distinct sourced subjects share them. No stale evidence.
+            duplicate=("z" if lang=="sk" else "x")+"duplicate"
+            self.put(lang,duplicate,"C10H22","10 C + 22 H")
+            ambiguous=self.ask(about+"C10H22?",lang,sess)
+            self.gap(ambiguous)
+            self.assertEqual("NEEDS_CLARIFICATION",ambiguous["status"])
+            self.graph(lang).entities.pop(duplicate)
+            self.ask(total,lang,sess)
+            name=("z" if lang=="sk" else "x")+"orpax"
+            g=self.graph(lang);saved=deepcopy(g.entities[name])
+            attrs=g.entities[name].get("attributes",g.entities[name])
+            attrs["molecular_formula"].pop("source_url")
+            self.gap(self.ask(about+"C10H22?",lang,sess))
+            g.entities[name]=saved
+        self.assertEqual(before,self.state());self.assertEqual([],self.calls)
+
+    def test_partitive_atom_counts_require_last_audited_atom_set(self):
+        self.load_public();before=self.state()
+        for lang,formula,count,subset,new,expected in (
+            ("sk","Aký vzorec má oxid uhličitý?","A koľko atómov je v jeho molekule?",
+             "A koľko z nich je kyslíka?","A metán?","metán"),
+            ("en","What is the formula of carbon dioxide?","And how many atoms are in its molecule?",
+             "How many of them are oxygen?","And methane?","methane"),
+        ):
+            session="atom-set-"+lang
+            self.gap(self.ask(subset,lang,session))
+            self.ask(formula,lang,session)
+            self.gap(self.ask(subset,lang,session))
+            self.ask(formula,lang,session)
+            total=self.asserted(self.ask(count,lang,session),"atom_count_per_molecule","3")
+            part=self.asserted(self.ask(subset,lang,session),"atom_count_per_molecule","2 O")
+            self.assertEqual(total["entity"],part["entity"])
+            self.assertEqual(total["audit_trace"]["evidence"][0],part["audit_trace"]["evidence"][0])
+            self.assertEqual(expected,self.asserted(self.ask(new,lang,session),"atom_count_per_molecule","0 O")["entity"])
+            # No longer a complete atom set, so a second partitive question
+            # is ambiguous. Explicit counts remain available.
+            self.gap(self.ask(subset,lang,session))
+            self.gap(self.ask(subset,lang,session+"-other"))
+            self.ask(formula,lang,session)
+            self.ask(count,lang,session)
+            self.gap(self.ask("Koľko z nich je formula?" if lang=="sk" else "How many of them are formula?",lang,session))
+        self.assertEqual(before,self.state());self.assertEqual([],self.calls)
+
+    def test_process_followups_use_audited_current_subject(self):
+        self.load_public()
+        for lang,name in (("sk","zorplen"),("en","xorplen")):
+            origin={"origin":"Synthetic fixture","source_url":"https://example.invalid/"+name}
+            definition=(name+" je proces." if lang=="sk" else name+" is a process.")
+            product=("V procese vzniká para." if lang=="sk" else "The process produces steam.")
+            self.graph(lang).add_entity(name,{
+                "definition_brief":{"text":definition,**origin},
+                "products":{"text":product,**origin}})
+        self.persist();before=self.state()
+        for lang,name,question,follow,other,expect in (
+            ("sk","fotosyntéza","Čo je fotosyntéza?","Čo pri nej vzniká?","Čo vzniká pri nej?","zorplen"),
+            ("en","photosynthesis","What is photosynthesis?","What is formed during it?","What does it produce?","xorplen"),
+        ):
+            session="process-"+lang
+            self.gap(self.ask(follow,lang,session))
+            self.assertEqual("OK",self.ask(question,lang,session)["status"])
+            a=self.ask(follow,lang,session)
+            self.assertEqual("OK",a["status"],a)
+            self.assertEqual(name,a["entity"])
+            self.assertEqual(["what","products"],a["audit_trace"]["aspect"])
+            self.assertIn("monash.edu",a["source_details"])
+            b=self.ask(other,lang,session)
+            self.assertEqual(a["audit_trace"]["claims"],b["audit_trace"]["claims"])
+            self.gap(self.ask(other,lang,session+"-other"))
+            self.ask(("Čo je " if lang=="sk" else "What is ")+expect+"?",lang,session)
+            synthetic=self.ask(follow,lang,session)
+            self.assertEqual("OK",synthetic["status"],synthetic)
+            self.assertEqual(expect,synthetic["entity"])
+            self.assertIn("example.invalid/"+expect,synthetic["source_details"])
+            g=self.graph(lang)
+            old=deepcopy(g.entities[expect])
+            attrs=g.entities[expect].get("attributes",g.entities[expect])
+            attrs.pop("products")
+            self.gap(self.ask(follow,lang,session))
+            g.entities[expect]=old
+            self.ask("Čo je neexistujucipojem?" if lang=="sk" else "What is unknownprocess?",lang,session)
+            self.gap(self.ask(follow,lang,session))
+        self.assertEqual(before,self.state());self.assertEqual([],self.calls)
+
+    def test_formula_unit_molecule_count_is_a_distinct_unsupported_basis(self):
+        self.load_public()
+        for lang,name in (("sk","zorfin"),("en","xorfin")):
+            self.graph(lang).add_entity(name,{"formula_unit":{"text":"CaCl2","origin":"Synthetic fixture",
+                                                                "source_url":"https://example.invalid/"+name}})
+        self.persist();before=self.state()
+        for lang,atom,requests,follow,yes,source in (
+            ("sk","Koľko atómov je v jednej vzorcovej jednotke NaCl?",
+             ("Koľko molekúl je v jednej vzorcovej jednotke NaCl?",
+              "Koľko molekúl obsahuje vzorcová jednotka zorfin?",
+              "Koľko molekúl má jedna vzorcová jednotka CH4?",
+              "Koľko molekúl je vo vzorcovej jednotke neprítomný pojem?"),
+             "Koľko molekúl je v jeho vzorcovej jednotke?","ÁNO","Odkiaľ to máš?"),
+            ("en","How many atoms are in one formula unit of NaCl?",
+             ("How many molecules are in one formula unit of NaCl?",
+              "How many molecules does a formula unit of xorfin contain?",
+              "How many molecules does a formula unit of CH4 have?",
+              "How many molecules are in a formula unit of nonexistent compound?"),
+             "How many molecules are in its formula unit?","YES","Where did you get that?"),
+        ):
+            session="distinct-basis-"+lang
+            for q in requests:
+                previous=self.ask(atom,lang,session)
+                self.assertEqual("OK",previous["status"],previous)
+                self.assertEqual("2",previous["audit_trace"]["claims"][0]["value"])
+                result=self.ask(q,lang,session)
+                self.assertEqual("NOT_FOUND",result["status"],result)
+                self.gap(result)
+                trace=result["audit_trace"]
+                self.assertEqual(["what","molecule_count"],trace["aspect"])
+                self.assertEqual("per_formula_unit",trace["condition"])
+                self.assertEqual(["missing_structural_quantity_evidence"],trace["gaps"])
+                self.assertEqual([],result["evidence"])
+                # Even copied, otherwise valid atom evidence cannot prove
+                # this distinct molecule count contract.
+                a=mc.parse(atom,lang.upper())
+                g=self.graph(lang)
+                subject,evidence,problem=mc.snapshot(g,lang.upper(),a,None)
+                claim=mc.derive(subject,a,evidence)
+                self.assertIsNone(problem);self.assertIsNotNone(claim)
+                unsupported=mc.parse(q,lang.upper())
+                self.assertIsNone(mc.derive(subject,unsupported,evidence))
+                self.assertFalse(mc.audit(g,lang.upper(),unsupported,None,evidence,claim,set()))
+                self.assertNotIn("[YES/NO]" if lang=="en" else "[ÁNO/NIE]",result["message"])
+                self.assertEqual(trace,self.ask(source,lang,session)["audit_trace"])
+                self.assertEqual("NO_PENDING_REQUEST",self.ask(yes,lang,session)["inspektor"]["intent"])
+            no_context=self.ask(follow,lang,session+"-other")
+            self.assertEqual("NEEDS_CLARIFICATION",no_context["status"],no_context)
+            self.gap(no_context)
+            self.ask(atom,lang,session)
+            self.gap(self.ask(follow,lang,session))
+        self.assertEqual(before,self.state());self.assertEqual([],self.calls)

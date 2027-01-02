@@ -23,6 +23,7 @@ RULE_NAMES = {
     "mixture_presence": ("odvodená prítomnosť látky", "derived material presence"),
     "documented_phase": ("doložený vzťah skupenstva", "documented phase relation"),
     "geometry_dimension_distinction": ("rozlíšenie priestorových rozmerov", "distinction by spatial dimensions"),
+    "scoped_component_percent": ("doložený podiel zložky v určenom rozsahu", "documented component percentage with explicit basis"),
     "structured_reference": ("odvodenie z doložených štruktúrovaných údajov", "structured reference proof"),
     "sourced_summary_definition": ("definičná veta z doloženého zhrnutia","defining sentence from sourced summary"),
     "sourced_overview_context": ("čiastočné vysvetlenie, nie úplná definícia","partial explanation, not a complete definition"),
@@ -309,6 +310,11 @@ def explain_trace(trace, language, *, candidate_predicate=None):
         if rule_id == "documented_chemical_identity_comparison":
             operator = "=" if claim["predicate"] == "same_chemical_identity" else "≠"
             value = f"{claim['subject']} {operator} {value}"
+        if rule_id == "scoped_component_percent":
+            basis = trace.get("quantity_basis")
+            label = (("volume percentage" if basis == "volume" else "mass percentage") if en else
+                     ("objemový podiel" if basis == "volume" else "hmotnostný podiel"))
+            value = f"{claim['subject']} - {trace.get('condition')}, {label}: {value} %"
         if rule_id == "structured_reference":
             label = {
                 "atom_counts_in_molecule": ("atómy v molekule", "atoms per molecule"),

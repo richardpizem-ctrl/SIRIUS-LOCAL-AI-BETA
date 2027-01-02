@@ -25,7 +25,12 @@ def reply(graph,language,body,*,wrapped=False):
             if not proposals:return None
             snapshot=build(graph,language)
             denials,quarantine=registries(graph)
-            audited=[(c,verify(snapshot,c,denials,quarantine)) for c in proposals]
+            # Recheck the requested operands against the fresh inventory too;
+            # a changed or now ambiguous alias cannot release an older proof.
+            if query(snapshot,body,wrapped=wrapped)!=q:
+                audited=[(c,"ambiguous_or_unavailable") for c in proposals]
+            else:
+                audited=[(c,verify(snapshot,c,denials,quarantine)) for c in proposals]
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         # A corrupt registry or evidence snapshot must never release a verdict.
         if q is None:return None

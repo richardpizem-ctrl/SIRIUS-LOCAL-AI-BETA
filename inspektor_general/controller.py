@@ -65,6 +65,41 @@ class InspectorGeneral:
                "what's the source", "what source did you use", "what did you base that on",
                "show source", "show the source", "show me the source"},
     }
+    # Match complete source follow-ups, not arbitrary questions containing
+    # a word such as "source". Explicit topics, extra clauses and actions
+    # must continue through the ordinary router.
+    SOURCE_PATTERNS = {
+        "SK": (
+            r"odkial (?:to |tieto informacie |tu informaciu )?(?:mas|vies|cerpas|ziskas)(?: (?:to|tieto informacie|tu informaciu|podklady))?",
+            r"odkial (?:si )?(?:cerpal|ziskal|vzal)(?: (?:to|tieto informacie|tu informaciu|podklady))?",
+            r"z coho si (?:vychadzal|cerpal)",
+            r"(?:aky je|ake su) (?:tvoj(?:e)? )?(?:zdroj|zdroje|podklad|podklady)(?: (?:tejto odpovede|tohto tvrdenia|tejto informacie))?",
+            r"(?:ukaz|zobraz|uved|ukazat|zobrazit)(?: mi)? (?:zdroj|zdroje|podklad|podklady)(?: (?:tejto odpovede|tohto tvrdenia))?",
+        ),
+        "EN": (
+            r"where (?:did|do) you (?:get|find|obtain) (?:that|this|it|(?:that|this|the) information)(?: from)?",
+            r"where (?:is|does) (?:that|this|it|(?:that|this|the) information|(?:that|this|the) answer) (?:from|come from)",
+            r"(?:what is|what are|what's) (?:your|the) (?:source|sources|evidence|basis)(?: (?:for (?:that|this|it|(?:that|this|the) answer)))?",
+            r"(?:which|what) (?:source|sources) did you use",
+            r"(?:show|cite|give)(?: me)? (?:the |your )?(?:source|sources|evidence)(?: for (?:that|this|it))?",
+            r"what did you base (?:that|this|it) on",
+        ),
+    }
+
+    @classmethod
+    def source_question(cls, text, language):
+        """Recognize source-only questions in the active conversation."""
+        if len(text) > 160 or re.search(r"[;:\\/\r\n]", text) or "?" in text.rstrip("?"):
+            return False
+        norm = normalize(text).replace("’", "'")
+        prefix = (r"^(?:and|okay|ok|well|please)[, ]+" if language == "EN"
+                  else r"^(?:a|dobre|ok|tak|prosim(?: ta)?)[, ]+")
+        # At most two short discourse markers; the remaining input must
+        # match the full bounded grammar.
+        for _ in range(2):
+            norm = re.sub(prefix, "", norm, count=1)
+        return norm in cls.SOURCE_QUESTIONS[language] or any(
+            re.fullmatch(pattern, norm) for pattern in cls.SOURCE_PATTERNS[language])
     FOLLOW = {"vysvetli to jednoduchsie": "simplify", "explain it more simply": "simplify",
               "explain that more simply": "simplify", "simplify": "simplify",
               "daj priklad": "example", "give an example": "example",
@@ -177,7 +212,7 @@ class InspectorGeneral:
         key = (session_id, channel, language)
         text = data.get("input", "").strip()
         original_text = text
-        from .question_answering import conversational_surface, parse_question
+        from .question_answering import conversational_surface, parse_question, discourse_body
         from .self_description import split_greeting, split_courtesy, classify
         from .comparison_questions import natural_pair, contextual_pair
         from .direct_fact import is_polar
@@ -195,7 +230,7 @@ class InspectorGeneral:
             # consent token, compound instruction or learning statement.
             if (safe_courtesy_body and body and len(body) <= 220 and not re.search(r"[;:\\\\\r\n]", body)
                     and "?" not in body.rstrip("?") and (
-                        normalize(candidate) in self.SOURCE_QUESTIONS[language]
+                        self.source_question(candidate, language)
                         or parse_question(candidate, language) is not None
                         or natural_pair(candidate, language)
                         or contextual_pair(candidate, language)
@@ -207,6 +242,9 @@ class InspectorGeneral:
                 social_turn = (label, bool(body))
         else:
             text = conversational_surface(text, language)
+            if text == original_text and discourse_body(text, language) is not None and not self.source_question(text, language):
+                # No unsupported body becomes a new lookup or approval.
+                social_turn = ("dakujem", True)
         norm = normalize(text)
         # Only the read-only question grammar consumes the repaired surface.
         # The original request remains the authority for confirmations/commands.
@@ -232,7 +270,7 @@ class InspectorGeneral:
                 session.molecular_context_valid = False
                 session.recent_comparison_subjects = ()
                 session.comparison_terms = None
-                if getattr(session.context_frame, "mode", None) == "molecular":
+                if getattr(session.context_frame, "mode", None) in {"molecular", "scoped_component_percent"}:
                     session.context_frame = None
             self._load(session)
             try:
@@ -294,9 +332,10 @@ class InspectorGeneral:
                     result["answer_state"] = "informational"
                     session.last_source_details = result["source_details"]
                     return result
-                if norm in self.SOURCE_QUESTIONS[language]:
+                if "logical_confirmation" not in data and not explicit_tool and self.source_question(text, language):
                     self._clear_pending()
                     session.pending_tool = session.pending_directory = None
+                    session.pending_self = False
                     session.pending_topic_clarification = None
                     session.pending_logic = None
                     session.pending_logic_offer = None
@@ -588,10 +627,27 @@ class InspectorGeneral:
         from .molecular_composition import parse as molecular_parse, reply_question as molecular_reply
         molecular_question = molecular_parse(body, language) if claim is None else None
         molecular_subject = getattr(previous, "entity", None) if session.molecular_context_valid else None
-        local_check = molecular_reply(graph, language, molecular_question, molecular_subject,
-            force=bool(molecular_question and molecular_question.topic is None and not molecular_subject))
+        # A partitive pronoun ("of them", "z nich") must denote the last
+        # audited atom set, not just any previously mentioned noun or
+        # a formula string. Never carry a guessed subset from a prior count.
+        if (molecular_question and molecular_question.atom_context_only
+                and not (previous and previous.mode=="molecular" and previous.condition in {None,"total"}
+                         and not (session.last_source_trace or {}).get("gaps"))):
+            molecular_subject=None
+        # An explicit existential-negative clause is a quantified statement,
+        # not a single entity ending in a specialized classification label.
+        from .logical_queries import existential_negative_operands
+        if existential_negative_operands(body, language, wrapped=claim is not None):
+            from .logical_queries import reply as logical_reply
+            local_check = logical_reply(graph, language, body, wrapped=claim is not None)
+        else:
+            local_check = molecular_reply(graph, language, molecular_question, molecular_subject,
+                force=bool(molecular_question and molecular_question.topic is None and not molecular_subject))
         if local_check is None:
             local_check = structured_reply(graph, language, body, wrapped=claim is not None)
+        if local_check is None and claim is None:
+            from .scoped_composition import reply as scoped_composition_reply
+            local_check = scoped_composition_reply(graph, language, body, previous)
         if local_check is None:
             local_check = chemical_identity_reply(graph, language, body, wrapped=claim is not None)
         if local_check is None:
@@ -732,7 +788,9 @@ class InspectorGeneral:
         from .conversation_context import missing_subject_question, replacement_topic, recheck, carried_aspects
         question = missing_subject_question(text,language,question)
         # Explicit named questions always win, irrespective of the last turn.
-        if question is None and (topic := replacement_topic(text,language)):
+        if question is None and (topic := replacement_topic(
+                text,language,molecular=bool(previous and previous.mode=="molecular"
+                                             and session.molecular_context_valid))):
             self._clear_pending()
             session.pending_tool = session.pending_directory = None
             session.pending_self = False

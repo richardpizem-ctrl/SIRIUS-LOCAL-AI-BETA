@@ -87,6 +87,18 @@ def verify(index,proof,denials,quarantine=()):
         else:return 'invalid_premise_kind'
     if any(r.negative!=proof.negative for r in related.get((a,p,b),())):
         return 'contradictory_evidence'
+    if p == 'contains':
+        # The same exact component relation is also documented as a
+        # component/part-to-container edge. Neither orientation may hide
+        # a contradictory polarity or a denied inverse assertion.
+        for k in ('part_of', 'component_of_mixture'):
+            if _veto(index,b,k,a,denials):
+                return 'denied_by_anti_graph'
+            if (key(b),k,key(a)) in quarantine_keys:
+                return 'quarantined_assertion'
+            if any(r.negative!=proof.negative for r in related.get((b,k,a),())):
+                return 'contradictory_evidence'
+
     # A positive conclusion cannot contain a negated premise. Negative
     # inference from disjointness/dimensions uses positive premises only.
     if proof.rule!='explicit_negative' and any(r.negative for r in premises):return 'invalid_polarity'

@@ -152,7 +152,7 @@ def known_matches(literal,entities,edges,language,relation):
 # Shared form resolver for read-only question paths.
 # These are bounded productive patterns, not a dictionary or a stemmer.
 # Generate from existing labels, never from a truncated user token.
-_FORM_ROLES = {"membership", "definition", "comparison", "overview"}
+_FORM_ROLES = {"membership", "definition", "comparison", "overview", "explanation"}
 _SOFT = "c\u010d\u010f\u013e\u0148\u0155\u0161\u0165\u017ej"
 _CONSONANTS = "bc\u010dd\u010ffghjkl\u013a\u013emn\u0148pqr\u0155s\u0161t\u0165vwxz\u017e"
 _INACTIVE = {"pending", "proposed", "quarantined", "draft", "rejected"}
@@ -175,6 +175,7 @@ def _nominal_patterns(word):
     elif word.endswith("ia"):
         stem = word[:-2]
         result += [(stem+"ie", "\u00e9", "f", "plural"),
+                   (stem+"iu", "\u00fa", "f", "accusative"),
                    (stem+"iou", "ou", "f", "instrumental")]
     elif last == "a":
         # These endings include irregular neuter/animate paradigms; do
@@ -185,6 +186,7 @@ def _nominal_patterns(word):
         plural = "e" if stem[-1] in _SOFT else "y"
         plural_stem=_before_e_or_i(stem) if plural=="e" else stem
         result += [(plural_stem+plural, "\u00e9", "f", "plural"),
+                   (stem+"u", "\u00fa", "f", "accusative"),
                    (stem+"ou", "ou", "f", "instrumental"),
                    (stem+"ami", "\u00fdmi", "f", "instrumental"),
                    (_before_e_or_i(stem)+("i" if stem[-1] in _SOFT else "e"), "ej", "f", "locative")]
@@ -249,8 +251,8 @@ def entity_forms(label, language, role):
         return frozenset((name," ".join([*words[:-1],plural])))
     if language!="SK":
         return frozenset((name,))
-    cases={"membership":{"plural"}, "definition":{"plural"},
-           "comparison":{"instrumental","plural"},
+    cases={"membership":{"plural","instrumental"}, "definition":{"plural"},
+           "comparison":{"instrumental","plural"}, "explanation":{"accusative","plural"},
            "overview":{"locative","genitive","plural"}}[role]
     result={name}
     # Restrict multiword forms to adjective + noun with agreement.
@@ -263,6 +265,12 @@ def entity_forms(label, language, role):
         if not all(len(w)>=4 and w.endswith(base) for w in words[:-1]):
             continue
         result.add(" ".join([*(w[:-1]+suffix for w in words[:-1]),noun]))
+    # Explicit comparisons allow accusative operands (compare X and Y)
+    # as well as a genitive operand (how X differs from Y). Generate
+    # these from the stored label, not by stripping the user's token.
+    if role=="comparison":
+        result.update(grammatical_forms(label,language,"obsahuje"))
+        result.update(grammatical_forms(label,language,"vyrába sa z"))
     return frozenset(result)
 
 

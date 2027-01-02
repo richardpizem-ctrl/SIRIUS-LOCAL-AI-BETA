@@ -43,6 +43,9 @@ def capture(result, legacy_answer, norm, language, *, selected=None):
     if not isinstance(entity,str) or not entity.strip():
         return None
     if trace.get("verdict")=="audited" and trace.get("claims"):
+        from .scoped_composition import ASPECT as FRACTION_ASPECT, RULE as FRACTION_RULE
+        if aspect == FRACTION_ASPECT and trace.get("quantity_basis") in {"volume", "mass"} and trace.get("condition"):
+            return ContextFrame(entity, aspect, FRACTION_RULE, trace["condition"])
         from .molecular_composition import ASPECT as MOLECULAR, COUNT_ASPECT
         if aspect in {MOLECULAR,COUNT_ASPECT} and trace.get("quantity_basis") in {"one_molecule","formula_unit","written_formula"}:
             return ContextFrame(entity,aspect,"molecular",trace.get("condition"))
@@ -154,7 +157,19 @@ def missing_subject_question(text, language, parsed):
     return None
 
 
-def replacement_topic(text,language):
+def replacement_topic(text,language,*,molecular=False):
+    # A molecular frame may transfer its typed question to a written formula.
+    # This branch accepts only a complete case-sensitive chemical notation;
+    # all identities, provenance and scope are still proved by recheck().
+    from .molecular_composition import _formula
+    prefix=r"(?:and what about|what about|and) " if language=="EN" else r"(?:a co|a čo|a) "
+    match=re.fullmatch(prefix+r"(\S{1,80})\?", " ".join(text.split()),re.I)
+    # An unmistakable written formula (subscript/grouping) with no frame
+    # must also reach the existing missing-context clarification, not ENVOY.
+    # Letter-only tokens need a validated molecular frame to bypass the
+    # existing noun-like shape restrictions ("CO" is not the word "čo").
+    if match and (molecular or not match[1].isalpha()) and _formula(match[1]):
+        return match[1]
     # Reuse the bounded noun-like shape but reject verbal/command-like tails,
     # conjunctions, and bare unanswered pronouns. Never execute it.
     term=types.count_followup_topic(text,language)

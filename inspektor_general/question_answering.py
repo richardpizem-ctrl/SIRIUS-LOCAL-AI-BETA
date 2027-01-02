@@ -30,8 +30,10 @@ def reference_topic_view(entities, graph, language, reference_topic, *, role="de
     edges=_edges(graph)
     if (not term or resolve_topic(term,entities,edges,language)
             or has_alias_edge(term,edges,language)
-            or qualified_candidates(term,entities,language)
-            or graph_form_matches(reference_topic,entities,edges,language,role)):
+            or qualified_candidates(term,entities,language)):
+        return entities
+    local_forms=graph_form_matches(reference_topic,entities,edges,language,role)
+    if local_forms and (role!="comparison" or len(local_forms)>1):
         return entities
     from .knowledge_index import build
     from .explanation_contract import taxonomy_relation
@@ -39,10 +41,21 @@ def reference_topic_view(entities, graph, language, reference_topic, *, role="de
     inventory=build(SimpleNamespace(entities={},relations=[]),language)
     name=inventory.resolve(term)
     reviewed=reference_classification_forms(reference_topic,language,role)
+    generated_reference_form=False
     if name and spelling_equivalent(term,name):
         candidates=(name,)
-    elif reviewed and set(inventory.names(term)).issubset(set(reviewed)):
+    elif reviewed and not local_forms and set(inventory.names(term)).issubset(set(reviewed)):
         candidates=reviewed
+    elif role=="comparison":
+        # Reference-only operands (including geometry) need the same
+        # whole-label form resolver as graph operands. Do not promote a
+        # form collision to an alias or infer a new canonical identity.
+        from .grammar_forms import resolve_entity_form
+        labels={rec.subject:rec.subject for rec in inventory.records
+                if inventory.resolve(rec.subject)==rec.subject}
+        tier,hits=resolve_entity_form(reference_topic,language,labels,role=role)
+        candidates=hits if hits and set(inventory.names(term)).issubset(hits) else ()
+        generated_reference_form=tier=="form" or tier=="ambiguous"
     else:
         candidates=()
     # Do not silently interpret the known unqualified homonym Mercury as
@@ -63,7 +76,11 @@ def reference_topic_view(entities, graph, language, reference_topic, *, role="de
         attrs=dict(_attributes(old))
         if attrs.get("type")=="alias" or attrs.get("status") in {"pending","proposed","quarantined","draft","rejected"}:
             continue
-        if not spelling_equivalent(term,name):
+        if generated_reference_form and not spelling_equivalent(term,name):
+            # The stored canonical form is sufficient; ordinary audited
+            # entity-form routing independently checks the original operand.
+            result.setdefault(name,{"attributes":{}})
+        elif not spelling_equivalent(term,name):
             # Scope a reviewed form to this temporary request view only.
             existing=attrs.get("aliases",[])
             attrs["aliases"]=[*(existing if isinstance(existing,list) else []),reference_topic,term]
@@ -76,6 +93,27 @@ def reference_topic_view(entities, graph, language, reference_topic, *, role="de
 def normalize(text):
     return " ".join("".join(c for c in unicodedata.normalize("NFKD", text.casefold())
                            if not unicodedata.combining(c)).split()).rstrip("?!. ")
+
+
+# An explicit request to explain a named concept uses the existing definition
+# contract. A bounded nominal object is required; do not strip an arbitrary
+# sentence, pronoun, instruction, or an interrogative clause to a fake name.
+def explanation_topic(norm, language):
+    en = language == "EN"
+    pattern = (r"(?:please[, ]+)?(?:(?:can|could|would) you (?:please )?)?explain(?: to me)? (?:the (?:concept of|term) )?(.+)" if en else
+               r"(?:prosim(?: ta)?[, ]+)?(?:(?:mozes|vies|mohol by si)(?: mi)? vysvetlit|vysvetli(?: mi)?) (?:pojem |termin )?(.+)")
+    match = re.fullmatch(pattern, norm)
+    if not match:
+        return None
+    topic = match[1]
+    forbidden = ({"and","or","but","then","because","what","how","why","when","where","who","is","are","do","does","you","your","yourself","it","that","this","me","more","simply","please"} if en else
+                 {"a","alebo","ale","potom","pretoze","co","ako","preco","kedy","kde","kto","je","su","mi","ty","teba","sebe","svoje","tvoj","tvoje","tvojich","to","toto","viac","jednoduchsie","prosim"})
+    words = topic.strip(_QUOTES).split()
+    if (1 <= len(words) <= 6 and len(topic) <= 96
+            and all(word.replace("-", "").isalpha() for word in words)
+            and not forbidden.intersection(words)):
+        return topic
+    return None
 
 
 def parse_question(text, language):
@@ -95,6 +133,8 @@ def parse_question(text, language):
     typed = types.parse(norm, language)
     if typed is not None:
         return typed
+    if (topic := explanation_topic(norm, language)) is not None:
+        return {"topic": topic, "kind": "what", "aspect": "definition", "explanation_request": True}
     classification = (r"what category does (.+?) belong to" if en else
                       r"do akej kategorie patri (.+)")
     match = re.fullmatch(classification, norm)
@@ -124,10 +164,13 @@ def parse_question(text, language):
     contextual_aspects = (
         (r'(?:tell me about|what do you know about|what can you tell me about) (?:it|that|this)', 'what', 'overview'),
         (r'what (?:do|does) (?:it|they|this|that) (?:produce|release)', 'what', 'products'),
+        (r'what (?:is formed|is produced|is released|forms) during (?:it|this|that)', 'what', 'products'),
         (r'why (?:do|does|did) (?:it|they|this|that) exist', 'why', 'existence'),
     ) if en else (
         (r'(?:povedz mi o|co vies(?: povedat)? o|co mi povies o) (?:tom|nom|nej)', 'what', 'overview'),
         (r'co (?:vytvara|uvolnuje)', 'what', 'products'),
+        (r'co pri (?:nom|nej|nich|tom) (?:vznika|vznikaju|sa vytvara|sa uvolnuje)', 'what', 'products'),
+        (r'co (?:vznika|vznikaju|sa vytvara|sa uvolnuje) pri (?:nom|nej|nich|tom)', 'what', 'products'),
         (r'co sa (?:z nej|z neho|z toho|z nich) (?:vytvara|uvolnuje)', 'what', 'products'),
         (r'preco (?:existuje|existuju)(?: (?:ona|on|ono|to|tie))?', 'why', 'existence'),
     )
@@ -247,6 +290,14 @@ _POLITE_HEAD = {
 }
 
 
+
+def discourse_body(text, language):
+    """Recognize only a comma-separated conversational acknowledgement."""
+    prefix = (r"^(?:okay|ok|well|right)\s*,\s*(?:and\s+)?" if language == "EN" else
+              r"^(?:dobre|ok|tak dobre|jasn[eé])\s*,\s*(?:a\s+)?")
+    body = re.sub(prefix, "", text, count=1, flags=re.I)
+    return body if body != text else None
+
 def conversational_surface(text, language):
     """Recover a read-only question, not a command, statement or approval.
 
@@ -258,6 +309,13 @@ def conversational_surface(text, language):
     inner = _VOCATIVE.sub("", clean, count=1)
     if len(inner) > 220 or re.search(r"[;:\\/\r\n]", inner) or "?" in inner.rstrip("?"):
         return text
+    # A discourse acknowledgement is not part of the subject. Only strip
+    # it if a complete supported question remains, not a command or consent.
+    candidate = discourse_body(inner, language)
+    discourse_removed = candidate is not None and bool(
+        parse_question(candidate, language) or natural_pair(candidate, language))
+    if discourse_removed:
+        inner = candidate
     # Modal comparison with two explicit operands is a read-only task.
     # Preserve the operands, including their original case and diacritics.
     if pair := modal_comparison(inner, language):
@@ -315,11 +373,15 @@ def conversational_surface(text, language):
         body = re.sub(r"^[cč]o\s+znamen[áa](?:\s+pojem)?\s+", "Čo je ", body, count=1, flags=re.I)
     else:
         body = re.sub(r"^what\s+does\s+(?:the\s+term\s+)?(.+?)\s+mean[?!. ]*$", r"What is \1?", body, count=1, flags=re.I)
-    if not wrapped and body == inner:
+    if not wrapped and body == inner and not discourse_removed:
         return text
     body = body.rstrip("?!. ") + "?"
     if parse_question(body, language) is not None or natural_pair(body, language):
         return body
+    if discourse_removed:
+        # The complete explicit explanation request was recognized before
+        # removing the polite head; preserve its nominal-object grammar.
+        return inner.rstrip("?!. ") + "?"
     # Leave unsupported/action wording exactly as received.
     return text
 
@@ -335,7 +397,7 @@ def route_question(text, language):
     # An accented astronomical name is not the local product name.
     astronomical_name = bool(topic and re.fullmatch(r"sirius(?:e|u)?", topic)
                              and re.search(r"\bsírius(?:e|u)?\b", inner.casefold()))
-    explicit = bool(topic and (question["aspect"] == "overview" or inner != cleaned)
+    explicit = bool(topic and (question["aspect"] == "overview" or question.get("explanation_request") or inner != cleaned)
                     and (astronomical_name or not re.fullmatch(_SELF_OBJECTS[language], topic))
                     and not (language == "EN" and topic in {"it", "that", "this"})
                     and not (language == "SK" and topic in {"tom", "nom", "nej"}))
@@ -545,6 +607,101 @@ def _question_form_matches(token,entities,edges,language,role):
     return graph_form_matches(token,entities,edges,language,role)
 
 
+def _specific_oxide_composition(graph, request, entities, edges):
+    """Use only the exact, field-sourced finished oxide composition.
+
+    A broad composition gap may use this narrower aspect, never manufacturing
+    inputs, a different subject, a condition-specific sample, or an inferred
+    exhaustive list. The ordinary independent Auditor receives the unchanged
+    typed evidence and the actual narrower question contract.
+    """
+    from dataclasses import replace
+    from urllib.parse import urlsplit
+    from runtime5.TECHNIC import _attributes
+    from runtime5.kg_quality_review import quarantine_records
+    from . import general
+    from .topic_resolution import _bundled_aliases, exact, surface, spelling_equivalent
+
+    # A curated exact alias (e.g. a finished-product label) may identify its
+    # documented node; a fuzzy or generic-to-specific alias may not.
+    resolution = request.resolution
+    if resolution is not None:
+        asked = surface(resolution.requested_term, request.language)
+        target = request.entity
+        if not (spelling_equivalent(asked, target) or resolution.route == "context"
+                or (request.language, normalize(asked), normalize(target)) in _bundled_aliases()):
+            return None
+    attrs = _attributes(entities[request.entity])
+    raw = attrs.get("oxide_composition")
+    if raw is None:
+        return None
+    narrower = replace(request, aspect=types.OXIDE_COMPOSITION)
+
+    def reject(reason):
+        return general._result(narrower, (), (), "rejected", 0, (reason,))
+
+    try:
+        # Do not let a supplementary pack silently reintroduce a quarantined
+        # exact composition attribute.
+        if any(item["kind"] == "attribute" and
+               exact(str(item["record"].get("subject", ""))) == exact(request.entity) and
+               item["record"].get("attribute") in {"oxide_composition", "composition", "ingredients"}
+               for item in quarantine_records({"quality_quarantine": getattr(graph, "quality_quarantine", [])})):
+            return reject("quarantined_assertion")
+    except (TypeError, ValueError):
+        return reject("anti_graph_unavailable")
+    sources = []
+    for record in raw if isinstance(raw, list) else (raw,):
+        if not isinstance(record, dict):
+            return reject("unverified_relation_origin")
+        if record.get("status") in {"pending", "proposed", "quarantined", "draft", "rejected"}:
+            continue
+        if record.get("negated") or record.get("negative") or record.get("polarity") == "negative":
+            return reject("missing_evidence")
+        if (any(record.get(field) for field in ("scope", "unit", "qualifier", "condition", "quantifier"))
+                or record.get("subject", request.entity) != request.entity
+                or str(record.get("language", request.language)).upper() != request.language
+                or record.get("verification_status") in {"user_asserted", "unverified_input", "unverified", "unknown"}):
+            return reject("wrong_question_aspect")
+        text, origin, source_url = (record.get(field) for field in ("text", "origin", "source_url"))
+        if not all(isinstance(value, str) and value.strip() for value in (text, origin, source_url)):
+            return reject("unverified_relation_origin")
+        try:
+            url = urlsplit(source_url)
+        except (ValueError, TypeError):
+            return reject("unverified_relation_origin")
+        if not (url.scheme == "https" and url.hostname and not url.username and not url.password
+                and normalize(origin) not in {"user", "pouzivatel", "unknown", "neznamy"}):
+            return reject("unverified_relation_origin")
+        words = normalize(text)
+        if re.search(r"\b(?:raw materials?|input materials?|batch for|made from|vstupne suroviny|vyraba sa z|vyrobne suroviny)\b", words):
+            # A mislabeled or mixed manufacturing input paragraph is not a
+            # finished-product composition source.
+            return reject("wrong_question_aspect")
+        sources.append((text.strip(), origin, source_url))
+    if not sources:
+        return reject("missing_evidence")
+    if len(set(sources)) != 1:
+        return reject("contradictory_evidence")
+    evidence = _collect_evidence(narrower, entities, edges)
+    # No inherited source metadata, substituted prose or secondary topic.
+    if not evidence or any(
+        item.subject != narrower.entity or item.language != narrower.language
+        or item.kind != "attribute" or item.predicate != "oxide_composition" or item.negative
+        or (item.value, dict(item.sources).get("origin"), dict(item.sources).get("source_url")) not in sources
+        for item in evidence
+    ):
+        return reject("missing_or_changed_premise")
+    lines, trace = general.run(narrower, evidence,
+                               attribute_keys=ATTRIBUTES.get(types.OXIDE_COMPOSITION, ()),
+                               relation_keys=())
+    if trace["verdict"] != "audited":
+        return [], trace
+    if not lines or trace["retries"]:
+        return reject("missing_or_changed_premise")
+    return lines, trace
+
+
 def answer_question(graph, question, language, *, context_entity=None, raw_text=None, strict_topic=False, comparison_operand=False):
     from runtime5.TECHNIC import _edges
     from .topic_resolution import build_resolution, has_alias_edge, nearby_graph_alias, original_term
@@ -559,6 +716,8 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             return measured
     base = {"action": "QUESTION_ANSWER", "question": dict(question), "evidence": []}
     topic = question["topic"]
+    form_role = ("comparison" if comparison_operand else "overview" if question["aspect"]=="overview" else
+                 "explanation" if question.get("explanation_request") else "definition")
     try:
         if topic and question["kind"] == "why" and question["aspect"] == "general":
             entities = knowledge_view(graph, language, include_causes=True)
@@ -568,8 +727,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             ref_topic=original_term(raw_text,topic).strip(_QUOTES).strip() if topic and (question["kind"],question["aspect"]) in {("what","definition"),OVERVIEW} else None
             if not topic and context_entity and (question["kind"],question["aspect"]) in {("what","definition"),OVERVIEW}:
                 ref_topic=context_entity
-            role="comparison" if comparison_operand else "overview" if (question["kind"],question["aspect"])==OVERVIEW else "definition"
-            entities = reference_topic_view(knowledge_view(graph, language),graph,language,ref_topic,role=role)
+            entities = reference_topic_view(knowledge_view(graph, language),graph,language,ref_topic,role=form_role)
         edges = _edges(graph)
     except (OSError, ValueError, TypeError, AttributeError):
         message = ("SIRIUS: The local evidence could not be read safely." if en else
@@ -718,9 +876,13 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
             from runtime5.chemistry_reference import reference_lookup
             route = "reference"
             matches = reference_lookup(topic, en)
-        elif aspect in {("what","definition"),("what","overview")} and not resolve_topic(requested_name,entities,edges,language) and not has_alias_edge(requested_name,edges,language) and (form_hits := _question_form_matches(requested_name,entities,edges,language, "comparison" if comparison_operand else "overview" if aspect==("what","overview") else "definition")):
+        elif aspect in {("what","definition"),("what","overview")} and not resolve_topic(requested_name,entities,edges,language) and not has_alias_edge(requested_name,edges,language) and (form_hits := _question_form_matches(requested_name,entities,edges,language, form_role)):
             matches=list(form_hits)
-            route="entity_form_"+("comparison" if comparison_operand else "overview" if aspect==("what","overview") else "definition")
+            route="entity_form_"+form_role
+        elif question.get("explanation_request"):
+            # A nominal command may not recover a guessed typo or a second
+            # unrelated grammatical transformation.
+            matches = resolve_topic(requested_name, entities, edges, language)
         elif strict_topic or aspect in types.NEW_ASPECTS:
             matches = resolve_topic(topic, entities, edges, language)
             if not matches and not en:
@@ -789,8 +951,7 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
     direct_label = entity in exact_label_matches(requested, entities, edges, language)
     if (topic and aspect in {("what","definition"),OVERVIEW} and
             entities.get(entity,{}).get("_reference_classification_binding")):
-        role="comparison" if comparison_operand else "overview" if aspect==OVERVIEW else "definition"
-        route="reference_classification_"+role
+        route="reference_classification_"+form_role
     resolution = build_resolution(requested, entity, language,
                                   graph_alias=indirect_alias or bool(topic and route != "reference"
                                                    and has_alias_edge(requested, edges, language) and not direct_label),
@@ -885,6 +1046,53 @@ def answer_question(graph, question, language, *, context_entity=None, raw_text=
         return {**base, "status": "NEEDS_CLARIFICATION", "entity": entity,
                 "knowledge_gap": True, "message": message, "response": message,
                 "audit_trace": trace}
+    # A generic composition question can use an independently audited,
+    # exact narrower oxide aspect. Keep its explicit scope and never call
+    # an input/material field the chemical composition of finished goods.
+    if aspect == types.INGREDIENTS and not lines and not snapshot and trace["verdict"] == "gap":
+        if specific := _specific_oxide_composition(graph, request, entities, edges):
+            oxide_lines, oxide_trace = specific
+            if oxide_trace["verdict"] != "audited":
+                message = "SIRIUS: " + general.explain_trace(oxide_trace, language)
+                return {**base, "status": "NEEDS_CLARIFICATION", "entity": entity,
+                        "question": {**question, "aspect": types.OXIDE_COMPOSITION[1]},
+                        "evidence": [], "audit_trace": oxide_trace, "knowledge_gap": True,
+                        "message": message, "response": message}
+            header = ("Documented oxide composition (not a complete analysis):" if en else
+                      "Doložené oxidové zloženie (nie úplný rozbor):")
+            message = "SIRIUS: " + header + "\n" + "\n".join(oxide_lines)
+            return {**base, "status": "PARTIAL", "entity": entity,
+                    "question": {**question, "aspect": types.OXIDE_COMPOSITION[1]},
+                    "evidence": oxide_trace["evidence"], "audit_trace": oxide_trace,
+                    "knowledge_gap": True, "message": message, "response": message}
+    # "Made of" describes existing material, not solely manufacture.
+    # An unambiguous documented composition can answer this wording when
+    # the material route has no evidence. Never replace a negative,
+    # conflicting or withheld material record, nor a "made from" question.
+    if (aspect == types.MATERIAL and not lines and not snapshot
+            and trace["verdict"] == "gap" and isinstance(raw_text, str)
+            and re.fullmatch(r"what (?:is|are) .+? made of[?!. ]*" if en else
+                             r"z coho (?:je|su) (?!vyroben).+?[?!. ]*", normalize(raw_text))):
+        composition_question = {**question, "aspect": types.INGREDIENTS[1]}
+        composed = answer_question(graph, composition_question, language,
+                                   context_entity=context_entity, raw_text=raw_text,
+                                   strict_topic=True)
+        from urllib.parse import urlsplit
+        def sourced(item):
+            provenance = item.get("provenance", {})
+            try:
+                url = urlsplit(provenance.get("source_url", ""))
+            except (TypeError, ValueError):
+                return False
+            return (url.scheme == "https" and url.hostname and not url.username and not url.password
+                    and provenance.get("origin") and normalize(provenance["origin"]) not in
+                    {"user", "pouzivatel", "unknown", "neznamy"}
+                    and provenance.get("verification_status") not in
+                    {"user_asserted", "unverified_input", "unverified", "unknown"})
+        if (composed.get("audit_trace", {}).get("verdict") == "audited"
+                and composed.get("entity") == entity and composed.get("evidence")
+                and all(sourced(item) for item in composed["evidence"])):
+            return composed
     if not lines:
         if (not question.get("joined_prefix") and aspect not in types.COUNT_LABELS
                 and trace["verdict"] == "gap" and not any(item.negative for item in snapshot)):
